@@ -1,0 +1,65 @@
+//! Concrete science simulations.
+//!
+//! Simulations depend only on `sci-core` and never on any UI crate.
+
+#![cfg_attr(
+    not(test),
+    deny(
+        clippy::unwrap_used,
+        clippy::expect_used,
+        clippy::panic,
+        clippy::todo,
+        clippy::unimplemented
+    )
+)]
+
+pub mod acoustics;
+pub mod biology;
+pub mod circuits;
+pub mod earth;
+pub mod fire;
+pub mod flow;
+pub mod geometry;
+pub mod metals;
+pub mod mixtures;
+pub mod reaction;
+pub mod space;
+pub mod water;
+
+use sci_core::{SimMetadata, Simulation};
+
+/// Catalog entry: display metadata plus a factory creating a fresh instance.
+///
+/// The metadata here is the same constant returned by [`Simulation::metadata`],
+/// so the main menu can show a card without instantiating the simulation.
+#[derive(Clone)]
+pub struct SimDescriptor {
+    /// Static display metadata.
+    pub metadata: SimMetadata,
+    /// Factory creating a fresh instance.
+    pub factory: fn() -> Box<dyn Simulation>,
+}
+
+/// All available simulations, in catalog order.
+pub fn catalog() -> Vec<SimDescriptor> {
+    vec![
+        water::descriptor(),
+        fire::descriptor(),
+        mixtures::descriptor(),
+        reaction::descriptor(),
+        metals::descriptor(),
+        circuits::descriptor(),
+        circuits::compare_descriptor(),
+        circuits::transformer_descriptor(),
+        flow::descriptor(),
+        acoustics::descriptor(),
+        space::descriptor(),
+        earth::descriptor(),
+        biology::descriptor(),
+        biology::mitosis_descriptor(),
+        biology::whalefall_descriptor(),
+        biology::basepair_descriptor(),
+        biology::dnacut_descriptor(),
+        geometry::descriptor(),
+    ]
+}

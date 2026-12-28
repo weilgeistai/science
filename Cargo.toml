@@ -1,0 +1,40 @@
+[workspace]
+resolver = "3"
+members = ["crates/sci-core", "crates/sci-viz", "crates/sci-sims", "crates/sci-app"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+
+[workspace.dependencies]
+sci-core = { path = "crates/sci-core" }
+sci-viz = { path = "crates/sci-viz" }
+sci-sims = { path = "crates/sci-sims" }
+egui = "0.38.1"
+eframe = { version = "0.38.1", default-features = false, features = [
+    "default_fonts",
+    "glow",
+    "accesskit",
+    "clipboard",
+    "links",
+    "x11",
+    "wayland",
+] }
+rand = { version = "0.9", features = ["small_rng"] }
+thiserror = "2"
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
+[workspace.lints.clippy]
+all = { level = "deny", priority = -1 }
+
+# Keep simulation unit tests fast even in debug builds.
+[profile.dev.package.sci-sims]
+opt-level = 2
+
+# Dependencies (egui text shaping, GPU glue, …) are much smoother at opt-level 2
+# even in debug builds; keeps `cargo run` responsive with 400 molecules.
+[profile.dev.package."*"]
+opt-level = 2

@@ -1,0 +1,12 @@
+[package]
+name = "sci-viz"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+sci-core.workspace = true
+egui.workspace = true

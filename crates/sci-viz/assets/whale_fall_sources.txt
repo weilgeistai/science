@@ -1,0 +1,12 @@
+Whale-fall diagram medallion textures (128x128 RGBA, circular-masked):
+- whalefall_whale.rgba    NOAA Photo Library "Anim1753" (sperm whale) - Public domain
+- whalefall_shark.rgba    "Prionace glauca 1.jpg" (blue shark, photo by Mark Conlin /
+                          NMFS, NOAA) - Public domain
+- whalefall_hagfish.rgba  "Myxine glutinosa.jpg" (Atlantic hagfish, photo by
+                          Charles Keith) - Public domain
+- whalefall_crab.rgba     "640x427-Crab Atlantic Deep Sea Red NB W.jpg" (NOAA) - Public domain
+- whalefall_tubeworm.rgba NOAA Photo Library "Expl2366" (giant tube worms, Riftia) - Public domain
+- whalefall_coral.rgba    "Paragorgia arborea.jpg" (bubblegum coral, NOAA) - Public domain
+All from Wikimedia Commons, public domain (NOAA / US government or PD-released).
+Processed: cropped square focal area, 128x128, circular alpha mask + pale border.
+- whalefall_bg.rgba       Procedural ocean depth gradient (256x160 RGBA), generated for this project.

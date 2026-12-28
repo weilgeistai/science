@@ -1,0 +1,20 @@
+[package]
+name = "sci-app"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+sci-core.workspace = true
+sci-viz.workspace = true
+sci-sims.workspace = true
+egui.workspace = true
+eframe.workspace = true
+rodio = { version = "0.23", default-features = false, features = ["playback"] }
+
+[[bin]]
+name = "sci-app"
+path = "src/main.rs"
