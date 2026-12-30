@@ -62,11 +62,13 @@ const ACTIONS: [ActionSpec; 1] = [ActionSpec {
     description: "给火种 (ember) 补充氧气 (oxygen)：连续吹约 2–3 秒点燃火绒束 (tinder)；没有火种时吹气无效",
 }];
 
-pub(crate) const COLOR_EMBER: Rgba = Rgba::rgb(255, 120, 40);
 pub(crate) const COLOR_FLAME_GLOW: Rgba = Rgba::rgb(251, 146, 60);
 pub(crate) const COLOR_SMOKE_RGB: (u8, u8, u8) = (148, 163, 184);
 pub(crate) const DUST_MAX: usize = 24;
-pub(crate) const EMBER_COUNT: usize = 5;
+const EMBER_CHARKS: usize = 6;
+const EMBER_GLOW_RGB: (u8, u8, u8) = (255, 110, 32);
+const SMOKE_LAYERS: [f32; 3] = [1.0, 0.66, 0.38];
+const SMOKE_LAYER_ALPHA: [u8; 3] = [58, 46, 34];
 
 const BOARD_HALF_X: f32 = 11.0;
 const BOARD_HALF_Y: f32 = 7.0;
@@ -102,6 +104,7 @@ const TINDER_FLUFF_RADIUS: f32 = 0.035;
 const TINDER_ROPE_Z: f32 = 1.95;
 pub(crate) const BURN_DURATION_S: f64 = 14.0;
 const SMOKE_COUNT: usize = 10;
+const SMOKE_SEGMENTS: usize = 7;
 const FLAME_BANDS: usize = 8;
 const FLAME_SEGMENTS: usize = 12;
 const FLAME_HEIGHT: f32 = 7.0;
@@ -120,6 +123,8 @@ const GRAIN_WIDTH: f32 = 0.06;
 const COLOR_WOOD: Rgba = Rgba::rgb(150, 100, 60);
 const COLOR_WOOD_LIGHT: Rgba = Rgba::rgb(170, 120, 76);
 const COLOR_DUST: Rgba = Rgba::rgb(214, 178, 122);
+const COLOR_DUST_CHAR: Rgba = Rgba::rgb(92, 72, 54);
+const COLOR_EMBER_CHAR: Rgba = Rgba::rgb(52, 44, 40);
 const COLOR_TINDER_DRY: Rgba = Rgba::rgb(214, 184, 118);
 const COLOR_TINDER_TIP: Rgba = Rgba::rgb(234, 214, 158);
 const COLOR_TINDER_CHAR: Rgba = Rgba::rgb(42, 36, 32);
@@ -143,6 +148,28 @@ fn spindle_x(z: f32, tilt: f32) -> f32 {
     let span = SPINDLE_TOP_Z - BOARD_TOP_Z;
     let t = (z - BOARD_TOP_Z) / span;
     SOCKET_X + tilt * (z - BOARD_TOP_Z) * 0.35 + SPINDLE_BEND * (std::f32::consts::PI * t).sin()
+}
+
+/// Deterministic irregular convex n-gon around `center` in the plane spanned by
+/// orthonormal `u` and `v`. Angles are evenly spaced (so the outline stays
+/// convex) while each vertex radius wobbles in `[0.82, 1.0] * radius`.
+fn irregular_convex_polygon(
+    center: Vec3,
+    u: Vec3,
+    v: Vec3,
+    radius: f32,
+    sides: usize,
+    seed: f32,
+) -> Vec<Vec3> {
+    let step = std::f32::consts::TAU / sides as f32;
+    (0..sides)
+        .map(|k| {
+            let angle = seed + step * k as f32;
+            let wobble = 0.82 + 0.18 * (0.5 + 0.5 * (seed * 3.1 + k as f32 * 2.4).sin());
+            let r = radius * wobble;
+            center + u * (angle.cos() * r) + v * (angle.sin() * r)
+        })
+        .collect()
 }
 
 /// A burning ember in the dust pile: it smolders for a limited lifetime that
@@ -462,50 +489,126 @@ impl FireDrillSim {
             });
         }
 
-        // Dust pile: grows with charring; the ember glows inside it.
-        let visible_dust = (self.char_amount * DUST_MAX as f64) as usize;
-        for offset in self.dust_offsets.iter().take(visible_dust) {
-            scene.spheres.push(Sphere {
-                center: *offset,
-                radius: DUST_RADIUS,
-                color: COLOR_DUST,
+        // Dust pile: one irregular convex fragment per layout slot, lying on the
+        // board. Each fragment appears continuously as `char_amount` grows: the
+        // latest partial slot scales up and darkens from light dust to char.
+        let lerp_byte =
+            |a: u8, b: u8, t: f32| -> u8 { (a as f32 + (b as f32 - a as f32) * t).round() as u8 };
+        for (i, offset) in self.dust_offsets.iter().enumerate() {
+            let local = (self.char_amount * DUST_MAX as f64 - i as f64).clamp(0.0, 1.0) as f32;
+            if local <= 0.0 {
+                continue;
+            }
+            let frac = ((offset.z - BOARD_TOP_Z) / 1.6).clamp(0.0, 1.0);
+            let center = Vec3::new(offset.x, offset.y, BOARD_TOP_Z + 0.05 + frac * 0.45);
+            let radius = DUST_RADIUS
+                * (0.45 + 0.55 * local)
+                * (0.85 + 0.30 * (0.5 + 0.5 * (i as f32 * 2.7 + 1.1).sin()));
+            let corners = irregular_convex_polygon(
+                center,
+                Vec3::new(1.0, 0.0, 0.0),
+                Vec3::new(0.0, 1.0, 0.0),
+                radius,
+                5,
+                i as f32 * 0.77 + 0.3,
+            );
+            scene.polygons.push(Polygon {
+                corners,
+                color: Rgba::rgb(
+                    lerp_byte(COLOR_DUST.r, COLOR_DUST_CHAR.r, local),
+                    lerp_byte(COLOR_DUST.g, COLOR_DUST_CHAR.g, local),
+                    lerp_byte(COLOR_DUST.b, COLOR_DUST_CHAR.b, local),
+                ),
             });
         }
+
+        // Ember: a heap of dark charcoal chunks (tilted convex polygons projected
+        // from the first layout slots) with one breathing orange-red glow in the gap.
         if self.ember.is_some() {
-            for i in 0..EMBER_COUNT {
-                let flicker = (self.time * 11.0 + i as f64 * 2.1).sin() as f32;
-                scene.spheres.push(Sphere {
-                    center: Vec3::new(
-                        DUST_CENTER.0 + ((i % 3) as f32 - 1.0) * 0.5,
-                        ((i / 3) as f32 - 0.5) * 0.4,
-                        BOARD_TOP_Z + 0.4 + i as f32 * 0.25,
-                    ),
-                    radius: 0.4 + 0.12 * flicker,
-                    color: COLOR_EMBER,
+            let ember_tilt = 0.55_f32;
+            let ember_u = Vec3::new(1.0, 0.0, 0.0);
+            let ember_v = Vec3::new(0.0, ember_tilt.cos(), ember_tilt.sin());
+            for (i, offset) in self.dust_offsets.iter().take(EMBER_CHARKS).enumerate() {
+                let fx = (offset.x - DUST_CENTER.0).clamp(-1.6, 1.6);
+                let fy = offset.y.clamp(-1.0, 1.0);
+                let frac = ((offset.z - BOARD_TOP_Z) / 1.6).clamp(0.0, 1.0);
+                let center = Vec3::new(
+                    DUST_CENTER.0 + fx * 0.55,
+                    DUST_CENTER.1 + fy * 0.55,
+                    BOARD_TOP_Z + 0.45 + frac * 0.15,
+                );
+                let sides = 5 + i % 2;
+                let radius = 0.38 + 0.08 * (0.5 + 0.5 * (i as f32 * 1.9 + 0.7).sin());
+                let corners = irregular_convex_polygon(
+                    center,
+                    ember_u,
+                    ember_v,
+                    radius,
+                    sides,
+                    i as f32 * 0.83 + 0.2,
+                );
+                scene.polygons.push(Polygon {
+                    corners,
+                    color: COLOR_EMBER_CHAR,
                 });
             }
+            let glow_center = Vec3::new(DUST_CENTER.0, DUST_CENTER.1 - 0.75, BOARD_TOP_Z + 0.55);
+            let glow_corners =
+                irregular_convex_polygon(glow_center, ember_u, ember_v, 0.30, 5, 0.9);
+            let alpha = (150.0 + 90.0 * (0.5 + 0.5 * (self.time * 6.0).sin())) as u8;
+            scene.polygons.push(Polygon {
+                corners: glow_corners,
+                color: Rgba::with_alpha(
+                    EMBER_GLOW_RGB.0,
+                    EMBER_GLOW_RGB.1,
+                    EMBER_GLOW_RGB.2,
+                    alpha,
+                ),
+            });
         }
 
-        // Smoke rising from the socket while the contact point is hot.
+        // Smoke rising from the socket while the contact point is hot: puffs of
+        // nested star-shaped billboards in the xz plane pushed to the unlit
+        // channel (alpha blending only); they grow and fade as they rise.
         if self.temp_c > SMOKE_TEMP_C {
             for i in 0..SMOKE_COUNT {
                 let phase = (self.time * 0.9 + i as f64 * 0.37) as f32;
                 let z = 4.0 + (phase * 2.2) % 8.0;
                 let fade = ((z - 4.0) / 8.0).clamp(0.0, 1.0);
-                scene.spheres.push(Sphere {
-                    center: Vec3::new(
-                        SOCKET_X + (phase * 1.7).sin() * 1.5,
-                        (phase * 1.3).sin() * 1.0,
-                        z,
-                    ),
-                    radius: 0.5 + fade * 0.8,
-                    color: Rgba::with_alpha(
-                        COLOR_SMOKE_RGB.0,
-                        COLOR_SMOKE_RGB.1,
-                        COLOR_SMOKE_RGB.2,
-                        (150.0 - fade * 90.0) as u8,
-                    ),
-                });
+                let sx = SOCKET_X + (phase * 1.7).sin() * 1.5;
+                let sy = (phase * 1.3).sin() * 1.0;
+                for (layer, layer_scale) in SMOKE_LAYERS.iter().enumerate() {
+                    let base_r = (0.9 + fade * 1.2) * layer_scale;
+                    let mut corners: Vec<Vec3> = (0..SMOKE_SEGMENTS)
+                        .map(|k| {
+                            let theta = k as f32 / SMOKE_SEGMENTS as f32 * std::f32::consts::TAU;
+                            let r = base_r * (0.82 + 0.18 * (3.0 * theta + i as f32).cos());
+                            Vec3::new(sx + r * theta.cos(), sy, z + r * theta.sin())
+                        })
+                        .collect();
+                    // Re-center the mean vertex on (sx, sy, z) so all nested layers
+                    // share the same average depth; the stable sort then draws the
+                    // smaller inner layers on top of the outer puff.
+                    let n = corners.len() as f32;
+                    let mean_x = corners.iter().map(|c| c.x).sum::<f32>() / n;
+                    let mean_z = corners.iter().map(|c| c.z).sum::<f32>() / n;
+                    for corner in &mut corners {
+                        corner.x += sx - mean_x;
+                        corner.z += z - mean_z;
+                    }
+                    let alpha = (SMOKE_LAYER_ALPHA[layer] as f32 * (1.0 - 0.45 * fade))
+                        .round()
+                        .clamp(0.0, 255.0) as u8;
+                    scene.unlit_polygons.push(Polygon {
+                        corners,
+                        color: Rgba::with_alpha(
+                            COLOR_SMOKE_RGB.0,
+                            COLOR_SMOKE_RGB.1,
+                            COLOR_SMOKE_RGB.2,
+                            alpha,
+                        ),
+                    });
+                }
             }
         }
 
@@ -1224,6 +1327,10 @@ mod tests {
         );
         assert!(out.scene.lines.len() >= 5, "顶面木纹线");
         assert!(out.scene.labels.is_empty(), "idle 无火焰标注");
+        assert!(
+            out.scene.unlit_polygons.is_empty(),
+            "idle 无灰尘/烟团，免光照通道为空"
+        );
     }
 
     #[test]
@@ -1361,6 +1468,95 @@ mod tests {
             radius_at(lower, BOARD_TOP_Z) > radius_at(upper, SPINDLE_TOP_Z),
             "底环半径 > 顶环半径"
         );
+    }
+
+    /// Whether the polygon is convex (all turns share one Newell normal).
+    fn polygon_is_convex(corners: &[Vec3]) -> bool {
+        if corners.len() < 3 {
+            return false;
+        }
+        let n = corners.len();
+        let mut normal = Vec3::ZERO;
+        for i in 0..n {
+            let a = corners[i];
+            let b = corners[(i + 1) % n];
+            normal.x += (a.y - b.y) * (a.z + b.z);
+            normal.y += (a.z - b.z) * (a.x + b.x);
+            normal.z += (a.x - b.x) * (a.y + b.y);
+        }
+        if normal.length_squared() < 1e-10 {
+            return false;
+        }
+        (0..n).all(|i| {
+            let a = corners[i];
+            let b = corners[(i + 1) % n];
+            let c = corners[(i + 2) % n];
+            (b - a).cross(c - b).dot(normal) >= -1e-4
+        })
+    }
+
+    /// Whether the polygon's xz projection is star-shaped with respect to its
+    /// first corner: the fan of triangles (0, k, k+1) has one winding and exactly
+    /// covers the polygon area, so egui's fan triangulation is safe.
+    fn star_shaped_from_first(corners: &[Vec3]) -> bool {
+        if corners.len() < 4 || corners.iter().any(|c| !c.is_finite()) {
+            return false;
+        }
+        let n = corners.len();
+        let p0 = corners[0];
+        let mut fan = 0.0_f32;
+        let mut sign = 0.0_f32;
+        for k in 1..n - 1 {
+            let a = corners[k] - p0;
+            let b = corners[k + 1] - p0;
+            let cross = a.x * b.z - a.z * b.x;
+            if cross.abs() < 1e-6 {
+                return false;
+            }
+            if sign == 0.0 {
+                sign = cross.signum();
+            } else if cross * sign < 0.0 {
+                return false;
+            }
+            fan += cross.abs() * 0.5;
+        }
+        let mut area = 0.0_f32;
+        for i in 0..n {
+            let a = corners[i];
+            let b = corners[(i + 1) % n];
+            area += a.x * b.z - b.x * a.z;
+        }
+        let area = area.abs() * 0.5;
+        area > 1e-6 && (fan - area).abs() <= 1e-3 * area.max(1.0)
+    }
+
+    /// Mean distance of the corners from their centroid (a simple size metric).
+    fn mean_corner_radius(p: &Polygon) -> f32 {
+        let n = p.corners.len() as f32;
+        let cx = p.corners.iter().map(|c| c.x).sum::<f32>() / n;
+        let cy = p.corners.iter().map(|c| c.y).sum::<f32>() / n;
+        let cz = p.corners.iter().map(|c| c.z).sum::<f32>() / n;
+        p.corners
+            .iter()
+            .map(|c| ((c.x - cx).powi(2) + (c.y - cy).powi(2) + (c.z - cz).powi(2)).sqrt())
+            .sum::<f32>()
+            / n
+    }
+
+    /// Dust fragments are the 5-sided opaque tan/dark polygons on the board.
+    fn dust_faces(out: &SimOutput) -> Vec<&Polygon> {
+        out.scene
+            .polygons
+            .iter()
+            .filter(|p| {
+                p.corners.len() == 5
+                    && p.color.a == 255
+                    && p.color.r >= 92
+                    && p.color.g >= 72
+                    && p.color.b >= 54
+                    && p.color.b <= 122
+            })
+            .collect()
     }
 
     /// Whether the four vertices form a convex quad (all turns share one normal).
@@ -1605,30 +1801,232 @@ mod tests {
             sim.temp_c
         );
         let out = sim.output();
+        let smoke: Vec<&Polygon> = out
+            .scene
+            .unlit_polygons
+            .iter()
+            .filter(|p| (p.color.r, p.color.g, p.color.b) == COLOR_SMOKE_RGB)
+            .collect();
+        assert_eq!(
+            smoke.len(),
+            SMOKE_COUNT * SMOKE_LAYERS.len(),
+            "10 团 × 3 层免光照半透明烟团"
+        );
         assert!(
-            out.scene
+            smoke.iter().all(|p| p.color.a < 255),
+            "烟团必须是半透明（a < 255）"
+        );
+        assert!(
+            !out.scene
+                .polygons
+                .iter()
+                .any(|p| (p.color.r, p.color.g, p.color.b) == COLOR_SMOKE_RGB),
+            "烟只在免光照通道，不进受光 polygons"
+        );
+        assert!(
+            !out.scene
                 .spheres
                 .iter()
-                .any(|s| (s.color.r, s.color.g, s.color.b) == COLOR_SMOKE_RGB && s.color.a < 255),
-            "应有半透明烟球"
+                .any(|s| (s.color.r, s.color.g, s.color.b) == COLOR_SMOKE_RGB),
+            "烟不再是球"
         );
+        assert!(out.scene.spheres.is_empty(), "冒烟态不应有球");
         assert!(sim.ember.is_none());
     }
 
     #[test]
-    fn ember_scene_has_glowing_ember_spheres() {
+    fn smoke_puffs_are_star_shaped_unlit_polygons() {
+        let mut sim = FireDrillSim::new();
+        for _ in 0..360 {
+            rub_frame(&mut sim, 10.0);
+        }
+        let out = sim.output();
+        assert_eq!(
+            out.scene.unlit_polygons.len(),
+            SMOKE_COUNT * SMOKE_LAYERS.len()
+        );
+        for p in &out.scene.unlit_polygons {
+            assert_eq!(p.corners.len(), 7, "烟团为 7 边形星形轮廓");
+            assert!(p.corners.iter().all(|c| c.is_finite()), "烟顶点有限");
+            let y = p.corners[0].y;
+            assert!(
+                p.corners.iter().all(|c| (c.y - y).abs() < 1e-5),
+                "billboard 在 xz 平面（y 固定）"
+            );
+            assert!(
+                star_shaped_from_first(&p.corners),
+                "烟团必须对第 0 角星形（扇形三角化安全）"
+            );
+            assert_eq!((p.color.r, p.color.g, p.color.b), COLOR_SMOKE_RGB);
+            assert!(p.color.a < 255, "半透明");
+        }
+        // 每团 3 层嵌套：外层半径大 alpha 大，内层半径小 alpha 小。
+        for i in 0..SMOKE_COUNT {
+            let layers =
+                &out.scene.unlit_polygons[i * SMOKE_LAYERS.len()..(i + 1) * SMOKE_LAYERS.len()];
+            let radii: Vec<f32> = layers.iter().map(mean_corner_radius).collect();
+            assert!(
+                radii[0] > radii[1] && radii[1] > radii[2],
+                "层嵌套缩放应递减: {radii:?}"
+            );
+            let alphas: Vec<u8> = layers.iter().map(|p| p.color.a).collect();
+            assert!(
+                alphas[0] > alphas[1] && alphas[1] > alphas[2],
+                "alpha 随层递减: {alphas:?}"
+            );
+        }
+        for (idx, p) in out.scene.unlit_polygons.iter().enumerate() {
+            let l = idx % SMOKE_LAYERS.len();
+            let base = SMOKE_LAYER_ALPHA[l] as f32;
+            assert!(
+                (0.55 * base - 1.0..=base).contains(&(p.color.a as f32)),
+                "层 {l} alpha {} 应在 {base} 的 fade 衰减范围内",
+                p.color.a
+            );
+        }
+    }
+
+    #[test]
+    fn ember_scene_has_charcoal_chunks_and_breathing_glow() {
         let mut sim = FireDrillSim::new();
         rub_to_ember(&mut sim);
-        let out = sim.output();
         assert!(sim.ember.is_some());
+        sim.time = 0.0;
+        let out = sim.output();
+        let chunks: Vec<&Polygon> = out
+            .scene
+            .polygons
+            .iter()
+            .filter(|p| p.color == COLOR_EMBER_CHAR)
+            .collect();
+        assert_eq!(chunks.len(), EMBER_CHARKS, "缺口处应有 6 块暗色碎炭");
+        for p in &chunks {
+            assert!(
+                (5..=6).contains(&p.corners.len()),
+                "碎炭为 5–6 顶点不规则多边形: {}",
+                p.corners.len()
+            );
+            assert!(p.corners.iter().all(|c| c.is_finite()));
+            assert!(polygon_is_convex(&p.corners), "碎炭必须为凸多边形");
+            assert!(
+                p.corners
+                    .iter()
+                    .all(|c| c.z >= BOARD_TOP_Z + 0.1 - 1e-4 && c.z <= BOARD_TOP_Z + 0.9 + 1e-4),
+                "碎炭平铺/微倾在板面 z∈[zt+0.1, zt+0.9]"
+            );
+        }
+        let glows: Vec<&Polygon> = out
+            .scene
+            .polygons
+            .iter()
+            .filter(|p| (p.color.r, p.color.g, p.color.b) == EMBER_GLOW_RGB)
+            .collect();
+        assert_eq!(glows.len(), 1, "缝隙中 1 块发光多边形");
+        let glow = glows[0];
+        assert_eq!(glow.corners.len(), 5, "发光体为凸五边形");
+        assert!(glow.corners.iter().all(|c| c.is_finite()));
+        assert!(polygon_is_convex(&glow.corners));
+        assert!(glow.color.a < 255, "发光体带呼吸 alpha");
         assert!(
-            out.scene
+            glow.corners
+                .iter()
+                .all(|c| c.z >= BOARD_TOP_Z + 0.1 - 1e-4 && c.z <= BOARD_TOP_Z + 0.9 + 1e-4),
+            "发光体嵌在炭堆高度范围内"
+        );
+        assert!(
+            !out.scene
                 .spheres
                 .iter()
-                .filter(|s| s.color == COLOR_EMBER)
-                .count()
-                >= EMBER_COUNT,
-            "缺口处应有闪烁的火种球"
+                .any(|s| (s.color.r, s.color.g, s.color.b) == (255, 120, 40)),
+            "旧 COLOR_EMBER 球已移除"
+        );
+        assert!(out.scene.spheres.is_empty(), "火种态无球");
+
+        let alpha_at = |sim: &mut FireDrillSim, time: f64| -> u8 {
+            sim.time = time;
+            sim.output()
+                .scene
+                .polygons
+                .iter()
+                .find(|p| (p.color.r, p.color.g, p.color.b) == EMBER_GLOW_RGB)
+                .expect("发光多边形")
+                .color
+                .a
+        };
+        let dim = alpha_at(&mut sim, 0.0);
+        let bright = alpha_at(&mut sim, std::f64::consts::FRAC_PI_2 / 6.0);
+        assert_eq!(dim, 195, "a = 150 + 90*(0.5 + 0.5*sin(0))");
+        assert_eq!(bright, 240, "a = 150 + 90*(0.5 + 0.5*sin(π/2))");
+        assert_ne!(dim, bright, "不同 time 发光 alpha 不同（呼吸）");
+    }
+
+    #[test]
+    fn dust_fragments_grow_continuously_not_in_integer_steps() {
+        let luminance =
+            |p: &Polygon| -> f32 { (p.color.r as f32 + p.color.g as f32 + p.color.b as f32) / 3.0 };
+        let absent_luminance =
+            (COLOR_DUST.r as f32 + COLOR_DUST.g as f32 + COLOR_DUST.b as f32) / 3.0;
+        let mut prev_count = 0usize;
+        let mut prev_size = 0.0_f32;
+        let mut prev_brightness = f32::INFINITY;
+        for amount in [0.05_f64, 0.2, 0.5, 0.9] {
+            let mut sim = FireDrillSim::new();
+            sim.char_amount = amount;
+            let out = sim.output();
+            let faces = dust_faces(&out);
+            assert_eq!(
+                faces.len(),
+                (amount * DUST_MAX as f64).ceil() as usize,
+                "char={amount} 时灰尘碎屑数量"
+            );
+            assert!(
+                faces.len() > prev_count,
+                "char={amount} 时数量应递增: {} vs {prev_count}",
+                faces.len()
+            );
+            assert!(
+                faces.iter().all(|p| polygon_is_convex(&p.corners)),
+                "灰尘碎屑必须为凸多边形"
+            );
+            // 按 24 个布局槽位取平均：未出现的槽位尺寸记 0、颜色仍是未炭化的
+            // COLOR_DUST 浅色，这样数量/平均尺寸/平均亮度都随 char_amount 平滑单调变化。
+            let avg_size =
+                faces.iter().map(|p| mean_corner_radius(p)).sum::<f32>() / DUST_MAX as f32;
+            assert!(
+                avg_size > prev_size,
+                "char={amount} 时平均尺寸应递增: {avg_size} vs {prev_size}"
+            );
+            let total_brightness: f32 = faces.iter().map(|p| luminance(p)).sum();
+            let avg_brightness = (total_brightness
+                + (DUST_MAX - faces.len()) as f32 * absent_luminance)
+                / DUST_MAX as f32;
+            assert!(
+                avg_brightness < prev_brightness,
+                "char={amount} 时平均亮度应递减（变深）: {avg_brightness} vs {prev_brightness}"
+            );
+            prev_count = faces.len();
+            prev_size = avg_size;
+            prev_brightness = avg_brightness;
+        }
+
+        // 同一可见块数下，最后那块小碎屑仍在连续变大变深，而不是按整数块跳变。
+        let mut a = FireDrillSim::new();
+        a.char_amount = 0.21; // 5.04 块：第 6 块只有 0.04
+        let mut b = FireDrillSim::new();
+        b.char_amount = 0.249; // 5.976 块：第 6 块接近满尺寸
+        let out_a = a.output();
+        let out_b = b.output();
+        let fa = dust_faces(&out_a);
+        let fb = dust_faces(&out_b);
+        assert_eq!(fa.len(), 6);
+        assert_eq!(fb.len(), fa.len(), "同一整数块数");
+        assert!(
+            mean_corner_radius(fb.last().unwrap()) > mean_corner_radius(fa.last().unwrap()),
+            "最后一块应随 char_amount 连续变大"
+        );
+        assert!(
+            luminance(fb.last().unwrap()) < luminance(fa.last().unwrap()),
+            "最后一块应随 char_amount 连续变深"
         );
     }
 
