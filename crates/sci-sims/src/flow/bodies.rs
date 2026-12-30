@@ -5031,7 +5031,8 @@ mod tests {
             .zip(materials)
             .filter(|(f, m)| {
                 **m == BodyMaterial::Dark
-                    && f.iter().all(|v| v.x > g_lo && v.x < g_hi && v.z > 0.2 * scale)
+                    && f.iter()
+                        .all(|v| v.x > g_lo && v.x < g_hi && v.z > 0.2 * scale)
             })
             .flat_map(|(f, _)| f.iter())
             .map(|v| v.x)
