@@ -8,9 +8,17 @@
 //! stays centered at x = 0 while the ground/ruler/barrier scroll left by
 //! `distance`.
 
-use sci_core::{Label, Line, Polygon, Rgba, Scene3D, Vec3};
+use sci_core::{Label, Line, Polygon, Rgba, Scene3D, Sphere, Vec3};
 
-use super::{BOTTLE_CENTER_Z, CartSim, FINISH_DISTANCE};
+use crate::reaction::molecules::{
+    COLOR_SODIUM, RADIUS_NA, push_citric_acid, push_co2, push_equation, push_legend,
+    push_molecule_cards, push_sodium_bicarbonate, push_water,
+};
+
+use super::{
+    BOTTLE_CENTER_Z, CartSim, FINISH_DISTANCE, JET_FLIGHT_SECS, LINK_SECS, MOUTH_FLIGHT_SECS,
+    SodiumIon, WaterMolecule, molecule_pos,
+};
 
 // ---- Geometry ----
 /// Half-length of the ground line along x.
@@ -58,6 +66,37 @@ const LIQUID_HALF_LENGTH: f32 = 6.2;
 const LIQUID_BOTTOM_Z: f32 = 3.4;
 const LIQUID_SURFACE_Z: f32 = 5.3;
 
+// Molecules inside the bottle.
+const MOLECULE_SCALE: f32 = 0.42;
+/// The citric acid that just gave away a proton flashes 1.15× larger.
+const ACID_FLASH_GAIN: f32 = 1.15;
+const CO2_SCALE: f32 = 0.5;
+/// Duration and gain of the birth glow of a fresh in-bottle CO₂ molecule.
+const BIRTH_GLOW_SECS: f64 = 0.25;
+const BIRTH_GLOW_GAIN: f32 = 0.35;
+const LINK_WIDTH: f32 = 0.12;
+/// Color of the proton-transfer link.
+const COLOR_LINK: Rgba = Rgba::rgb(253, 224, 71);
+// Drift amplitudes of the free Na⁺ ions and water molecules around their
+// birth spot.
+const ION_DRIFT_XY: f32 = 0.25;
+const ION_DRIFT_Z: f32 = 0.2;
+const WATER_DRIFT_XY: f32 = 0.2;
+const WATER_DRIFT_Z: f32 = 0.15;
+
+// CO₂ jet leaving the mouth to the left.
+const JET_REACH: f32 = 3.0;
+const JET_SWAY: f32 = 0.3;
+/// The jet molecule shrinks by this fraction over its flight.
+const JET_SCALE_FADE: f32 = 0.4;
+/// How long a fresh jet draws the translucent cone at the mouth.
+const JET_CONE_SECS: f64 = 0.18;
+const JET_CONE_COLOR: Rgba = Rgba::with_alpha(241, 245, 249, 140);
+/// Cone layers: (z offset from the mouth axis, half height at the mouth,
+/// reach to the left of the mouth).
+const JET_CONE_LAYERS: [(f32, f32, f32); 3] =
+    [(-0.55, 0.22, 1.4), (0.0, 0.3, 1.9), (0.55, 0.22, 1.4)];
+
 // ---- Styling ----
 const COLOR_GROUND: Rgba = Rgba::rgb(203, 213, 225);
 const COLOR_RULER_TICK: Rgba = Rgba::rgb(148, 163, 184);
@@ -94,6 +133,11 @@ pub(crate) fn add_scene(sim: &CartSim, scene: &mut Scene3D) {
     if sim.acid_present {
         add_liquid(scene);
     }
+    add_bottle_molecules(sim, scene);
+    add_co2_stream(sim, scene);
+    push_legend(scene);
+    push_equation(scene);
+    push_molecule_cards(scene);
 }
 
 /// Horizontal ground line at z = 0.
@@ -282,6 +326,145 @@ fn add_liquid(scene: &mut Scene3D) {
     });
 }
 
+/// Molecular world inside the bottle: intact baking soda, citric acid losing
+/// its acidic hydrogens, drifting Na⁺ ions and water molecules, and the fresh
+/// proton-transfer links.
+fn add_bottle_molecules(sim: &CartSim, scene: &mut Scene3D) {
+    for molecule in sim.soda_molecules.iter().filter(|m| m.intact) {
+        push_sodium_bicarbonate(
+            scene,
+            molecule_pos(molecule.pos, molecule.phase, sim.time),
+            MOLECULE_SCALE,
+        );
+    }
+    for (index, acid) in sim.acid_molecules.iter().enumerate() {
+        let flashing = sim
+            .acid_flash
+            .iter()
+            .any(|(other, until)| *other == index && sim.time < *until + LINK_SECS);
+        let scale = if flashing {
+            MOLECULE_SCALE * ACID_FLASH_GAIN
+        } else {
+            MOLECULE_SCALE
+        };
+        push_citric_acid(
+            scene,
+            molecule_pos(acid.pos, acid.phase, sim.time),
+            acid.protons_left,
+            scale,
+        );
+    }
+    for ion in &sim.na_ions {
+        scene.spheres.push(Sphere {
+            center: sodium_ion_position(ion, sim.time),
+            radius: RADIUS_NA * MOLECULE_SCALE,
+            color: COLOR_SODIUM,
+        });
+    }
+    for molecule in &sim.water {
+        push_water(scene, water_position(molecule, sim.time), MOLECULE_SCALE);
+    }
+    for link in &sim.reaction_links {
+        scene.lines.push(Line {
+            from: link.from,
+            to: link.to,
+            color: COLOR_LINK,
+            width: LINK_WIDTH,
+            dashed: true,
+        });
+    }
+}
+
+/// CO₂ inside the bottle on its way to the mouth, the jet flying left out of
+/// the mouth, and the translucent cone at the mouth right after an ejection.
+fn add_co2_stream(sim: &CartSim, scene: &mut Scene3D) {
+    for co2 in &sim.co2_in_bottle {
+        let elapsed = sim.time - co2.spawn_time;
+        let glow = if elapsed < BIRTH_GLOW_SECS {
+            1.0 + BIRTH_GLOW_GAIN * (1.0 - elapsed / BIRTH_GLOW_SECS) as f32
+        } else {
+            1.0
+        };
+        let pos = co2_in_bottle_position(co2.start_pos, co2.spawn_time, sim.time);
+        push_co2(scene, pos, CO2_SCALE * glow);
+    }
+    for jet in &sim.jets {
+        let u = jet_u(jet.spawn_time, sim.time);
+        let pos = jet_position(jet.spawn_time, sim.time);
+        push_co2(scene, pos, CO2_SCALE * (1.0 - JET_SCALE_FADE * u));
+    }
+    if sim
+        .jets
+        .iter()
+        .any(|jet| sim.time - jet.spawn_time < JET_CONE_SECS)
+    {
+        add_jet_cone(scene);
+    }
+}
+
+/// Three translucent white layers fanning left from the mouth.
+fn add_jet_cone(scene: &mut Scene3D) {
+    let x0 = MOUTH_POS.x;
+    let z0 = MOUTH_POS.z;
+    for (dz, half, reach) in JET_CONE_LAYERS {
+        let center_z = z0 + dz;
+        scene.polygons.push(Polygon {
+            corners: vec![
+                Vec3::new(x0, 0.0, center_z - half),
+                Vec3::new(x0, 0.0, center_z + half),
+                Vec3::new(x0 - reach, 0.0, center_z + half * 0.25),
+                Vec3::new(x0 - reach, 0.0, center_z - half * 0.25),
+            ],
+            color: JET_CONE_COLOR,
+        });
+    }
+}
+
+/// Position of a Na⁺ ion drifting around its birth spot.
+fn sodium_ion_position(ion: &SodiumIon, time: f64) -> Vec3 {
+    let t = time as f32;
+    let phase = ion.phase;
+    ion.pos
+        + Vec3::new(
+            ION_DRIFT_XY * (t * 0.8 + phase).sin(),
+            ION_DRIFT_XY * (t * 0.7 + phase * 1.3).sin(),
+            ION_DRIFT_Z * (t * 0.9 + phase * 0.7).cos(),
+        )
+}
+
+/// Position of a water molecule drifting around its birth spot.
+fn water_position(molecule: &WaterMolecule, time: f64) -> Vec3 {
+    let t = time as f32;
+    let phase = molecule.phase;
+    molecule.pos
+        + Vec3::new(
+            WATER_DRIFT_XY * (t * 0.9 + phase).sin(),
+            WATER_DRIFT_XY * (t * 0.8 + 1.1 * phase).sin(),
+            WATER_DRIFT_Z * (t * 1.0 + 0.9 * phase).cos(),
+        )
+}
+
+/// Position of a CO₂ molecule flying from its birth spot to the mouth: a
+/// smooth (ease-in-out) interpolation over MOUTH_FLIGHT_SECS.
+fn co2_in_bottle_position(start_pos: Vec3, spawn_time: f64, time: f64) -> Vec3 {
+    let u = ((time - spawn_time) / MOUTH_FLIGHT_SECS).clamp(0.0, 1.0) as f32;
+    let eased = u * u * (3.0 - 2.0 * u);
+    start_pos + (MOUTH_POS - start_pos) * eased
+}
+
+/// Normalized age (0..=1) of a jet particle.
+fn jet_u(spawn_time: f64, time: f64) -> f32 {
+    ((time - spawn_time) / JET_FLIGHT_SECS).clamp(0.0, 1.0) as f32
+}
+
+/// Position of a jet particle: strictly to the left of the mouth, with a
+/// small vertical sway.
+fn jet_position(spawn_time: f64, time: f64) -> Vec3 {
+    let u = jet_u(spawn_time, time);
+    let sway = (u * std::f32::consts::TAU + spawn_time as f32 * 3.0).sin() * JET_SWAY;
+    MOUTH_POS + Vec3::new(-JET_REACH * u, 0.0, sway)
+}
+
 /// Points around a circle in the xz plane.
 fn ring_points(center: Vec3, radius: f32, segments: usize, rotation: f32) -> Vec<Vec3> {
     (0..segments)
@@ -316,7 +499,9 @@ fn push_glass_arc(scene: &mut Scene3D, center: Vec3, start_angle: f32, sweep: f3
 
 #[cfg(test)]
 mod tests {
+    use super::super::Stage;
     use super::*;
+    use crate::reaction::molecules::{COLOR_HYDROGEN, COLOR_OXYGEN, RADIUS_O, WATER_H_OFFSET};
     use sci_core::Simulation;
 
     fn label_at<'a>(scene: &'a Scene3D, text: &str) -> &'a Label {
@@ -652,5 +837,370 @@ mod tests {
                 .count(),
             1
         );
+    }
+
+    /// Spheres of the bottle world: excludes the legend (x = -28) and the
+    /// molecule reference cards (x >= 12).
+    fn bottle_spheres(scene: &Scene3D) -> Vec<&Sphere> {
+        scene
+            .spheres
+            .iter()
+            .filter(|s| s.center.x > -12.0 && s.center.x < 12.0)
+            .collect()
+    }
+
+    fn cone_polygons(scene: &Scene3D) -> Vec<&Polygon> {
+        scene
+            .polygons
+            .iter()
+            .filter(|poly| poly.color == JET_CONE_COLOR)
+            .collect()
+    }
+
+    #[test]
+    fn molecules_stay_inside_the_horizontal_bottle() {
+        let mut sim = CartSim::new();
+        sim.trigger_action("add_soda").unwrap();
+
+        // Powder only: all baking-soda atoms sit in the lower-left of the
+        // lying bottle.
+        let scene = sim.output().scene;
+        let spheres = bottle_spheres(&scene);
+        assert!(!spheres.is_empty());
+        let count = spheres.len() as f32;
+        let mean_x: f32 = spheres.iter().map(|s| s.center.x).sum::<f32>() / count;
+        let mean_z: f32 = spheres.iter().map(|s| s.center.z).sum::<f32>() / count;
+        assert!(mean_x < 0.0, "soda mean x {mean_x}");
+        assert!(mean_z < BOTTLE_CENTER_Z, "soda mean z {mean_z}");
+        for sphere in &spheres {
+            assert!(
+                (-8.2..=6.8).contains(&sphere.center.x),
+                "soda x {} outside the bottle",
+                sphere.center.x
+            );
+            assert!(
+                (3.0..=9.4).contains(&sphere.center.z),
+                "soda z {} outside the bottle",
+                sphere.center.z
+            );
+        }
+
+        // After pouring acid and reacting for 0.3 s, soda, acid, Na⁺, water
+        // and the in-bottle CO₂ are all present and inside the bottle.
+        sim.trigger_action("pour_acid").unwrap();
+        for _ in 0..36 {
+            sim.step(1.0 / 120.0);
+        }
+        assert!(!sim.co2_in_bottle.is_empty());
+        assert!(!sim.na_ions.is_empty());
+        assert!(!sim.water.is_empty());
+        assert!(sim.jets.is_empty(), "no jet has left the mouth yet");
+        let scene = sim.output().scene;
+        let spheres = bottle_spheres(&scene);
+        assert!(spheres.len() > 100);
+        for sphere in &spheres {
+            assert!(
+                (-8.2..=6.8).contains(&sphere.center.x),
+                "molecule x {} outside the bottle (z {}, r {}, color {:?})",
+                sphere.center.x,
+                sphere.center.z,
+                sphere.radius,
+                sphere.color
+            );
+            assert!(
+                (3.0..=9.4).contains(&sphere.center.z),
+                "molecule z {} outside the bottle (x {}, r {})",
+                sphere.center.z,
+                sphere.center.x,
+                sphere.radius
+            );
+        }
+    }
+
+    #[test]
+    fn co2_travels_left_from_mouth_and_fades() {
+        let mut sim = CartSim::new();
+        sim.trigger_action("add_soda").unwrap();
+        sim.trigger_action("pour_acid").unwrap();
+        let mut steps = 0usize;
+        while sim.co2_ejected == 0 && steps < 600 {
+            sim.step(1.0 / 120.0);
+            steps += 1;
+        }
+        assert!(sim.co2_ejected >= 1, "first CO₂ leaves the mouth");
+        assert!(!sim.jets.is_empty());
+
+        // Soon after the first ejection, a jet CO₂ atom is left of the mouth
+        // and keeps moving further left over time.
+        let leftmost = |scene: &Scene3D| -> f32 {
+            scene
+                .spheres
+                .iter()
+                .filter(|s| s.center.x > -12.0 && s.center.x < MOUTH_X)
+                .map(|s| s.center.x)
+                .fold(f32::INFINITY, f32::min)
+        };
+        let x0 = leftmost(&sim.output().scene);
+        assert!(x0 < MOUTH_X, "jet CO₂ atom left of the mouth: {x0}");
+        for _ in 0..6 {
+            sim.step(1.0 / 120.0);
+        }
+        let x1 = leftmost(&sim.output().scene);
+        assert!(x1 < x0 - 0.05, "jet travels strictly left: {x0} -> {x1}");
+        for _ in 0..24 {
+            sim.step(1.0 / 120.0);
+        }
+        let x2 = leftmost(&sim.output().scene);
+        assert!(x2 < x1, "jet keeps moving left: {x1} -> {x2}");
+
+        // Run until the reaction is over (Coasting): no further jet is born.
+        // The last jet is fresh on arrival, then after more than
+        // JET_FLIGHT_SECS every jet has faded away.
+        let mut coast_steps = 0usize;
+        while sim.stage != Stage::Coasting && coast_steps < 60 * 120 {
+            sim.step(1.0 / 120.0);
+            coast_steps += 1;
+        }
+        assert_eq!(sim.stage, Stage::Coasting);
+        assert!(leftmost(&sim.output().scene) < MOUTH_X, "last jet is out");
+        for _ in 0..120 {
+            sim.step(1.0 / 120.0);
+        }
+        assert!(sim.jets.is_empty(), "jets expire after JET_FLIGHT_SECS");
+        let remaining = leftmost(&sim.output().scene);
+        assert!(
+            remaining.is_infinite(),
+            "no CO₂ atoms stay left of the mouth: {remaining}"
+        );
+    }
+
+    #[test]
+    fn jet_cone_appears_right_after_ejection() {
+        let mut sim = CartSim::new();
+        sim.trigger_action("add_soda").unwrap();
+        sim.trigger_action("pour_acid").unwrap();
+        let mut steps = 0usize;
+        while sim.co2_ejected == 0 && steps < 600 {
+            sim.step(1.0 / 120.0);
+            steps += 1;
+        }
+        assert!(sim.co2_ejected >= 1);
+
+        let scene = sim.output().scene;
+        let cones = cone_polygons(&scene);
+        assert!(
+            (2..=3).contains(&cones.len()),
+            "cone layers: {}",
+            cones.len()
+        );
+        for cone in &cones {
+            assert!(cone.corners.len() >= 3);
+            assert!(cone.color.a > 0 && cone.color.a < 255, "translucent cone");
+            for corner in &cone.corners {
+                assert!(
+                    corner.x <= MOUTH_X + 1e-4,
+                    "cone extends right of the mouth: {}",
+                    corner.x
+                );
+                assert!(
+                    corner.x >= MOUTH_X - 2.0 - 1e-4,
+                    "cone reaches too far: {}",
+                    corner.x
+                );
+                assert!(corner.x.is_finite() && corner.z.is_finite());
+            }
+            let min_x = cone
+                .corners
+                .iter()
+                .map(|c| c.x)
+                .fold(f32::INFINITY, f32::min);
+            assert!(min_x < MOUTH_X - 1.0, "cone reaches left: {min_x}");
+        }
+
+        // Run to coasting: no more CO₂ leaves the mouth. The last jet is
+        // fresh, then 0.3 s later the cone has disappeared while the jet
+        // particles are still flying.
+        let mut coast_steps = 0usize;
+        while sim.stage != Stage::Coasting && coast_steps < 60 * 120 {
+            sim.step(1.0 / 120.0);
+            coast_steps += 1;
+        }
+        assert_eq!(sim.stage, Stage::Coasting);
+        assert_eq!(
+            cone_polygons(&sim.output().scene).len(),
+            3,
+            "the last fresh jet draws the cone"
+        );
+        for _ in 0..36 {
+            sim.step(1.0 / 120.0);
+        }
+        assert!(!sim.jets.is_empty(), "jets are still flying");
+        assert!(
+            cone_polygons(&sim.output().scene).is_empty(),
+            "the cone only lasts 0.18 s"
+        );
+    }
+
+    #[test]
+    fn legend_equation_and_cards_are_always_drawn() {
+        let pinned = [
+            "C 碳 (carbon)",
+            "反应式：柠檬酸 + 3 小苏打 →",
+            "柠檬酸 C₆H₈O₇",
+            "小苏打 NaHCO₃",
+            "二氧化碳 CO₂",
+        ];
+        let mut sim = CartSim::new();
+        let waiting = sim.output().scene;
+        let waiting_at: Vec<Vec3> = pinned
+            .iter()
+            .map(|text| label_at(&waiting, text).at)
+            .collect();
+
+        // Reacting: the reference labels stay in exactly the same place even
+        // after the cart has travelled (the ruler/barrier scroll, these do not).
+        sim.trigger_action("add_soda").unwrap();
+        sim.trigger_action("pour_acid").unwrap();
+        for _ in 0..120 {
+            sim.step(1.0 / 120.0);
+        }
+        assert!(sim.distance > 0.0);
+        let reacting = sim.output().scene;
+        for (text, at) in pinned.iter().zip(&waiting_at) {
+            assert_eq!(label_at(&reacting, text).at, *at, "{text} moved");
+        }
+        sim.distance = 5.0;
+        let scrolled = sim.output().scene;
+        for (text, at) in pinned.iter().zip(&waiting_at) {
+            assert_eq!(
+                label_at(&scrolled, text).at,
+                *at,
+                "{text} moved with distance"
+            );
+        }
+
+        // The four legend atom swatches are drawn every frame too.
+        let legend = reacting
+            .spheres
+            .iter()
+            .filter(|s| (s.radius - 0.40).abs() < 1e-6)
+            .count();
+        assert_eq!(legend, 4, "four legend atom swatches");
+    }
+
+    #[test]
+    fn water_and_sodium_stay_in_bottle_drifting() {
+        let mut sim = CartSim::new();
+        sim.trigger_action("add_soda").unwrap();
+        sim.trigger_action("pour_acid").unwrap();
+        for _ in 0..48 {
+            sim.step(1.0 / 120.0);
+        }
+        let reactions = sim.reactions_done as usize;
+        assert!(reactions >= 3, "reactions done: {reactions}");
+        assert_eq!(sim.water.len(), reactions);
+        assert_eq!(sim.na_ions.len(), reactions);
+
+        let scene = sim.output().scene;
+        let in_bottle = |p: Vec3| (-8.2..=6.8).contains(&p.x) && (3.0..=9.4).contains(&p.z);
+
+        // Every reaction leaves one water molecule (red O + two white H at
+        // the pinned V offsets) drifting inside the bottle.
+        for molecule in &sim.water {
+            let o_pos = water_position(molecule, sim.time);
+            assert!(in_bottle(o_pos), "water O at {o_pos:?}");
+            assert!(
+                scene.spheres.iter().any(|s| {
+                    s.color == COLOR_OXYGEN
+                        && (s.center - o_pos).length() < 1e-3
+                        && (s.radius - RADIUS_O * MOLECULE_SCALE).abs() < 1e-4
+                }),
+                "water O sphere at {o_pos:?}"
+            );
+            let h = Vec3::new(WATER_H_OFFSET.0, 0.0, WATER_H_OFFSET.1) * MOLECULE_SCALE;
+            for offset in [h, Vec3::new(-h.x, 0.0, h.z)] {
+                let pos = o_pos + offset;
+                assert!(
+                    scene
+                        .spheres
+                        .iter()
+                        .any(|s| s.color == COLOR_HYDROGEN && (s.center - pos).length() < 1e-3),
+                    "water H sphere at {pos:?}"
+                );
+            }
+        }
+
+        // Every reaction leaves one purple Na⁺ sphere drifting in the bottle.
+        for ion in &sim.na_ions {
+            let pos = sodium_ion_position(ion, sim.time);
+            assert!(in_bottle(pos), "Na⁺ at {pos:?}");
+            assert!(
+                scene.spheres.iter().any(|s| {
+                    s.color == COLOR_SODIUM
+                        && (s.center - pos).length() < 1e-3
+                        && (s.radius - RADIUS_NA * MOLECULE_SCALE).abs() < 1e-4
+                }),
+                "Na⁺ sphere at {pos:?}"
+            );
+        }
+
+        // Sodium is conserved: bottle purple spheres = intact soda + free Na⁺.
+        let purple = scene
+            .spheres
+            .iter()
+            .filter(|s| s.center.x > -12.0 && s.center.x < 12.0 && s.color == COLOR_SODIUM)
+            .count();
+        assert_eq!(purple, sim.intact_count() + sim.na_ions.len());
+
+        // The fresh proton-transfer link is drawn dashed in the link colour.
+        assert!(
+            scene
+                .lines
+                .iter()
+                .any(|l| l.dashed && l.color == COLOR_LINK),
+            "reaction link dashed line"
+        );
+
+        // Water and Na⁺ keep drifting but stay inside the bottle.
+        let before_water: Vec<Vec3> = sim
+            .water
+            .iter()
+            .map(|m| water_position(m, sim.time))
+            .collect();
+        let before_ions: Vec<Vec3> = sim
+            .na_ions
+            .iter()
+            .map(|i| sodium_ion_position(i, sim.time))
+            .collect();
+        for _ in 0..60 {
+            sim.step(1.0 / 120.0);
+        }
+        let after_water: Vec<Vec3> = sim
+            .water
+            .iter()
+            .map(|m| water_position(m, sim.time))
+            .collect();
+        let after_ions: Vec<Vec3> = sim
+            .na_ions
+            .iter()
+            .map(|i| sodium_ion_position(i, sim.time))
+            .collect();
+        assert!(
+            before_water
+                .iter()
+                .zip(&after_water)
+                .any(|(b, a)| (*a - *b).length() > 1e-3),
+            "water does not drift"
+        );
+        assert!(
+            before_ions
+                .iter()
+                .zip(&after_ions)
+                .any(|(b, a)| (*a - *b).length() > 1e-3),
+            "Na⁺ does not drift"
+        );
+        for pos in after_water.iter().chain(after_ions.iter()) {
+            assert!(in_bottle(*pos), "drifted molecule left the bottle: {pos:?}");
+        }
     }
 }

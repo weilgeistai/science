@@ -127,10 +127,8 @@ struct CitricAcid {
 #[derive(Debug, Clone, Copy)]
 struct SodiumIon {
     /// Where the baking-soda molecule was when it reacted.
-    #[allow(dead_code)] // read by the scene renderer
     pos: Vec3,
     /// Drift phase of the ion.
-    #[allow(dead_code)] // read by the scene renderer
     phase: f32,
 }
 
@@ -138,10 +136,8 @@ struct SodiumIon {
 #[derive(Debug, Clone, Copy)]
 struct WaterMolecule {
     /// Where the baking-soda molecule was when it reacted.
-    #[allow(dead_code)] // read by the scene renderer
     pos: Vec3,
     /// Drift phase of the molecule.
-    #[allow(dead_code)] // read by the scene renderer
     phase: f32,
 }
 
@@ -149,7 +145,6 @@ struct WaterMolecule {
 #[derive(Debug, Clone, Copy)]
 struct Co2InBottle {
     /// Where the molecule was created.
-    #[allow(dead_code)] // read by the scene renderer
     start_pos: Vec3,
     /// When the molecule was created.
     spawn_time: f64,
@@ -166,10 +161,8 @@ struct JetParticle {
 #[derive(Debug, Clone, Copy)]
 struct ReactionLink {
     /// Position of the acidic hydrogen.
-    #[allow(dead_code)] // read by the scene renderer
     from: Vec3,
     /// Position of the baking-soda molecule that reacts.
-    #[allow(dead_code)] // read by the scene renderer
     to: Vec3,
     /// When the transfer happened.
     start: f64,
@@ -320,8 +313,10 @@ impl CartSim {
     fn pour_acid(&mut self) {
         self.acid_molecules.clear();
         for _ in 0..ACID_MOLECULES {
-            let x = -5.8 + self.rng.unit_f32() * 11.6;
-            let z = 4.2 + self.rng.unit_f32() * 4.2;
+            // The drawn citric-acid molecule reaches 1.7 left/right and 1.29
+            // below its anchor, so keep anchors clear of the curved glass.
+            let x = -4.2 + self.rng.unit_f32() * 8.4;
+            let z = 4.8 + self.rng.unit_f32() * 3.4;
             let dz = z - BOTTLE_CENTER_Z;
             let half_y = (SPAWN_RADIUS * SPAWN_RADIUS - dz * dz).max(0.0).sqrt();
             let y = (self.rng.unit_f32() * 2.0 - 1.0) * half_y;
@@ -848,7 +843,11 @@ mod tests {
     fn readouts_and_chart_match_the_spec() {
         let mut sim = CartSim::new();
         let out = sim.output();
-        assert!(out.scene.spheres.is_empty());
+        assert_eq!(
+            out.scene.spheres.len(),
+            34,
+            "waiting scene holds the 4 legend swatches and the 30 molecule-card atoms"
+        );
         assert!(!out.scene.lines.is_empty());
         assert!(!out.scene.polygons.is_empty());
         assert!(!out.scene.labels.is_empty());
