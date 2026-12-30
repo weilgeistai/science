@@ -12,6 +12,7 @@ use sci_core::{
 use crate::SimDescriptor;
 use crate::reaction::molecules::acid_hydrogen_position;
 
+mod inset;
 mod scene;
 
 pub(crate) const METADATA: SimMetadata = SimMetadata {
@@ -584,7 +585,7 @@ impl Simulation for CartSim {
         ];
         SimOutput {
             scene,
-            inset: None,
+            inset: Some(inset::build_inset(self.time, self.acid_present)),
             chart: Some(chart),
             histogram: None,
             panels: Vec::new(),
@@ -851,7 +852,8 @@ mod tests {
         assert!(!out.scene.lines.is_empty());
         assert!(!out.scene.polygons.is_empty());
         assert!(!out.scene.labels.is_empty());
-        assert!(out.inset.is_none());
+        let inset = out.inset.as_ref().expect("gas-jet close-up inset");
+        assert_eq!(inset.title, "喷气反冲特写 (action–reaction close-up)");
         assert_eq!(out.readouts.len(), 5);
         let labels: Vec<&str> = out.readouts.iter().map(|r| r.label.as_str()).collect();
         assert_eq!(
