@@ -16,6 +16,8 @@ use sci_core::{
     Scene3D, Series, SimError, SimMetadata, SimOutput, SimRng, Simulation, Sphere, Subject, Vec3,
 };
 
+use super::replication::build_replication_inset;
+
 pub(crate) const METADATA: SimMetadata = SimMetadata {
     id: "base_pairing",
     title: "DNA 碱基配对 (DNA Base Pairing)",
@@ -23,15 +25,16 @@ pub(crate) const METADATA: SimMetadata = SimMetadata {
     branch: "遗传与DNA (Genetics & DNA)",
     tags: &["DNA", "碱基配对 (base pairing)", "复制 (replication)"],
     summary: "看 DNA 解开双螺旋 (double helix)：错误的碱基 (base) 合不上被弹开，A 一定连 T、C 一定连 G，照着模板 (template strand) 配出一条新链。",
-    hint: "动画自动循环：双螺旋 (double helix) 解开摊成梯子 → 一个错误的碱基 (base) 先来试、合不上被弹开 → 正确的游离碱基 (free base) 一个个飞过来配对（A–T 有 2 条氢键 hydrogen bond，C–G 有 3 条）→ 配完盘回双螺旋，再换一段新 DNA 重新演示。可用「碱基对数」滑块改变长度（12–48 对）；点「换一段 DNA」马上换序列，「重看一遍」再看一次。",
+    hint: "动画自动循环：双螺旋 (double helix) 解开摊成梯子 → 一个错误的碱基 (base) 先来试、合不上被弹开 → 正确的游离碱基 (free base) 一个个飞过来配对（A–T 有 2 条氢键 hydrogen bond，C–G 有 3 条）→ 配完盘回双螺旋，再换一段新 DNA 重新演示。可用「碱基对数」滑块改变长度（12–48 对）；点「换一段 DNA」马上换序列，「重看一遍」再看一次。点「播放复制过程」可以在小窗里看完整的 DNA 半保留复制故事（双螺旋解开 → 碱基逐个配对 → 一条变两条 → 染色体），再点一次停止。",
     note: "小知识：DNA 双螺旋 (double helix) 的两条链靠碱基 (base) 间的氢键 (hydrogen bond) 连在一起，配对规则 (pairing rule) 永远不变——A（腺嘌呤 adenine）一定和 T（胸腺嘧啶 thymine）配对，之间有 2 条氢键；C（胞嘧啶 cytosine）一定和 G（鸟嘌呤 guanine）配对，之间有 3 条氢键。所以只要知道一条链的顺序，就能写出另一条链；这也是 DNA 能精确复制 (replication) 的原因。数一数任何一段完整的双链 DNA：A 的个数一定等于 T，C 的个数一定等于 G（查加夫规则 Chargaff's rule）。配好的一条新链会和老链盘回双螺旋——细胞分裂 (cell division) 前正是这样复制 DNA 的。教学简化：只画骨架 (backbone) 和 4 种碱基字母，没有画出磷酸 (phosphate)/脱氧核糖 (deoxyribose) 细节、反向平行 (antiparallel) 方向和聚合酶 (polymerase)；配对速度做了大幅加速（真实复制每秒约 50–1000 个碱基），游离碱基 (free base) 与氢键形成过程做了示意。",
     canvas_hint: "Shift/右键拖拽旋转视角 · 滚轮缩放 · 双击复位",
 };
 
 const ACTION_NEW_SEQUENCE: &str = "new_sequence";
 const ACTION_REPLAY: &str = "replay";
+const ACTION_PLAY_REPLICATION: &str = "play_replication";
 
-const ACTIONS: [ActionSpec; 2] = [
+const ACTIONS: [ActionSpec; 3] = [
     ActionSpec {
         id: ACTION_NEW_SEQUENCE,
         label: "换一段 DNA",
@@ -41,6 +44,29 @@ const ACTIONS: [ActionSpec; 2] = [
         id: ACTION_REPLAY,
         label: "重看一遍",
         description: "用同一段序列，从双螺旋 (double helix) 开始重新演示",
+    },
+    ActionSpec {
+        id: ACTION_PLAY_REPLICATION,
+        label: "播放复制过程 (replication)",
+        description: "播放 DNA 复制（半保留复制）的过程：双螺旋解开 → 碱基逐个配对 → 一条变两条 → 染色体；再点一次停止",
+    },
+];
+
+const ACTIONS_PLAYING_REPLICATION: [ActionSpec; 3] = [
+    ActionSpec {
+        id: ACTION_NEW_SEQUENCE,
+        label: "换一段 DNA",
+        description: "重新随机生成一段新的碱基 (base) 序列，从头开始演示",
+    },
+    ActionSpec {
+        id: ACTION_REPLAY,
+        label: "重看一遍",
+        description: "用同一段序列，从双螺旋 (double helix) 开始重新演示",
+    },
+    ActionSpec {
+        id: ACTION_PLAY_REPLICATION,
+        label: "停止复制 (stop)",
+        description: "正在播放 DNA 复制（半保留复制）：再点一次停止，恢复配对规则小窗",
     },
 ];
 
@@ -286,6 +312,8 @@ pub struct BasePairSim {
     rng: SimRng,
     time: f64,
     cycle_time: f64,
+    replication_playing: bool,
+    replication_time: f64,
     spin: f32,
     pairs: usize,
     template: Vec<Base>,
@@ -320,6 +348,8 @@ impl BasePairSim {
             rng: SimRng::from_seed(0),
             time: 0.0,
             cycle_time: 0.0,
+            replication_playing: false,
+            replication_time: 0.0,
             spin: 0.0,
             pairs: DEFAULT_PAIRS,
             template: Vec::new(),
@@ -956,6 +986,8 @@ impl Simulation for BasePairSim {
         self.rng = SimRng::from_seed(seed);
         self.time = 0.0;
         self.cycle_time = 0.0;
+        self.replication_playing = false;
+        self.replication_time = 0.0;
         self.spin = 0.0;
         self.sample_timer = 0.0;
         let want = self
@@ -978,6 +1010,9 @@ impl Simulation for BasePairSim {
         if !self.time.is_finite() {
             self.time = 0.0;
         }
+        if self.replication_playing {
+            self.replication_time += dt;
+        }
         if self.flatness() < 0.95 {
             self.spin += (dt as f32) * SPIN_RATE;
             if self.spin >= std::f32::consts::TAU {
@@ -996,9 +1031,15 @@ impl Simulation for BasePairSim {
     fn output(&self) -> SimOutput {
         let mut scene = Scene3D::default();
         self.emit_dna(&mut scene);
+        let inset = if self.replication_playing {
+            let sequence: String = self.template.iter().map(|b| b.letter()).collect();
+            build_replication_inset(self.replication_time, &sequence)
+        } else {
+            self.emit_inset()
+        };
         SimOutput {
             scene,
-            inset: Some(self.emit_inset()),
+            inset: Some(inset),
             chart: Some(self.emit_chart()),
             histogram: None,
             panels: Vec::new(),
@@ -1007,7 +1048,11 @@ impl Simulation for BasePairSim {
     }
 
     fn actions(&self) -> &[ActionSpec] {
-        &ACTIONS
+        if self.replication_playing {
+            &ACTIONS_PLAYING_REPLICATION
+        } else {
+            &ACTIONS
+        }
     }
 
     fn trigger_action(&mut self, id: &str) -> Result<(), SimError> {
@@ -1019,6 +1064,13 @@ impl Simulation for BasePairSim {
             }
             ACTION_REPLAY => {
                 self.cycle_time = 0.0;
+                Ok(())
+            }
+            ACTION_PLAY_REPLICATION => {
+                self.replication_playing = !self.replication_playing;
+                if !self.replication_playing {
+                    self.replication_time = 0.0;
+                }
                 Ok(())
             }
             _ => Err(SimError::UnknownAction(id.to_owned())),
@@ -1084,7 +1136,7 @@ mod tests {
         assert_eq!(meta.id, "base_pairing");
         assert_eq!(meta.subject, Subject::Biology);
         assert_eq!(meta.branch, "遗传与DNA (Genetics & DNA)");
-        assert_eq!(sim.actions().len(), 2);
+        assert_eq!(sim.actions().len(), 3);
         let specs = sim.param_set().specs();
         assert_eq!(specs.len(), 1);
         assert_eq!(specs[0].min, 12.0);
@@ -1330,5 +1382,169 @@ mod tests {
             .map(|b| b.hydrogen_bonds())
             .sum();
         assert_eq!(dashes, expected);
+    }
+
+    #[test]
+    fn play_replication_toggles_the_inset_on_and_off() {
+        let mut sim = make_sim(13);
+        let idle = sim.output();
+        let idle_inset = idle.inset.as_ref().expect("常驻小窗");
+        assert_eq!(idle_inset.title, "配对规则 (pairing rule)");
+        let actions = sim.actions();
+        assert_eq!(actions.len(), 3);
+        let play = actions
+            .iter()
+            .find(|a| a.id == "play_replication")
+            .expect("播放复制过程按钮");
+        assert_eq!(play.label, "播放复制过程 (replication)");
+        assert!(play.description.contains("再点一次停止"));
+
+        sim.trigger_action("play_replication").expect("start");
+        assert!(sim.replication_playing);
+        assert_eq!(sim.replication_time, 0.0);
+        let running = sim.output();
+        let inset = running.inset.as_ref().expect("复制特写");
+        assert_eq!(
+            inset.title,
+            "DNA 半保留复制 (semi-conservative replication)"
+        );
+        assert_eq!(inset.caption, "老链做模板，A 配 T、C 配 G，一条变两条");
+        let stop = sim
+            .actions()
+            .iter()
+            .find(|a| a.id == "play_replication")
+            .expect("停止复制按钮");
+        assert_eq!(stop.label, "停止复制 (stop)");
+        assert!(stop.description.contains("再点一次停止"));
+
+        run(&mut sim, 1.5);
+        assert!(sim.replication_time > 1.0);
+        sim.trigger_action("play_replication").expect("stop");
+        assert!(!sim.replication_playing);
+        assert_eq!(sim.replication_time, 0.0);
+        let stopped = sim.output();
+        let restored = stopped.inset.as_ref().expect("配对规则小窗恢复");
+        assert_eq!(restored.title, "配对规则 (pairing rule)");
+        assert_eq!(restored.caption, "A 一定连 T · C 一定连 G");
+        let again = sim
+            .actions()
+            .iter()
+            .find(|a| a.id == "play_replication")
+            .expect("按钮切回播放");
+        assert_eq!(again.label, "播放复制过程 (replication)");
+
+        // 再点一次从 q=0 重新开始。
+        sim.trigger_action("play_replication").expect("restart");
+        assert_eq!(sim.replication_time, 0.0);
+        let sequence: String = sim.template.iter().map(|b| b.letter()).collect();
+        assert_eq!(
+            sim.output().inset,
+            Some(crate::biology::replication::build_replication_inset(
+                0.0, &sequence
+            ))
+        );
+    }
+
+    #[test]
+    fn replication_inset_uses_the_current_dna_sequence() {
+        use crate::biology::replication::{REPL_STRAND_O, REPL_STRAND_T, repl_point};
+
+        let mut sim = make_sim(17);
+        let letters = "ATCGGAACGTCA";
+        sim.template = letters
+            .chars()
+            .map(|ch| match ch {
+                'A' => Base::A,
+                'T' => Base::T,
+                'C' => Base::C,
+                _ => Base::G,
+            })
+            .collect();
+        assert_eq!(sim.template.len(), sim.pairs);
+        sim.trigger_action("play_replication").expect("start");
+        let output = sim.output();
+        let inset = output.inset.as_ref().expect("复制特写");
+        let expected = crate::biology::replication::replication_sequence(letters);
+        assert_eq!(expected, "ATCGGA");
+
+        // q=0 双螺旋：老链 T 是模板，老链 O 是互补链，各 6 个字母。
+        let base_labels: Vec<&Label> = inset
+            .scene
+            .labels
+            .iter()
+            .filter(|l| l.text.chars().count() == 1)
+            .collect();
+        assert_eq!(base_labels.len(), 12);
+        for (i, ch) in expected.chars().enumerate() {
+            let (_, t_pos) = repl_point(REPL_STRAND_T, i, 0.0);
+            let (_, o_pos) = repl_point(REPL_STRAND_O, i, 0.0);
+            let t_label = base_labels
+                .iter()
+                .find(|l| (l.at - t_pos).length() < 1e-4)
+                .unwrap_or_else(|| panic!("槽位 {i} 缺少老链 T 字母"));
+            let o_label = base_labels
+                .iter()
+                .find(|l| (l.at - o_pos).length() < 1e-4)
+                .unwrap_or_else(|| panic!("槽位 {i} 缺少老链 O 字母"));
+            let ch_str = ch.to_string();
+            assert_eq!(t_label.text, ch_str.as_str());
+            assert_eq!(o_label.text, complement_letter(ch_str.as_str()));
+        }
+        // 整段特写的字母计数 = 模板 6 个字母 + 其互补 6 个字母。
+        let mut counts = std::collections::HashMap::new();
+        for label in &base_labels {
+            *counts.entry(label.text).or_insert(0usize) += 1;
+        }
+        let count = |c: char| expected.chars().filter(|&x| x == c).count();
+        assert_eq!(
+            counts.get("A").copied().unwrap_or(0),
+            count('A') + count('T')
+        );
+        assert_eq!(
+            counts.get("T").copied().unwrap_or(0),
+            count('T') + count('A')
+        );
+        assert_eq!(
+            counts.get("C").copied().unwrap_or(0),
+            count('C') + count('G')
+        );
+        assert_eq!(
+            counts.get("G").copied().unwrap_or(0),
+            count('G') + count('C')
+        );
+    }
+
+    #[test]
+    fn basepair_main_animation_still_runs_while_replication_plays() {
+        let mut sim = make_sim(23);
+        let before = sim.output();
+        let before_scene = before.scene.clone();
+        let before_stage = readout(&before, "当前阶段 (current stage)").to_owned();
+        sim.trigger_action("play_replication").expect("start");
+        run(&mut sim, 4.0);
+        let after = sim.output();
+        let after_stage = readout(&after, "当前阶段 (current stage)").to_owned();
+        assert!(sim.replication_playing);
+        assert!(
+            (sim.replication_time - 4.0).abs() < 1e-6,
+            "replication_time={}",
+            sim.replication_time
+        );
+        assert!(
+            (sim.cycle_time - 4.0).abs() < 1e-6,
+            "cycle_time={}",
+            sim.cycle_time
+        );
+        assert!(
+            after_stage.contains("解链"),
+            "主场景应该走到解链阶段：{after_stage}"
+        );
+        assert_ne!(after_stage, before_stage);
+        assert_ne!(after.scene, before_scene);
+        let inset = after.inset.as_ref().expect("复制特写");
+        assert_eq!(
+            inset.title,
+            "DNA 半保留复制 (semi-conservative replication)"
+        );
     }
 }

@@ -4,6 +4,7 @@ pub mod bacteria;
 pub mod basepair;
 pub mod dnacut;
 pub mod mitosis;
+pub mod replication;
 pub mod whalefall;
 
 pub use bacteria::BacteriaSim;

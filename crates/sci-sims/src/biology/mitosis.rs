@@ -11,14 +11,21 @@
 use std::collections::VecDeque;
 
 use sci_core::{
-    CameraPreset, Chart, InsetScene, Label, Line, ParamSet, Readout, ReferenceLine, Rgba, Scene3D,
-    Series, SimMetadata, SimOutput, SimRng, Simulation, Sphere, Subject, Vec3,
+    CameraPreset, Chart, Line, ParamSet, Readout, ReferenceLine, Rgba, Scene3D, Series,
+    SimMetadata, SimOutput, SimRng, Simulation, Sphere, Subject, Vec3,
 };
 
-use super::basepair::{
-    BACKBONE_RADIUS, BASE_INNER_Z, BASE_RADIUS, COLOR_BACKBONE, HELIX_BASE_RADIUS, HELIX_RADIUS,
-    OLD_SLIDE, TWIST, base_color, bond_count, complement_letter, draw_hydrogen_bonds, push_base,
+use super::replication::{self, build_replication_inset};
+
+#[cfg(test)]
+use super::basepair::{BASE_RADIUS, bond_count};
+#[cfg(test)]
+use super::replication::{
+    REPL_LETTER_SIZE, REPL_Q_HELIX_END, REPL_STRAND_N1, REPL_STRAND_N2, REPL_STRAND_O,
+    REPL_STRAND_T, repl_phase_text, repl_point,
 };
+#[cfg(test)]
+use sci_core::Label;
 
 pub(crate) const METADATA: SimMetadata = SimMetadata {
     id: "mitosis",
@@ -63,349 +70,20 @@ const COLOR_POLE: Rgba = Rgba::rgb(250, 204, 21);
 const COLOR_CHART: Rgba = Rgba::rgb(45, 212, 191);
 const COLOR_TARGET_LINE: Rgba = Rgba::with_alpha(251, 191, 36, 160);
 
-// ---- 间期特写小窗：DNA 半保留复制 ----
+// ---- 间期特写小窗：DNA 半保留复制（几何与故事逻辑在 replication.rs 共享） ----
 
 /// 五段故事走一遍的时长（秒），也是每轮复制期的时长。
 ///
 /// 复制期内子窗口每轮从 q=0 完整演到 q=1（不循环、不跨轮累积）；
 /// 故事恰好在复制期结束、主画面相位 p=0.5（中期开始）时演完。
-const INSET_STORY_SECONDS: f64 = 10.0;
+const INSET_STORY_SECONDS: f64 = replication::REPLICATION_STORY_SECONDS;
 /// 特写里的碱基对数。
 ///
 /// 小窗只有 180–230 px 宽，对数太多的话一对碱基的两个字母会糊成一个球；
 /// 6 对（3 个 A–T + 3 个 C–G）刚好排得开，氢键化学仍然等比例。
-const REPL_PAIRS: usize = 6;
+const REPL_PAIRS: usize = replication::REPLICATION_PAIRS;
 /// 固定的模板链：6 个碱基 → 3 个 A–T 对 + 3 个 C–G 对（一条子分子满配 15 条氢键）。
 const REPL_TEMPLATE: [&str; REPL_PAIRS] = ["A", "T", "G", "C", "A", "C"];
-/// 特写里的四条链：0 = 老链 T、1 = 新链 N1（子分子 1）；2 = 老链 O、3 = 新链 N2（子分子 2）。
-///
-/// 复制前那条双螺旋 = 两条老链（0 与 2）；复制后两个子分子 = (老链 0, 新链 N1) 与 (老链 O, 新链 N2)。
-const REPL_STRAND_T: usize = 0;
-const REPL_STRAND_N1: usize = 1;
-const REPL_STRAND_O: usize = 2;
-const REPL_STRAND_N2: usize = 3;
-/// 第二个子分子（老链 O + 新链 N2）整体下移的距离。
-///
-/// 从上一版的 −14 Å 收紧到 −11.4 Å：阶段标签挂到分子上方后需要给
-/// 180×120 小窗腾出垂直空间，收紧两条子分子的间距才能不牺牲字母像素间距；
-/// 两条子分子的碱基行仍然在 z=−10 两侧（氢键归属检查不变）。
-const REPL_DUP2_SHIFT: f32 = -11.4;
-/// 特写里骨架行的 z 偏移（basepair 用 5.4 Å，特写用自己的 3.6 Å）。
-///
-/// 小窗里骨架行与碱基球（±1.32 Å）靠得近一点仍留 0.91 Å 表面间隙；
-/// 与收紧后的子分子间距一起把配对段竖向跨度从 25.64 Å 降到 19.44 Å，
-/// 补偿上方标签占掉的取景高度。
-const REPL_ROW_Z: f32 = 3.6;
-/// 特写里碱基对的槽间距。
-///
-/// 特写小窗只有 180–230 px 宽，6 对碱基用 basepair 的 3.6 Å 太宽会把相机
-/// 拉远、字母又叠在一起；2.4 Å 让碱基球（直径 1.9 Å）刚好留出一点空隙。
-const REPL_SLOT_SPACING: f32 = 2.4;
-/// X 形剪影里同一个染色单体的两条链横向错开的距离（两条链不能画在同一个点上）。
-const REPL_X_STRAND_OFFSET: f32 = 1.6;
-/// 阶段文字标签的字号（像素）。
-const REPL_PHASE_LABEL_SIZE: f32 = 8.0;
-/// 配对 / 分链 / X 段的阶段标签中心在内容上沿之上多少（Å）。
-///
-/// 标签不参与 `scene_bounds`，所以放在内容上方时由取景锚点把它框进画面。
-/// 斜俯视相机下上方比下方更靠近相机，透视能省下不少垂直空间。
-const REPL_PHASE_LABEL_LIFT: f32 = 4.5;
-/// 配对 / 分链 / X 段的取景上锚点在内容上沿之上多少（Å）：给标签留出画面余量。
-const REPL_PHASE_LABEL_TOP: f32 = 6.8;
-/// 配对 / 分链 / X 段上下锚点各再外扩多少（Å）。
-///
-/// 配对段刚开始时第二条子分子的骨架行还没画出来；把上下锚点对称外扩一点，
-/// 让取景从 q=0.4 起就由锚点决定、包围半径恒定，避免第一颗 N2 骨架球出现时
-/// （q≈0.457）相机往里/往外跳一下。对称外扩不改变取景中心，标签位置也不变。
-const REPL_PHASE_LABEL_ANCHOR_PAD: f32 = 1.35;
-/// 双螺旋段：顶部骨架斜对相机，上方余量更大，标签与上锚点可以更贴近内容。
-const REPL_PHASE_LABEL_HELIX_LIFT: f32 = 2.0;
-const REPL_PHASE_LABEL_HELIX_TOP: f32 = 1.6;
-/// 摊平段：内容正在从螺旋摊开，上沿仍比完全摊平后更高。
-const REPL_PHASE_LABEL_FLAT_LIFT: f32 = 2.5;
-const REPL_PHASE_LABEL_FLAT_TOP: f32 = 4.0;
-/// 游离碱基等待行的 x 坐标。
-const REPL_POOL_X: f32 = 0.0;
-/// 游离碱基等待行的 z 坐标：两条子分子骨架行的正中间，不把取景拉大。
-const REPL_POOL_Z: f32 = REPL_DUP2_SHIFT * 0.5;
-/// X 形染色体剪影的半臂长。
-const REPL_X_ARM: f32 = 9.0;
-/// 双螺旋段转过的圈数与起始角。
-///
-/// 6 个槽位按 72° 扭转，转满一圈总有一对碱基正好侧对镜头、两个字母叠在
-/// 一起；只转 0.2 圈（72°）并避开正对镜头的起始角，双螺旋段全程都看得清。
-const REPL_HELIX_SPIN_START: f32 = std::f32::consts::PI / 15.0;
-const REPL_HELIX_SPIN_TURN: f32 = 0.2;
-/// 特写窗口很小，字母用渲染器允许的最小字号（4 px）。
-const REPL_LETTER_SIZE: f32 = 4.0;
-/// 特写循环里五个阶段的分界（q 进度）。
-const REPL_Q_HELIX_END: f32 = 0.2;
-const REPL_Q_FLAT_END: f32 = 0.4;
-const REPL_Q_PAIR_END: f32 = 0.8;
-const REPL_Q_SPLIT_END: f32 = 0.9;
-/// 每格配对时间里，飞行的比例（剩下的时间用来「坐稳」生成氢键）。
-const REPL_SEAT_FRAC: f32 = 0.7;
-
-/// 特写里第 i 个碱基对的 x 坐标。
-fn repl_slot_x(i: usize) -> f32 {
-    (i as f32 - (REPL_PAIRS as f32 - 1.0) * 0.5) * REPL_SLOT_SPACING
-}
-
-/// 链 `s` 在第 `i` 位的碱基字母（老链是模板，新链是互补链）。
-fn repl_letter(s: usize, i: usize) -> &'static str {
-    let template = REPL_TEMPLATE[i];
-    match s {
-        REPL_STRAND_T | REPL_STRAND_N2 => template,
-        _ => complement_letter(template),
-    }
-}
-
-/// 摊平之后链 `s` 的骨架行 z 与碱基球 z。
-fn repl_row_z(s: usize) -> (f32, f32) {
-    match s {
-        REPL_STRAND_T => (REPL_ROW_Z, BASE_INNER_Z),
-        REPL_STRAND_N1 => (-REPL_ROW_Z, -BASE_INNER_Z),
-        REPL_STRAND_O => (REPL_ROW_Z + REPL_DUP2_SHIFT, BASE_INNER_Z + REPL_DUP2_SHIFT),
-        _ => (
-            -REPL_ROW_Z + REPL_DUP2_SHIFT,
-            -BASE_INNER_Z + REPL_DUP2_SHIFT,
-        ),
-    }
-}
-
-/// 双螺旋状态下第 `i` 位、老链 `strand` 的（骨架球, 碱基球）。
-///
-/// 两条老链分居螺旋的两个相对角位置（相差 π），不会画在同一个点上。
-fn repl_helix(i: usize, strand: usize, spin: f32) -> (Vec3, Vec3) {
-    let x = repl_slot_x(i);
-    let offset = if strand == REPL_STRAND_O {
-        std::f32::consts::PI
-    } else {
-        0.0
-    };
-    let phase = i as f32 * TWIST + spin + offset;
-    (
-        Vec3::new(x, HELIX_RADIUS * phase.sin(), HELIX_RADIUS * phase.cos()),
-        Vec3::new(
-            x,
-            HELIX_BASE_RADIUS * phase.sin(),
-            HELIX_BASE_RADIUS * phase.cos(),
-        ),
-    )
-}
-
-/// X 形染色体剪影里，子分子 `d` 的链 `s` 第 `i` 位落在哪里。
-///
-/// 同一个子分子的两条链横向错开一点，读起来才是一条双链的染色单体。
-fn repl_x_target(d: usize, s: usize, i: usize) -> Vec3 {
-    let (tip_a, tip_b) = if d == 0 {
-        (
-            Vec3::new(-REPL_X_ARM, 0.0, REPL_X_ARM),
-            Vec3::new(REPL_X_ARM, 0.0, -REPL_X_ARM),
-        )
-    } else {
-        (
-            Vec3::new(-REPL_X_ARM, 0.0, -REPL_X_ARM),
-            Vec3::new(REPL_X_ARM, 0.0, REPL_X_ARM),
-        )
-    };
-    let half = REPL_PAIRS / 2;
-    let tip = if i < half { tip_a } else { tip_b };
-    let param = (i % half) as f32 / half as f32 + 1.0 / half as f32;
-    let p = tip * param;
-    // 横向错开：同一子分子的两条链并排，不重合（老的在上面，新的在下面）。
-    let dir = (tip_b - tip_a).normalized_or(Vec3::new(1.0, 0.0, 0.0));
-    let perp = Vec3::new(-dir.z, 0.0, dir.x);
-    let side = if s.is_multiple_of(2) { 1.0 } else { -1.0 };
-    let p = p + perp * (side * REPL_X_STRAND_OFFSET);
-    // 轻微的上下摆动：盘起来的双螺旋缩短后的样子。
-    Vec3::new(p.x, 0.5 * (param * std::f32::consts::PI * 3.0).sin(), p.z)
-}
-
-/// 链 `s` 第 `i` 位的（骨架球, 碱基球）坐标；`q` 是特写故事进度（0..1）。
-fn repl_point(s: usize, i: usize, q: f32) -> (Vec3, Vec3) {
-    let d = s / 2;
-    let x = repl_slot_x(i);
-    let (bb_z, base_z) = repl_row_z(s);
-    let flat_bb = Vec3::new(x, 0.0, bb_z);
-    let flat_base = Vec3::new(x, 0.0, base_z);
-    let (mut bb, mut base) = if s.is_multiple_of(2) {
-        // 老链：先是双螺旋，解开时摊平成一行。
-        let spin = REPL_HELIX_SPIN_START
-            + (q / REPL_Q_HELIX_END).min(1.0) * std::f32::consts::TAU * REPL_HELIX_SPIN_TURN;
-        let (helix_bb, helix_base) = repl_helix(i, s, spin);
-        if q < REPL_Q_HELIX_END {
-            (helix_bb, helix_base)
-        } else {
-            let u = ((q - REPL_Q_HELIX_END) / (REPL_Q_FLAT_END - REPL_Q_HELIX_END)).clamp(0.0, 1.0);
-            let e = ease(u);
-            (
-                helix_bb + (flat_bb - helix_bb) * e,
-                helix_base + (flat_base - helix_base) * e,
-            )
-        }
-    } else {
-        // 新链：配对阶段才出现，直接落在摊平后的槽位上。
-        (flat_bb, flat_base)
-    };
-    if q >= REPL_Q_PAIR_END {
-        // 两条新链分开：老链各自带着一条新链往两边走。
-        let e =
-            ease(((q - REPL_Q_PAIR_END) / (REPL_Q_SPLIT_END - REPL_Q_PAIR_END)).clamp(0.0, 1.0));
-        let offset = if d == 0 {
-            Vec3::new(-OLD_SLIDE, 0.0, OLD_SLIDE)
-        } else {
-            Vec3::new(OLD_SLIDE, 0.0, -OLD_SLIDE)
-        };
-        bb = bb + offset * e;
-        base = base + offset * e;
-    }
-    if q >= REPL_Q_SPLIT_END {
-        // 盘回双螺旋并缩短成 X 形染色体剪影。
-        let e = ease(((q - REPL_Q_SPLIT_END) / (1.0 - REPL_Q_SPLIT_END)).clamp(0.0, 1.0));
-        let target = repl_x_target(d, s, i);
-        let side = if s.is_multiple_of(2) { 0.3 } else { -0.3 };
-        bb = bb + (target - bb) * e;
-        base = base + (target + Vec3::new(0.0, side, 0.0) - base) * e;
-    }
-    (bb, base)
-}
-
-/// 特写故事在进度 `q` 上该显示哪一段说明。
-fn repl_phase_text(q: f32) -> &'static str {
-    if q < REPL_Q_HELIX_END {
-        "双螺旋 (double helix)"
-    } else if q < REPL_Q_FLAT_END {
-        "解旋 (unzipping)"
-    } else if q < REPL_Q_PAIR_END {
-        "配对中 (pairing)"
-    } else if q < REPL_Q_SPLIT_END {
-        "一条变两条 (one becomes two)"
-    } else {
-        "X 形染色体 (chromosome)"
-    }
-}
-
-/// 配对阶段的进度：两个子分子各配好了多少对，以及正在飞行的碱基
-/// `(子分子, 位置, 飞行进度)`。
-fn repl_pairing(q: f32) -> (usize, usize, Option<(usize, usize, f32)>) {
-    let events = REPL_PAIRS * 2;
-    let t = ((q - REPL_Q_FLAT_END) / (REPL_Q_PAIR_END - REPL_Q_FLAT_END)).clamp(0.0, 1.0);
-    let raw = t * events as f32;
-    let done = (raw.floor() as usize).min(events);
-    let frac = raw - done as f32;
-    let seated = done + usize::from(frac >= REPL_SEAT_FRAC);
-    let mut counts = [0usize; 2];
-    for e in 0..seated.min(events) {
-        counts[e % 2] += 1;
-    }
-    // 只有配对阶段才有碱基在飞。
-    let flying = if !(REPL_Q_FLAT_END..REPL_Q_PAIR_END).contains(&q)
-        || seated >= events
-        || frac >= REPL_SEAT_FRAC
-    {
-        None
-    } else {
-        Some((done % 2, done / 2, ease(frac / REPL_SEAT_FRAC)))
-    };
-    (counts[0], counts[1], flying)
-}
-
-/// 特写这一相位的取景与阶段标签位置：`(z_min, z_top, y_half, label_z)`。
-///
-/// `z_min` 是内容下沿（锚点再向下 0.01），`z_top` 是上锚点（把上方标签框进画面，
-/// 标签自己不算进 `scene_bounds`）。双螺旋 / 摊平 / 配对用稳定包络，避免逐碱基
-/// 坐稳时取景抖动；分链 / X 段所有链都已画满、位置连续变化，直接按实际内容的
-/// z 范围取景（`content_z`），所以 q=0.9 的 X 起点与分链末端连续。
-fn repl_frame_envelope(q: f32, content_z: Option<(f32, f32)>) -> (f32, f32, Option<f32>, f32) {
-    let helix_ext = HELIX_RADIUS + BACKBONE_RADIUS;
-    if q < REPL_Q_HELIX_END {
-        (
-            -helix_ext,
-            helix_ext + REPL_PHASE_LABEL_HELIX_TOP,
-            Some(helix_ext),
-            helix_ext + REPL_PHASE_LABEL_HELIX_LIFT,
-        )
-    } else if q < REPL_Q_FLAT_END {
-        let z_min = (-helix_ext)
-            .min(BASE_INNER_Z + REPL_DUP2_SHIFT - BASE_RADIUS)
-            .min(REPL_ROW_Z + REPL_DUP2_SHIFT - BACKBONE_RADIUS);
-        let z_max = helix_ext.max(REPL_ROW_Z + BACKBONE_RADIUS);
-        (
-            z_min,
-            z_max + REPL_PHASE_LABEL_FLAT_TOP,
-            Some(helix_ext),
-            z_max + REPL_PHASE_LABEL_FLAT_LIFT,
-        )
-    } else if q < REPL_Q_PAIR_END {
-        let z_min = -REPL_ROW_Z + REPL_DUP2_SHIFT - BACKBONE_RADIUS;
-        let z_max = REPL_ROW_Z + BACKBONE_RADIUS;
-        (
-            z_min - REPL_PHASE_LABEL_ANCHOR_PAD,
-            z_max + REPL_PHASE_LABEL_TOP + REPL_PHASE_LABEL_ANCHOR_PAD,
-            None,
-            z_max + REPL_PHASE_LABEL_LIFT,
-        )
-    } else {
-        let (z_min, z_max) = content_z.unwrap_or((0.0, 0.0));
-        (
-            z_min - REPL_PHASE_LABEL_ANCHOR_PAD,
-            z_max + REPL_PHASE_LABEL_TOP + REPL_PHASE_LABEL_ANCHOR_PAD,
-            None,
-            z_max + REPL_PHASE_LABEL_LIFT,
-        )
-    }
-}
-
-/// 当前已画内容（不含取景锚点）的 z 范围，给分链 / X 段的动态取景用。
-fn repl_content_z_bounds(scene: &Scene3D) -> (f32, f32) {
-    let mut z_min = f32::INFINITY;
-    let mut z_max = f32::NEG_INFINITY;
-    for sphere in &scene.spheres {
-        if sphere.radius <= 0.02 || sphere.color.a == 0 {
-            continue; // 透明取景锚点不算内容
-        }
-        if sphere.center.is_finite() && sphere.radius.is_finite() {
-            z_min = z_min.min(sphere.center.z - sphere.radius);
-            z_max = z_max.max(sphere.center.z + sphere.radius);
-        }
-    }
-    for line in &scene.lines {
-        for point in [line.from, line.to] {
-            if point.is_finite() {
-                z_min = z_min.min(point.z);
-                z_max = z_max.max(point.z);
-            }
-        }
-    }
-    if z_min.is_finite() && z_max.is_finite() {
-        (z_min, z_max)
-    } else {
-        (0.0, 0.0)
-    }
-}
-
-/// 特写取景锚点（透明球）：框住内容范围并把上方的阶段标签一起纳入画面。
-///
-/// 锚点放在坐标轴上而不是包围盒四角，这样包围球半径仍由内容自己决定，
-/// 不会凭空多出一圈空白。返回阶段标签的 z 坐标。
-fn push_repl_anchors(scene: &mut Scene3D, q: f32, content_z: Option<(f32, f32)>) -> f32 {
-    let eps = 0.01;
-    let (z_min, z_top, y_half, label_z) = repl_frame_envelope(q, content_z);
-    let mut points = vec![Vec3::new(0.0, 0.0, z_min - eps), Vec3::new(0.0, 0.0, z_top)];
-    if let Some(h) = y_half {
-        points.push(Vec3::new(0.0, h + eps, 0.0));
-        points.push(Vec3::new(0.0, -h - eps, 0.0));
-    }
-    for center in points {
-        scene.spheres.push(Sphere {
-            center,
-            radius: 0.01,
-            color: Rgba::with_alpha(0, 0, 0, 0),
-        });
-    }
-    label_z
-}
 
 fn grid_dims(round: usize) -> (usize, usize) {
     let cols = 1usize << round.div_ceil(2);
@@ -926,155 +604,6 @@ impl MitosisSim {
             }
         }
     }
-    /// 复制期特写小窗：DNA 半保留复制完整演一遍。
-    ///
-    /// `q` 是特写故事进度（0..1 = 复制期内的 `cycle_time / INSET_STORY_SECONDS`）：
-    /// 双螺旋 → 解开摊平 → 游离碱基逐个配对 → 两条新链分开 → 缩成 X 形染色体剪影。
-    fn emit_replication_inset(&self, q: f32) -> InsetScene {
-        let mut scene = Scene3D::default();
-
-        let (seated0, seated1, flying) = repl_pairing(q);
-        // 老链永远画满 12 位，新链只画已经配上的部分。
-        let counts = [REPL_PAIRS, seated0, REPL_PAIRS, seated1];
-        for (s, &count) in counts.iter().enumerate() {
-            let mut prev: Option<Vec3> = None;
-            for i in 0..count {
-                let (bb, base) = repl_point(s, i, q);
-                if let Some(p) = prev {
-                    scene.lines.push(Line {
-                        from: p,
-                        to: bb,
-                        color: COLOR_BACKBONE,
-                        width: 0.3,
-                        dashed: false,
-                    });
-                }
-                prev = Some(bb);
-                scene.spheres.push(Sphere {
-                    center: bb,
-                    radius: BACKBONE_RADIUS,
-                    color: COLOR_BACKBONE,
-                });
-                scene.lines.push(Line {
-                    from: bb,
-                    to: base,
-                    color: COLOR_BACKBONE,
-                    width: 0.22,
-                    dashed: false,
-                });
-                let letter = repl_letter(s, i);
-                push_base(
-                    &mut scene,
-                    base,
-                    letter,
-                    base_color(letter),
-                    true,
-                    REPL_LETTER_SIZE,
-                );
-            }
-        }
-
-        // 氢键：双螺旋段连的是原来那条双链自己的两条老链（0 ↔ 2），
-        // 摊平段没有氢键，配好之后连的是同一个子分子里的老链 ↔ 新链。
-        if q < REPL_Q_HELIX_END {
-            // 解开之前的最后一点时间里，氢键一根根断开。
-            let alpha = 1.0 - ease(((q - (REPL_Q_HELIX_END - 0.05)) / 0.05).clamp(0.0, 1.0));
-            for i in 0..REPL_PAIRS {
-                let (_, old_base) = repl_point(REPL_STRAND_T, i, q);
-                let (_, partner_base) = repl_point(REPL_STRAND_O, i, q);
-                let bonds = bond_count(repl_letter(REPL_STRAND_T, i));
-                draw_hydrogen_bonds(&mut scene, old_base, partner_base, bonds, alpha);
-            }
-        } else if q >= REPL_Q_FLAT_END {
-            // 缩成 X 形时氢键淡出，让剪影看得清。
-            let fade = if q >= REPL_Q_SPLIT_END {
-                1.0 - ease(((q - REPL_Q_SPLIT_END) / (1.0 - REPL_Q_SPLIT_END)).clamp(0.0, 1.0))
-            } else {
-                1.0
-            };
-            for (d, seated) in [(0usize, seated0), (1usize, seated1)] {
-                let old_strand = if d == 0 { REPL_STRAND_T } else { REPL_STRAND_O };
-                let new_strand = if d == 0 {
-                    REPL_STRAND_N1
-                } else {
-                    REPL_STRAND_N2
-                };
-                for i in 0..seated {
-                    let (_, old_base) = repl_point(old_strand, i, q);
-                    let (_, new_base) = repl_point(new_strand, i, q);
-                    let bonds = bond_count(repl_letter(old_strand, i));
-                    draw_hydrogen_bonds(&mut scene, old_base, new_base, bonds, fade);
-                }
-            }
-        }
-
-        // 等待行：还没配上的游离碱基在两条子分子之间的空隙里排队。
-        if (REPL_Q_FLAT_END..REPL_Q_PAIR_END).contains(&q) {
-            let (done, _, _) = repl_pairing(q);
-            for k in 1..=3usize {
-                let e = done + k;
-                if e >= REPL_PAIRS * 2 {
-                    break;
-                }
-                let (d, i) = (e % 2, e / 2);
-                let s = if d == 0 {
-                    REPL_STRAND_N1
-                } else {
-                    REPL_STRAND_N2
-                };
-                let letter = repl_letter(s, i);
-                let pos = Vec3::new(REPL_POOL_X + (k as f32 - 1.0) * 0.9, 0.0, REPL_POOL_Z);
-                scene.spheres.push(Sphere {
-                    center: pos,
-                    radius: BASE_RADIUS * 0.7,
-                    color: Rgba::with_alpha(
-                        base_color(letter).r,
-                        base_color(letter).g,
-                        base_color(letter).b,
-                        150,
-                    ),
-                });
-            }
-        }
-
-        // 正在飞向自己位置的碱基。
-        if let Some((d, i, flight)) = flying {
-            let s = if d == 0 {
-                REPL_STRAND_N1
-            } else {
-                REPL_STRAND_N2
-            };
-            let (_, target) = repl_point(s, i, q);
-            let start = Vec3::new(REPL_POOL_X, 0.0, REPL_POOL_Z);
-            let letter = repl_letter(s, i);
-            push_base(
-                &mut scene,
-                start + (target - start) * flight,
-                letter,
-                base_color(letter),
-                true,
-                REPL_LETTER_SIZE,
-            );
-        }
-
-        // 透明锚点：框住内容并把上方的阶段标签纳入画面（分链 / X 段按实际内容取景）。
-        let content_z = (q >= REPL_Q_PAIR_END).then(|| repl_content_z_bounds(&scene));
-        let label_z = push_repl_anchors(&mut scene, q, content_z);
-
-        let phase_text = repl_phase_text(q);
-        scene.labels.push(Label {
-            at: Vec3::new(0.0, 0.0, label_z),
-            text: phase_text,
-            color: Rgba::with_alpha(148, 163, 184, 235),
-            size: REPL_PHASE_LABEL_SIZE,
-        });
-
-        InsetScene {
-            title: "DNA 半保留复制 (semi-conservative replication)".to_owned(),
-            caption: "老链做模板，A 配 T、C 配 G，一条变两条".to_owned(),
-            scene,
-        }
-    }
 }
 
 impl Simulation for MitosisSim {
@@ -1175,8 +704,10 @@ impl Simulation for MitosisSim {
         // 故事时钟就是复制期内的周期时间：每轮从 q=0 完整演到 q=1，
         // 不循环、不跨轮累积；复制期结束（p=0.5，中期开始）小窗隐藏。
         let inset = if self.in_replication_stage() {
-            let q = (self.cycle_time / INSET_STORY_SECONDS) as f32;
-            Some(self.emit_replication_inset(q))
+            Some(build_replication_inset(
+                self.cycle_time,
+                &REPL_TEMPLATE.concat(),
+            ))
         } else {
             None
         };
@@ -2216,6 +1747,24 @@ mod tests {
             out_a.inset.as_ref().expect("inset").scene.spheres.len(),
             out_b.inset.as_ref().expect("inset").scene.spheres.len()
         );
+    }
+
+    #[test]
+    fn replication_inset_uses_the_shared_module() {
+        use crate::biology::replication;
+        assert_eq!(INSET_STORY_SECONDS, replication::REPLICATION_STORY_SECONDS);
+        assert_eq!(REPL_PAIRS, replication::REPLICATION_PAIRS);
+        let template = REPL_TEMPLATE.concat();
+        assert_eq!(replication::replication_sequence(&template), template);
+        let mut sim = make_sim(31);
+        sim.cycle_time = 3.0;
+        let inset = sim.output().inset.expect("复制期特写");
+        assert_eq!(inset, replication::build_replication_inset(3.0, &template));
+        assert_eq!(
+            inset.title,
+            "DNA 半保留复制 (semi-conservative replication)"
+        );
+        assert_eq!(inset.caption, "老链做模板，A 配 T、C 配 G，一条变两条");
     }
 
     #[test]
