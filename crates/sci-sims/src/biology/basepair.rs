@@ -1,13 +1,15 @@
 //! DNA base pairing: A always joins T, C always joins G.
 //!
-//! A looping slow-motion demonstration: the double helix unzips into a flat
-//! ladder, a wrong base tries the first slot and bounces off ("合不上！"),
-//! then the correct free bases fly in one by one — A–T held by 2 hydrogen
-//! bonds, C–G held by 3 — until the new strand is complete and the ladder
-//! coils back into a double helix. Each round ends with a freshly generated
-//! sequence so the rule (not the letters) is what repeats. A side inset keeps
-//! the pairing rule on screen, and the chart counts A/T/C/G so children can
-//! verify that A = T and C = G in every finished molecule (Chargaff's rule).
+//! A looping slow-motion demonstration of semi-conservative replication: the
+//! double helix unzips into two original strands (the upper template and the
+//! lower template), a wrong base tries the first slot and bounces off
+//! ("合不上！"), then free bases fly in pairs — one to the upper template and
+//! one to the lower template — A–T held by 2 hydrogen bonds, C–G held by 3 —
+//! until both new strands are complete and each daughter ladder coils back
+//! into a double helix. Each round ends with a freshly generated sequence so
+//! the rule (not the letters) is what repeats. A side inset keeps the pairing
+//! rule on screen, and the chart counts A/T/C/G so children can verify that
+//! A = T and C = G in every finished molecule (Chargaff's rule).
 
 use std::collections::VecDeque;
 
@@ -24,9 +26,9 @@ pub(crate) const METADATA: SimMetadata = SimMetadata {
     subject: Subject::Biology,
     branch: "遗传与DNA (Genetics & DNA)",
     tags: &["DNA", "碱基配对 (base pairing)", "复制 (replication)"],
-    summary: "看 DNA 解开双螺旋 (double helix)：错误的碱基 (base) 合不上被弹开，A 一定连 T、C 一定连 G，照着模板 (template strand) 配出一条新链。",
-    hint: "动画自动循环：双螺旋 (double helix) 解开摊成梯子 → 一个错误的碱基 (base) 先来试、合不上被弹开 → 正确的游离碱基 (free base) 一个个飞过来配对（A–T 有 2 条氢键 hydrogen bond，C–G 有 3 条）→ 配完盘回双螺旋，再换一段新 DNA 重新演示。可用「碱基对数」滑块改变长度（12–48 对）；点「换一段 DNA」马上换序列，「重看一遍」再看一次。点「播放复制过程」可以在小窗里看完整的 DNA 半保留复制故事（双螺旋解开 → 碱基逐个配对 → 一条变两条 → 染色体），再点一次停止。",
-    note: "小知识：DNA 双螺旋 (double helix) 的两条链靠碱基 (base) 间的氢键 (hydrogen bond) 连在一起，配对规则 (pairing rule) 永远不变——A（腺嘌呤 adenine）一定和 T（胸腺嘧啶 thymine）配对，之间有 2 条氢键；C（胞嘧啶 cytosine）一定和 G（鸟嘌呤 guanine）配对，之间有 3 条氢键。所以只要知道一条链的顺序，就能写出另一条链；这也是 DNA 能精确复制 (replication) 的原因。数一数任何一段完整的双链 DNA：A 的个数一定等于 T，C 的个数一定等于 G（查加夫规则 Chargaff's rule）。配好的一条新链会和老链盘回双螺旋——细胞分裂 (cell division) 前正是这样复制 DNA 的。教学简化：只画骨架 (backbone) 和 4 种碱基字母，没有画出磷酸 (phosphate)/脱氧核糖 (deoxyribose) 细节、反向平行 (antiparallel) 方向和聚合酶 (polymerase)；配对速度做了大幅加速（真实复制每秒约 50–1000 个碱基），游离碱基 (free base) 与氢键形成过程做了示意。",
+    summary: "看 DNA 复制 (replication) 时的配对：双螺旋 (double helix) 解开，原来上下两条链都当模板 (template strand)——错误的碱基 (base) 合不上被弹开，A 一定连 T、C 一定连 G，游离碱基分别配到两条模板链上，一条变两条。",
+    hint: "动画自动循环：双螺旋 (double helix) 解开摊成梯子，露出上下两条原来的链 → 一个错误的碱基 (base) 先来试、合不上被弹开 → 正确的游离碱基 (free base) 一对对飞过来，分别配到两条原来的链上（A–T 有 2 条氢键 hydrogen bond，C–G 有 3 条）→ 两条新链配完后各自盘回双螺旋（一条变两条），再换一段新 DNA 重新演示。可用「碱基对数」滑块改变长度（12–48 对）；点「换一段 DNA」马上换序列，「重看一遍」再看一次。点「播放复制过程」可以在小窗里看完整的 DNA 半保留复制故事（双螺旋解开 → 碱基逐个配对 → 一条变两条 → 染色体），再点一次停止。",
+    note: "小知识：DNA 双螺旋 (double helix) 的两条链靠碱基 (base) 间的氢键 (hydrogen bond) 连在一起，配对规则 (pairing rule) 永远不变——A（腺嘌呤 adenine）一定和 T（胸腺嘧啶 thymine）配对，之间有 2 条氢键；C（胞嘧啶 cytosine）一定和 G（鸟嘌呤 guanine）配对，之间有 3 条氢键。所以只要知道一条链的顺序，就能写出另一条链；这也是 DNA 能精确复制 (replication) 的原因。数一数任何一段完整的双链 DNA：A 的个数一定等于 T，C 的个数一定等于 G（查加夫规则 Chargaff's rule）。复制时原来双螺旋的两条链分开、各自当模板 (template strand) 配出一条新链，所以两个新双螺旋各保留一条原来的链（半保留复制 semi-conservative replication）——细胞分裂 (cell division) 前正是这样复制 DNA 的。教学简化：只画骨架 (backbone) 和 4 种碱基字母，没有画出磷酸 (phosphate)/脱氧核糖 (deoxyribose) 细节、反向平行 (antiparallel) 方向和聚合酶 (polymerase)；配对速度做了大幅加速（真实复制每秒约 50–1000 个碱基），游离碱基 (free base) 与氢键形成过程做了示意。",
     canvas_hint: "Shift/右键拖拽旋转视角 · 滚轮缩放 · 双击复位",
 };
 
@@ -97,15 +99,21 @@ pub(crate) const ROW_Z: f32 = 5.4;
 pub(crate) const BASE_INNER_Z: f32 = 1.32;
 pub(crate) const BASE_RADIUS: f32 = 0.95;
 pub(crate) const BACKBONE_RADIUS: f32 = 0.42;
-const POOL_Z: f32 = -12.5;
 /// 双螺旋状态：螺旋半径与每个碱基转过的角度（5 对碱基转一圈，看得清）。
 /// 螺旋半径 2 倍宽（5.2），碱基球仍在中心附近（1.35），离骨架更远。
 pub(crate) const HELIX_RADIUS: f32 = 5.2;
 pub(crate) const HELIX_BASE_RADIUS: f32 = 1.35;
 pub(crate) const TWIST: f32 = std::f32::consts::TAU / 5.0;
 const SPIN_RATE: f32 = 0.45;
-/// 旧链淡出时向下滑动的距离。
+/// 原来下面那条链滑到第二条子代双链模板行的距离。
 pub(crate) const OLD_SLIDE: f32 = 3.4;
+/// 两条子代双链中心之间的距离：上面的子代（老链① + 新链①）中心在 z=0，
+/// 下面的子代（老链② + 新链②）中心在 z = -DAUGHTER_SPACING。
+/// 这样老链②的模板行（-ROW_Z - OLD_SLIDE）正好是滑下去后的位置。
+const DAUGHTER_SPACING: f32 = 2.0 * ROW_Z + OLD_SLIDE;
+/// 游离碱基池的两行：上面一行等着配到上面的模板（新链①），下面一行配到下面的模板（新链②）。
+const POOL_Z_TOP: f32 = -24.2;
+const POOL_Z_BOTTOM: f32 = -26.4;
 
 pub(crate) const COLOR_BACKBONE: Rgba = Rgba::rgb(100, 116, 139);
 pub(crate) const COLOR_HBOND: Rgba = Rgba::rgb(241, 245, 249);
@@ -393,7 +401,9 @@ impl BasePairSim {
         }
     }
 
-    /// Opacity of the old partner strand (fades out during the second half of stage 2).
+    /// 原来两条链之间氢键的淡出进度（解链后半段从 1 淡到 0）。
+    ///
+    /// 注意：原来下面那条链本身不再淡出——它滑到第二条子代双链的模板行继续当模板。
     fn old_chain_alpha(&self) -> f32 {
         let [b1, b2, ..] = self.stage_bounds();
         let t = self.cycle_time;
@@ -419,6 +429,20 @@ impl BasePairSim {
         ease((t - fade_start) / (T_UNZIP * 0.5)) * OLD_SLIDE as f64
     }
 
+    /// 原来下面那条链的位置：先随原来的双螺旋解开摊平，解链后半段滑到
+    /// 第二条子代双链的模板行（z = -ROW_Z - OLD_SLIDE），配对完成后和它
+    /// 自己的新链（新链②）一起盘回双螺旋。
+    fn second_old_strand_geometry(&self, i: usize) -> (Vec3, Vec3) {
+        let [_, b2, ..] = self.stage_bounds();
+        if self.cycle_time < b2 {
+            let (bb, base) = self.strand_geometry(i, false);
+            let shift = Vec3::new(0.0, 0.0, -self.old_chain_slide() as f32);
+            (bb + shift, base + shift)
+        } else {
+            self.daughter_strand_geometry(1, i, true)
+        }
+    }
+
     /// How many slots of the new strand have already received their base.
     fn new_seated(&self) -> usize {
         let [.., b3, b4] = self.stage_bounds();
@@ -437,8 +461,11 @@ impl BasePairSim {
         }
     }
 
-    /// The base currently flying toward its slot: `(slot index, position)`.
-    fn flying_base(&self) -> Option<(usize, Vec3)> {
+    /// The free bases currently flying toward their slot: `(slot index, 新链①位置, 新链②位置)`.
+    ///
+    /// 每个位置同时飞来一对游离碱基：一个配到上面的模板链（新链①），
+    /// 一个配到下面的模板链（新链②）。
+    fn flying_bases(&self) -> Option<(usize, Vec3, Vec3)> {
         let [.., b3, b4] = self.stage_bounds();
         let t = self.cycle_time;
         if t < b3 || t >= b4 {
@@ -452,9 +479,16 @@ impl BasePairSim {
         if tau < 0.0 || tau >= FLY_SECONDS {
             return None;
         }
-        let target = self.strand_geometry(seated, false).1;
-        let start = self.pool_position(seated);
-        Some((seated, lerp(start, target, ease(tau / FLY_SECONDS) as f32)))
+        let k = ease(tau / FLY_SECONDS) as f32;
+        let target_top = self.daughter_strand_geometry(0, seated, false).1;
+        let target_bottom = self.daughter_strand_geometry(1, seated, false).1;
+        let start_top = self.pool_position(0, seated);
+        let start_bottom = self.pool_position(1, seated);
+        Some((
+            seated,
+            lerp(start_top, target_top, k),
+            lerp(start_bottom, target_bottom, k),
+        ))
     }
 
     /// Opacity of the free-base pool (fades in at the end of stage 2, stays on).
@@ -486,34 +520,50 @@ impl BasePairSim {
 
     /// `(backbone sphere, base sphere)` of one strand at slot `i`, blended
     /// between the coiled double helix and the flat open ladder.
-    fn strand_geometry(&self, i: usize, top: bool) -> (Vec3, Vec3) {
+    fn daughter_strand_geometry(&self, daughter: usize, i: usize, top: bool) -> (Vec3, Vec3) {
         let x = self.slot_x(i);
         let offset = if top { 0.0 } else { std::f32::consts::PI };
         let phase = i as f32 * TWIST + self.spin + offset;
         let sign_z: f32 = if top { 1.0 } else { -1.0 };
         let w = self.flatness() as f32;
+        let center_z = -(daughter as f32) * DAUGHTER_SPACING;
         let backbone = lerp(
-            Vec3::new(x, HELIX_RADIUS * phase.sin(), HELIX_RADIUS * phase.cos()),
-            Vec3::new(x, 0.0, sign_z * ROW_Z),
+            Vec3::new(
+                x,
+                HELIX_RADIUS * phase.sin(),
+                center_z + HELIX_RADIUS * phase.cos(),
+            ),
+            Vec3::new(x, 0.0, center_z + sign_z * ROW_Z),
             w,
         );
         let base = lerp(
             Vec3::new(
                 x,
                 HELIX_BASE_RADIUS * phase.sin(),
-                HELIX_BASE_RADIUS * phase.cos(),
+                center_z + HELIX_BASE_RADIUS * phase.cos(),
             ),
-            Vec3::new(x, 0.0, sign_z * BASE_INNER_Z),
+            Vec3::new(x, 0.0, center_z + sign_z * BASE_INNER_Z),
             w,
         );
         (backbone, base)
     }
 
+    /// 上面那条子代双链（老链① + 新链①）的链位置，几何中心在 z=0。
+    fn strand_geometry(&self, i: usize, top: bool) -> (Vec3, Vec3) {
+        self.daughter_strand_geometry(0, i, top)
+    }
+
     /// Idle bobbing position of the free base waiting for slot `i`.
-    fn pool_position(&self, i: usize) -> Vec3 {
+    /// `stream = 0` 等着配到上面的模板链，`stream = 1` 等着配到下面的模板链。
+    fn pool_position(&self, stream: usize, i: usize) -> Vec3 {
         let t = self.time as f32;
-        let x = self.slot_x(i) + 0.22 * (t * 1.7 + i as f32 * 1.3).sin();
-        let z = POOL_Z + 0.16 * (t * 2.3 + i as f32 * 0.9).sin();
+        let x = self.slot_x(i) + 0.22 * (t * 1.7 + i as f32 * 1.3 + stream as f32 * 0.6).sin();
+        let base_z = if stream == 0 {
+            POOL_Z_TOP
+        } else {
+            POOL_Z_BOTTOM
+        };
+        let z = base_z + 0.16 * (t * 2.3 + i as f32 * 0.9 + stream as f32 * 0.5).sin();
         Vec3::new(x, 0.0, z)
     }
 
@@ -525,20 +575,19 @@ impl BasePairSim {
             .collect();
     }
 
-    /// Counts of A/T/C/G in everything currently visible: the template, the
-    /// old partner strand (while still shown) and the seated part of the new strand.
+    /// Counts of A/T/C/G in everything currently visible: the two original
+    /// strands (template + its complement) plus the seated part of both new strands.
     fn visible_counts(&self) -> [usize; 4] {
         let mut counts = [0usize; 4];
         for base in &self.template {
+            // 原来的上面那条链 + 原来的下面那条链（永远是互补的一对）。
             counts[base.index()] += 1;
-        }
-        if self.old_chain_alpha() > 0.5 {
-            for base in &self.template {
-                counts[base.complement().index()] += 1;
-            }
+            counts[base.complement().index()] += 1;
         }
         for base in self.template.iter().take(self.new_seated()) {
+            // 新链①（配到上面的模板）= 互补；新链②（配到下面的模板）= 模板本身。
             counts[base.complement().index()] += 1;
+            counts[base.index()] += 1;
         }
         counts
     }
@@ -606,165 +655,131 @@ impl BasePairSim {
         });
     }
 
+    /// 画一条链：骨架球、相邻骨架连杆、骨架→碱基的短杆、带字母的碱基球。
+    fn push_strand(
+        scene: &mut Scene3D,
+        pts: &[(Vec3, Vec3)],
+        count: usize,
+        ls: f32,
+        base_at: impl Fn(usize) -> Base,
+    ) {
+        for i in 0..count {
+            let (bb, base) = pts[i];
+            if i > 0 {
+                Self::push_backbone_link(scene, pts[i - 1].0, bb, COLOR_BACKBONE);
+            }
+            scene.spheres.push(Sphere {
+                center: bb,
+                radius: BACKBONE_RADIUS,
+                color: COLOR_BACKBONE,
+            });
+            scene.lines.push(Line {
+                from: bb,
+                to: base,
+                color: COLOR_BACKBONE,
+                width: 0.22,
+                dashed: false,
+            });
+            let b = base_at(i);
+            push_base(scene, base, b.letter(), b.color(), true, ls);
+        }
+    }
+
     fn emit_dna(&self, scene: &mut Scene3D) {
         let n = self.pairs;
         let old_alpha = self.old_chain_alpha();
-        let old_slide = self.old_chain_slide() as f32;
         let seated = self.new_seated();
         let pool_alpha = self.pool_alpha();
         let ls = self.letter_size();
 
-        let mut top = Vec::with_capacity(n);
-        let mut bottom = Vec::with_capacity(n);
+        let mut top: Vec<(Vec3, Vec3)> = Vec::with_capacity(n);
+        let mut second: Vec<(Vec3, Vec3)> = Vec::with_capacity(n);
+        let mut new_top: Vec<(Vec3, Vec3)> = Vec::with_capacity(n);
+        let mut new_bottom: Vec<(Vec3, Vec3)> = Vec::with_capacity(n);
         for i in 0..n {
+            // 原来上面那条链（永远是上面子代双链的模板）。
             top.push(self.strand_geometry(i, true));
-            bottom.push(self.strand_geometry(i, false));
+            // 原来下面那条链（滑下去做下面子代双链的模板）。
+            second.push(self.second_old_strand_geometry(i));
+            // 新链①：配到上面的模板链；新链②：配到下面的模板链。
+            new_top.push(self.daughter_strand_geometry(0, i, false));
+            new_bottom.push(self.daughter_strand_geometry(1, i, false));
         }
 
-        // 1) 模板链（上面的链，永远完整可见）。
-        for (i, &(bb, base)) in top.iter().enumerate() {
-            if i > 0 {
-                Self::push_backbone_link(scene, top[i - 1].0, bb, COLOR_BACKBONE);
-            }
-            scene.spheres.push(Sphere {
-                center: bb,
-                radius: BACKBONE_RADIUS,
-                color: COLOR_BACKBONE,
-            });
-            scene.lines.push(Line {
-                from: bb,
-                to: base,
-                color: COLOR_BACKBONE,
-                width: 0.22,
-                dashed: false,
-            });
-            push_base(
-                scene,
-                base,
-                self.template[i].letter(),
-                self.template[i].color(),
-                true,
-                self.letter_size(),
-            );
-        }
+        // 1) 原来上面的链：完整可见（未解开时是双螺旋的上链）。
+        Self::push_strand(scene, &top, n, ls, |i| self.template[i]);
+        // 2) 原来下面的链：不再淡出，滑到下面子代双链的模板行继续当模板。
+        Self::push_strand(scene, &second, n, ls, |i| self.template[i].complement());
 
-        // 2) 旧链（下面的链）：解链时向下滑走并淡出。
+        // 3) 氢键虚线：未解开时连原来的两条链（解链后半段淡出），
+        //    配上之后每条模板链和自己那条新链之间各画一份。
         if old_alpha > 0.02 {
-            let backbone = scaled_alpha(COLOR_BACKBONE, old_alpha);
-            for (i, &(bb, base)) in bottom.iter().enumerate() {
-                let shift = Vec3::new(0.0, 0.0, -old_slide);
-                let bb = bb + shift;
-                let base = base + shift;
-                if i > 0 {
-                    Self::push_backbone_link(scene, bottom[i - 1].0 + shift, bb, backbone);
-                }
-                scene.spheres.push(Sphere {
-                    center: bb,
-                    radius: BACKBONE_RADIUS,
-                    color: backbone,
-                });
-                scene.lines.push(Line {
-                    from: bb,
-                    to: base,
-                    color: backbone,
-                    width: 0.22,
-                    dashed: false,
-                });
-                let partner = self.template[i].complement();
-                push_base(
-                    scene,
-                    base,
-                    partner.letter(),
-                    scaled_alpha(partner.color(), old_alpha),
-                    old_alpha > 0.55,
-                    self.letter_size(),
-                );
-            }
-        }
-
-        // 3) 碱基对之间的氢键虚线：旧链还在时连旧链，否则连已配上达的新链。
-        for i in 0..n {
-            let top_base = top[i].1;
-            if old_alpha > 0.02 {
-                let old_base = bottom[i].1 + Vec3::new(0.0, 0.0, -old_slide);
+            for i in 0..n {
                 draw_hydrogen_bonds(
                     scene,
-                    top_base,
-                    old_base,
+                    top[i].1,
+                    second[i].1,
                     self.template[i].hydrogen_bonds(),
                     old_alpha,
                 );
-            } else if i < seated {
-                let new_base = bottom[i].1;
-                draw_hydrogen_bonds(
-                    scene,
-                    top_base,
-                    new_base,
-                    self.template[i].hydrogen_bonds(),
-                    self.pair_dash_alpha(i),
-                );
+            }
+        } else if seated > 0 {
+            for i in 0..seated {
+                let alpha = self.pair_dash_alpha(i);
+                let bonds = self.template[i].hydrogen_bonds();
+                draw_hydrogen_bonds(scene, top[i].1, new_top[i].1, bonds, alpha);
+                draw_hydrogen_bonds(scene, second[i].1, new_bottom[i].1, bonds, alpha);
             }
         }
 
-        // 4) 新链：已经配上的碱基。
-        let flying = self.flying_base();
-        let seated_only = flying.map_or(seated, |(i, _)| i);
-        for i in 0..seated_only {
-            let (bb, base) = bottom[i];
-            if i > 0 {
-                Self::push_backbone_link(scene, bottom[i - 1].0, bb, COLOR_BACKBONE);
-            }
-            scene.spheres.push(Sphere {
-                center: bb,
-                radius: BACKBONE_RADIUS,
-                color: COLOR_BACKBONE,
-            });
-            scene.lines.push(Line {
-                from: bb,
-                to: base,
-                color: COLOR_BACKBONE,
-                width: 0.22,
-                dashed: false,
-            });
-            let partner = self.template[i].complement();
-            push_base(scene, base, partner.letter(), partner.color(), true, ls);
-        }
+        // 4) 两条新链：已经配上的碱基（两条同时逐位生长）。
+        let flying = self.flying_bases();
+        let seated_only = flying.map_or(seated, |(i, _, _)| i);
+        Self::push_strand(scene, &new_top, seated_only, ls, |i| {
+            self.template[i].complement()
+        });
+        Self::push_strand(scene, &new_bottom, seated_only, ls, |i| self.template[i]);
 
-        // 5) 正在飞向自己位置的碱基。
-        if let Some((_, pos)) = flying {
+        // 5) 正在飞向自己位置的一对游离碱基。
+        if let Some((_, pos_top, pos_bottom)) = flying {
             let slot = seated_only;
             let partner = self.template[slot].complement();
-            push_base(scene, pos, partner.letter(), partner.color(), true, ls);
+            push_base(scene, pos_top, partner.letter(), partner.color(), true, ls);
+            let own = self.template[slot];
+            push_base(scene, pos_bottom, own.letter(), own.color(), true, ls);
         }
 
-        // 6) 游离碱基原料池（在底部等待）。
+        // 6) 游离碱基原料池（底部两行：上面一行配到上面的模板，下面一行配到下面的模板）。
         if pool_alpha > 0.02 {
-            for i in 0..n {
-                if i < seated_only {
-                    continue;
+            for stream in 0..2 {
+                for i in seated_only..n {
+                    let pos = self.pool_position(stream, i);
+                    let base = if stream == 0 {
+                        self.template[i].complement()
+                    } else {
+                        self.template[i]
+                    };
+                    push_base(
+                        scene,
+                        pos,
+                        base.letter(),
+                        scaled_alpha(base.color(), pool_alpha),
+                        pool_alpha > 0.55,
+                        ls,
+                    );
                 }
-                let pos = self.pool_position(i);
-                let partner = self.template[i].complement();
-                push_base(
-                    scene,
-                    pos,
-                    partner.letter(),
-                    scaled_alpha(partner.color(), pool_alpha),
-                    pool_alpha > 0.55,
-                    ls,
-                );
             }
         }
 
-        // 7) 错误碱基的尝试（阶段 3）：飞过来 → 抖动弹开 → 飞回去。
+        // 7) 错误碱基的尝试（阶段 3）：飞向上面那条模板链的 0 号位 → 抖动弹开 → 飞回去。
         let bounds = self.stage_bounds();
         let (b2, b3) = (bounds[1], bounds[2]);
         if self.cycle_time >= b2 && self.cycle_time < b3 {
             let t3 = self.cycle_time - b2;
             let first = self.template[0];
             let wrong = first.wrong_partner();
-            let start = Vec3::new(self.slot_x(0) + 2.4, 0.0, POOL_Z);
-            let target = bottom[0].1;
+            let start = Vec3::new(self.slot_x(0) + 2.4, 0.0, POOL_Z_TOP);
+            let target = new_top[0].1;
             let pos = if t3 < 1.0 {
                 lerp(start, target, ease32(t3 as f32))
             } else if t3 < 1.7 {
@@ -802,20 +817,26 @@ impl BasePairSim {
         if self.flatness() > 0.55 {
             scene.labels.push(Label {
                 at: Vec3::new(0.0, 0.0, ROW_Z + 2.3),
-                text: "模板链 (template strand)（原来那条）",
+                text: "模板链① (old strand)（原来上面那条）",
                 color: COLOR_NAME,
                 size: 11.0,
             });
             scene.labels.push(Label {
-                at: Vec3::new(0.0, 0.0, -ROW_Z - 2.4),
-                text: "新链 (new strand)（照着模板配出来）",
+                at: Vec3::new(0.0, 0.0, -ROW_Z - 1.7),
+                text: "模板链② (old strand)（原来下面那条）",
+                color: COLOR_NAME,
+                size: 11.0,
+            });
+            scene.labels.push(Label {
+                at: Vec3::new(0.0, 0.0, -DAUGHTER_SPACING - ROW_Z - 2.4),
+                text: "新链 (new strand)（每条模板链各配一条）",
                 color: COLOR_NAME,
                 size: 11.0,
             });
         }
         if pool_alpha > 0.6 && seated_only < n {
             scene.labels.push(Label {
-                at: Vec3::new(0.0, 0.0, POOL_Z + 1.9),
+                at: Vec3::new(0.0, 0.0, POOL_Z_BOTTOM - 1.8),
                 text: "游离的碱基 (free base)（细胞里的原料）",
                 color: COLOR_NAME,
                 size: 11.0,
@@ -970,7 +991,9 @@ impl Simulation for BasePairSim {
             yaw: 0.0,
             pitch: 0.05,
             distance: (half_width * 2.0).max(56.0),
-            target: Vec3::new(0.0, 0.0, -2.9),
+            // 两条子代双链上下排开（上面 0、下面 -DAUGHTER_SPACING）、底部还有游离碱基池，
+            // 镜头中心下移到整组内容的中间。
+            target: Vec3::new(0.0, 0.0, -10.2),
         })
     }
 
@@ -1371,7 +1394,7 @@ mod tests {
         let [.., b3, _] = sim.stage_bounds();
         let into_stage4 = b3 - sim.time + 2.0;
         run(&mut sim, into_stage4);
-        // 已配上的碱基对之间出现虚线氢键（新链部分）。
+        // 每条原来的链各配出一条新链：每个已配上的位置有两份氢键虚线（两条新链各一份）。
         let output = sim.output();
         let dashes = output.scene.lines.iter().filter(|l| l.dashed).count();
         let seated = sim.new_seated();
@@ -1380,8 +1403,107 @@ mod tests {
             .iter()
             .take(seated)
             .map(|b| b.hydrogen_bonds())
-            .sum();
+            .sum::<usize>()
+            * 2;
         assert_eq!(dashes, expected);
+    }
+
+    /// 用户反馈：配对阶段应展示原来上下两条链，游离碱基分别去和每条原来的链配对
+    ///（半保留复制：两条原来的链都当模板，各自配出一条新链）。
+    #[test]
+    fn pairing_shows_both_original_strands_and_free_bases_pair_with_each() {
+        let mut sim = make_sim(17);
+        let [_, b2, b3, b4] = sim.stage_bounds();
+        let n = sim.pairs;
+        let radius_is = |s: &Sphere, r: f32| (s.radius - r).abs() < 1e-4;
+        let row_count = |out: &SimOutput, z: f32, r: f32| -> usize {
+            out.scene
+                .spheres
+                .iter()
+                .filter(|s| (s.center.z - z).abs() < 1e-2 && radius_is(s, r))
+                .count()
+        };
+        let second_template_row = -ROW_Z - OLD_SLIDE; // 原来下面那条链滑到的模板行
+        let second_base_row = -DAUGHTER_SPACING + BASE_INNER_Z;
+
+        // 试错阶段（还没开始配对）：两条原来的链都在——上面模板行和滑下去的下面模板行，
+        // 下面那条链的碱基完整不透明（不再淡出消失）。
+        let to_trial = b2 - sim.time + 0.3;
+        run(&mut sim, to_trial);
+        assert!(sim.cycle_time > b2 && sim.cycle_time < b3);
+        let out = sim.output();
+        assert_eq!(row_count(&out, ROW_Z, BACKBONE_RADIUS), n);
+        assert_eq!(row_count(&out, second_template_row, BACKBONE_RADIUS), n);
+        assert_eq!(row_count(&out, second_base_row, BASE_RADIUS), n);
+        let second_bases: Vec<&Sphere> = out
+            .scene
+            .spheres
+            .iter()
+            .filter(|s| (s.center.z - second_base_row).abs() < 1e-2 && radius_is(s, BASE_RADIUS))
+            .collect();
+        assert!(
+            second_bases.iter().all(|s| s.color.a == 255),
+            "原来下面那条链应完整不透明"
+        );
+
+        // 配对完成（盘回双螺旋之前的平坦状态下）：两条原来的链 + 两条新链，
+        // 共四条链 / 四行骨架、四行碱基。
+        let to_done = b4 - 0.1 - sim.cycle_time;
+        run(&mut sim, to_done);
+        assert_eq!(sim.new_seated(), n);
+        assert!(sim.cycle_time >= b4 - 0.1 && sim.cycle_time < b4);
+        let out = sim.output();
+        let top_template_row = ROW_Z;
+        let new1_backbone_row = -ROW_Z;
+        let new2_backbone_row = -DAUGHTER_SPACING - ROW_Z;
+        for z in [
+            top_template_row,
+            second_template_row,
+            new1_backbone_row,
+            new2_backbone_row,
+        ] {
+            assert_eq!(
+                row_count(&out, z, BACKBONE_RADIUS),
+                n,
+                "每条链的骨架行应完整: z={z}"
+            );
+        }
+        let new1_base_row = -BASE_INNER_Z;
+        let new2_base_row = -DAUGHTER_SPACING - BASE_INNER_Z;
+        for z in [BASE_INNER_Z, second_base_row, new1_base_row, new2_base_row] {
+            assert_eq!(
+                row_count(&out, z, BASE_RADIUS),
+                n,
+                "每条链的碱基行应完整: z={z}"
+            );
+        }
+        // 新链① = 上面模板的互补；新链② = 下面模板的互补 = 原模板本身。
+        let row_colors = |z: f32| -> Vec<Rgba> {
+            let mut row: Vec<&Sphere> = out
+                .scene
+                .spheres
+                .iter()
+                .filter(|s| (s.center.z - z).abs() < 1e-2 && radius_is(s, BASE_RADIUS))
+                .collect();
+            row.sort_by(|a, b| a.center.x.total_cmp(&b.center.x));
+            row.iter().map(|s| s.color).collect()
+        };
+        let new1_colors: Vec<Rgba> = sim
+            .template
+            .iter()
+            .map(|b| b.complement().color())
+            .collect();
+        let new2_colors: Vec<Rgba> = sim.template.iter().map(|b| b.color()).collect();
+        assert_eq!(
+            row_colors(new1_base_row),
+            new1_colors,
+            "新链① 应是上面模板的互补"
+        );
+        assert_eq!(
+            row_colors(new2_base_row),
+            new2_colors,
+            "新链② 应是下面模板的互补（= 原模板）"
+        );
     }
 
     #[test]
