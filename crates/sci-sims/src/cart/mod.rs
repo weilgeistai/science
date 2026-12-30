@@ -12,6 +12,8 @@ use sci_core::{
 use crate::SimDescriptor;
 use crate::reaction::molecules::acid_hydrogen_position;
 
+mod scene;
+
 pub(crate) const METADATA: SimMetadata = SimMetadata {
     id: "co2_cart",
     title: "气泡动力小车 (CO₂ Cart)",
@@ -536,6 +538,8 @@ impl Simulation for CartSim {
     }
 
     fn output(&self) -> SimOutput {
+        let mut scene = Scene3D::default();
+        scene::add_scene(self, &mut scene);
         let chart = Chart {
             title: "气泡动力小车：行驶距离".to_owned(),
             x_label: "时间 (s)".to_owned(),
@@ -584,7 +588,7 @@ impl Simulation for CartSim {
             },
         ];
         SimOutput {
-            scene: Scene3D::default(),
+            scene,
             inset: None,
             chart: Some(chart),
             histogram: None,
@@ -845,9 +849,9 @@ mod tests {
         let mut sim = CartSim::new();
         let out = sim.output();
         assert!(out.scene.spheres.is_empty());
-        assert!(out.scene.lines.is_empty());
-        assert!(out.scene.polygons.is_empty());
-        assert!(out.scene.labels.is_empty());
+        assert!(!out.scene.lines.is_empty());
+        assert!(!out.scene.polygons.is_empty());
+        assert!(!out.scene.labels.is_empty());
         assert!(out.inset.is_none());
         assert_eq!(out.readouts.len(), 5);
         let labels: Vec<&str> = out.readouts.iter().map(|r| r.label.as_str()).collect();
