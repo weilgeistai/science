@@ -13,8 +13,9 @@
 use std::collections::VecDeque;
 
 use sci_core::{
-    ActionSpec, CameraPreset, Chart, ParamSet, ParamSpec, Polygon, Readout, ReferenceLine, Rgba,
-    Scene3D, Series, SimError, SimMetadata, SimOutput, SimRng, Simulation, Sphere, Subject, Vec3,
+    ActionSpec, CameraPreset, Chart, Line, ParamSet, ParamSpec, Polygon, Readout, ReferenceLine,
+    Rgba, Scene3D, Series, SimError, SimMetadata, SimOutput, SimRng, Simulation, Sphere, Subject,
+    Vec3,
 };
 
 use crate::SimDescriptor;
@@ -71,11 +72,23 @@ pub(crate) const EMBER_COUNT: usize = 5;
 const BOARD_HALF_X: f32 = 11.0;
 const BOARD_HALF_Y: f32 = 7.0;
 const BOARD_TOP_Z: f32 = 1.2;
+const BOARD_BEVEL: f32 = 0.6;
+const BOARD_BEVEL_DROP: f32 = 0.35;
 const SOCKET_X: f32 = -3.0;
+const SOCKET_RX: f32 = 1.45;
+const SOCKET_RY: f32 = 1.05;
+const SOCKET_SEGMENTS: usize = 16;
+const SOCKET_INNER_SCALE: f32 = 0.62;
 const SPINDLE_TOP_Z: f32 = 13.4;
-const SPINDLE_RADIUS: f32 = 0.9;
-const SPINDLE_BEADS: usize = 14;
+const SPINDLE_SEGMENTS: usize = 16;
+const SPINDLE_BOTTOM_R: f32 = 0.95;
+const SPINDLE_MID_R: f32 = 0.74;
+const SPINDLE_TOP_R: f32 = 0.55;
+const SPINDLE_BEND: f32 = 0.18;
 const CAP_RADIUS: f32 = 2.2;
+const CAP_BOSS_RADIUS: f32 = 1.0;
+const CAP_BOSS_HEIGHT: f32 = 0.55;
+const CAP_SEGMENTS: usize = 12;
 const DUST_CENTER: (f32, f32) = (3.4, 0.0);
 const DUST_RADIUS: f32 = 0.35;
 const TINDER_CENTER: (f32, f32) = (7.5, 0.0);
@@ -85,13 +98,26 @@ const SMOKE_COUNT: usize = 10;
 const FLAME_GLOW_COUNT: usize = 6;
 
 const COLOR_BOARD_TOP: Rgba = Rgba::rgb(170, 120, 75);
+const COLOR_BOARD_BEVEL: Rgba = Rgba::rgb(160, 110, 66);
 const COLOR_BOARD_SIDE: Rgba = Rgba::rgb(140, 95, 55);
+const COLOR_BOARD_GRAIN: Rgba = Rgba::rgb(146, 100, 58);
+const GRAIN_WIDTH: f32 = 0.06;
 const COLOR_WOOD: Rgba = Rgba::rgb(150, 100, 60);
+const COLOR_WOOD_LIGHT: Rgba = Rgba::rgb(170, 120, 76);
 const COLOR_DUST: Rgba = Rgba::rgb(214, 178, 122);
 const COLOR_TINDER: Rgba = Rgba::rgb(180, 140, 90);
 const COLOR_SOCKET: Rgba = Rgba::rgb(60, 40, 25);
+const COLOR_SOCKET_DEEP: Rgba = Rgba::rgb(34, 22, 12);
 const COLOR_FLAME_MID: Rgba = Rgba::rgb(253, 224, 71);
 const COLOR_FLAME_INNER: Rgba = Rgba::rgb(254, 240, 138);
+
+/// Horizontal offset of the spindle axis at height `z`: the fixed bend plus
+/// the rubbing tilt sway (both vanish at the board surface).
+fn spindle_x(z: f32, tilt: f32) -> f32 {
+    let span = SPINDLE_TOP_Z - BOARD_TOP_Z;
+    let t = (z - BOARD_TOP_Z) / span;
+    SOCKET_X + tilt * (z - BOARD_TOP_Z) * 0.35 + SPINDLE_BEND * (std::f32::consts::PI * t).sin()
+}
 
 /// A burning ember in the dust pile: it smolders for a limited lifetime that
 /// decays (slower while blowing) independent of the contact temperature.
@@ -207,17 +233,51 @@ impl FireDrillSim {
     /// Renders the fire-drill scene: board, spindle with its pressure cap,
     /// socket, growing dust pile, smoke, ember, tinder bundle and flame.
     fn add_scene(&self, scene: &mut Scene3D) {
-        // Board: top face + four side faces.
+        // Board: inset top face + four bevel trapezoids + four side faces.
         let (hx, hy, zt) = (BOARD_HALF_X, BOARD_HALF_Y, BOARD_TOP_Z);
+        let ix = hx - BOARD_BEVEL;
+        let iy = hy - BOARD_BEVEL;
+        let zb = zt - BOARD_BEVEL_DROP;
         scene.polygons.push(Polygon {
             corners: vec![
-                Vec3::new(-hx, -hy, zt),
-                Vec3::new(hx, -hy, zt),
-                Vec3::new(hx, hy, zt),
-                Vec3::new(-hx, hy, zt),
+                Vec3::new(-ix, -iy, zt),
+                Vec3::new(ix, -iy, zt),
+                Vec3::new(ix, iy, zt),
+                Vec3::new(-ix, iy, zt),
             ],
             color: COLOR_BOARD_TOP,
         });
+        for corners in [
+            vec![
+                Vec3::new(-ix, -iy, zt),
+                Vec3::new(ix, -iy, zt),
+                Vec3::new(hx, -hy, zb),
+                Vec3::new(-hx, -hy, zb),
+            ],
+            vec![
+                Vec3::new(ix, iy, zt),
+                Vec3::new(-ix, iy, zt),
+                Vec3::new(-hx, hy, zb),
+                Vec3::new(hx, hy, zb),
+            ],
+            vec![
+                Vec3::new(ix, -iy, zt),
+                Vec3::new(ix, iy, zt),
+                Vec3::new(hx, hy, zb),
+                Vec3::new(hx, -hy, zb),
+            ],
+            vec![
+                Vec3::new(-ix, iy, zt),
+                Vec3::new(-ix, -iy, zt),
+                Vec3::new(-hx, -hy, zb),
+                Vec3::new(-hx, hy, zb),
+            ],
+        ] {
+            scene.polygons.push(Polygon {
+                corners,
+                color: COLOR_BOARD_BEVEL,
+            });
+        }
         for (from, to) in [
             (Vec3::new(-hx, -hy, 0.0), Vec3::new(hx, -hy, 0.0)),
             (Vec3::new(hx, -hy, 0.0), Vec3::new(hx, hy, 0.0)),
@@ -228,47 +288,129 @@ impl FireDrillSim {
                 corners: vec![
                     from,
                     to,
-                    Vec3::new(to.x, to.y, zt),
-                    Vec3::new(from.x, from.y, zt),
+                    Vec3::new(to.x, to.y, zb),
+                    Vec3::new(from.x, from.y, zb),
                 ],
                 color: COLOR_BOARD_SIDE,
             });
         }
 
-        // Spindle: beads leaning slightly while rubbing, plus the cap disc.
+        // Wood grain on the top face: five gently bowed polylines avoiding the socket.
+        let grain_x0 = -(hx - 1.2);
+        let grain_x1 = hx - 1.2;
+        let grain_z = zt + 0.02;
+        for (i, y) in [-4.4_f32, -2.2, 0.0, 2.2, 4.4].into_iter().enumerate() {
+            let bow = if i % 2 == 0 { 0.15 } else { -0.15 };
+            let mut spans = Vec::new();
+            if y.abs() < 1.5 {
+                spans.push((grain_x0, SOCKET_X - 1.6));
+                spans.push((SOCKET_X + 1.6, grain_x1));
+            } else {
+                spans.push((grain_x0, grain_x1));
+            }
+            for (xa, xb) in spans {
+                let pts: Vec<Vec3> = (0..4)
+                    .map(|k| {
+                        let t = k as f32 / 3.0;
+                        Vec3::new(
+                            xa + (xb - xa) * t,
+                            y + bow * (std::f32::consts::PI * t).sin(),
+                            grain_z,
+                        )
+                    })
+                    .collect();
+                for pair in pts.windows(2) {
+                    scene.lines.push(Line {
+                        from: pair[0],
+                        to: pair[1],
+                        color: COLOR_BOARD_GRAIN,
+                        width: GRAIN_WIDTH,
+                        dashed: false,
+                    });
+                }
+            }
+        }
+
+        // Socket: two coplanar nested ellipses; the deeper inner one is pushed last.
+        for (scale, color) in [
+            (1.0_f32, COLOR_SOCKET),
+            (SOCKET_INNER_SCALE, COLOR_SOCKET_DEEP),
+        ] {
+            let corners: Vec<Vec3> = (0..SOCKET_SEGMENTS)
+                .map(|k| {
+                    let angle = k as f32 / SOCKET_SEGMENTS as f32 * std::f32::consts::TAU;
+                    Vec3::new(
+                        SOCKET_X + angle.cos() * SOCKET_RX * scale,
+                        angle.sin() * SOCKET_RY * scale,
+                        BOARD_TOP_Z + 0.02,
+                    )
+                })
+                .collect();
+            scene.polygons.push(Polygon { corners, color });
+        }
+
+        // Spindle: tapered two-band frustum (16 segments) leaning slightly while
+        // rubbing, plus its pressure cap (disc + raised boss).
         let tilt =
             (0.10 * (self.rub_speed.clamp(0.0, 60.0) / 60.0) * (self.time * 8.0).sin()) as f32;
-        for i in 0..SPINDLE_BEADS {
-            let f = i as f32 / (SPINDLE_BEADS - 1) as f32;
-            let z = BOARD_TOP_Z + f * (SPINDLE_TOP_Z - BOARD_TOP_Z);
-            let x = SOCKET_X + tilt.sin() * (z - BOARD_TOP_Z);
-            scene.spheres.push(Sphere {
-                center: Vec3::new(x, 0.0, z),
-                radius: SPINDLE_RADIUS,
-                color: COLOR_WOOD,
-            });
-        }
-        let top_x = SOCKET_X + tilt.sin() * (SPINDLE_TOP_Z - BOARD_TOP_Z);
-        let mut cap = Vec::new();
-        for k in 0..12 {
-            let angle = k as f32 / 12.0 * std::f32::consts::TAU;
-            cap.push(Vec3::new(
-                top_x + angle.cos() * CAP_RADIUS,
-                angle.sin() * CAP_RADIUS,
-                SPINDLE_TOP_Z,
-            ));
+        let mid_z = (BOARD_TOP_Z + SPINDLE_TOP_Z) * 0.5;
+        let zs = [BOARD_TOP_Z, mid_z, SPINDLE_TOP_Z];
+        let radii = [SPINDLE_BOTTOM_R, SPINDLE_MID_R, SPINDLE_TOP_R];
+        let rings: Vec<Vec<Vec3>> = (0..3)
+            .map(|k| {
+                let cx = spindle_x(zs[k], tilt);
+                (0..SPINDLE_SEGMENTS)
+                    .map(|j| {
+                        let angle = j as f32 / SPINDLE_SEGMENTS as f32 * std::f32::consts::TAU;
+                        Vec3::new(cx + angle.cos() * radii[k], angle.sin() * radii[k], zs[k])
+                    })
+                    .collect()
+            })
+            .collect();
+        for (k, color) in [(0usize, COLOR_WOOD), (1, COLOR_WOOD_LIGHT)] {
+            for j in 0..SPINDLE_SEGMENTS {
+                let j2 = (j + 1) % SPINDLE_SEGMENTS;
+                scene.polygons.push(Polygon {
+                    corners: vec![rings[k][j], rings[k][j2], rings[k + 1][j2], rings[k + 1][j]],
+                    color,
+                });
+            }
         }
         scene.polygons.push(Polygon {
-            corners: cap,
+            corners: rings[0].clone(),
+            color: COLOR_WOOD,
+        });
+        scene.polygons.push(Polygon {
+            corners: rings[2].clone(),
             color: COLOR_WOOD,
         });
 
-        // Socket hole in the board.
-        scene.spheres.push(Sphere {
-            center: Vec3::new(SOCKET_X, 0.0, BOARD_TOP_Z),
-            radius: 1.1,
-            color: COLOR_SOCKET,
+        let top_x = spindle_x(SPINDLE_TOP_Z, tilt);
+        let cap_ring = |radius: f32, z: f32| -> Vec<Vec3> {
+            (0..CAP_SEGMENTS)
+                .map(|k| {
+                    let angle = k as f32 / CAP_SEGMENTS as f32 * std::f32::consts::TAU;
+                    Vec3::new(top_x + angle.cos() * radius, angle.sin() * radius, z)
+                })
+                .collect()
+        };
+        let disc = cap_ring(CAP_RADIUS, SPINDLE_TOP_Z);
+        let boss_top = cap_ring(CAP_BOSS_RADIUS, SPINDLE_TOP_Z + CAP_BOSS_HEIGHT);
+        scene.polygons.push(Polygon {
+            corners: disc.clone(),
+            color: COLOR_WOOD_LIGHT,
         });
+        scene.polygons.push(Polygon {
+            corners: boss_top.clone(),
+            color: COLOR_WOOD_LIGHT,
+        });
+        for k in 0..CAP_SEGMENTS {
+            let k2 = (k + 1) % CAP_SEGMENTS;
+            scene.polygons.push(Polygon {
+                corners: vec![disc[k], disc[k2], boss_top[k2], boss_top[k]],
+                color: COLOR_WOOD,
+            });
+        }
 
         // Dust pile: grows with charring; the ember glows inside it.
         let visible_dust = (self.char_amount * DUST_MAX as f64) as usize;
@@ -793,10 +935,155 @@ mod tests {
     fn idle_scene_has_board_spindle_and_tinder() {
         let sim = FireDrillSim::new();
         let out = sim.output();
-        assert_eq!(out.scene.polygons.len(), 6, "顶面 + 4 侧板 + 压板");
-        assert!(out.scene.spheres.len() >= 30, "火棍珠 + 钻窝 + 火绒束");
+        assert_eq!(
+            out.scene.polygons.len(),
+            59,
+            "木板 9 + 木棍 34 + 压帽 14 + 洞口 2（火绒束由 T2 重做）"
+        );
+        assert!(
+            out.scene.spheres.iter().all(|s| s.color == COLOR_TINDER),
+            "idle 球只剩火绒束；木棍/洞口不再是球"
+        );
         assert!(out.scene.spheres.iter().all(|s| s.color.a == 255));
         assert!(!out.scene.spheres.iter().any(|s| s.color == COLOR_EMBER));
+        assert!(out.scene.lines.len() >= 5, "顶面木纹线");
+    }
+
+    #[test]
+    fn socket_is_two_coplanar_nested_ellipses() {
+        let out = FireDrillSim::new().output();
+        let outer_idx = out
+            .scene
+            .polygons
+            .iter()
+            .position(|p| p.color == COLOR_SOCKET)
+            .expect("outer socket ellipse");
+        let inner_idx = out
+            .scene
+            .polygons
+            .iter()
+            .position(|p| p.color == COLOR_SOCKET_DEEP)
+            .expect("inner socket ellipse");
+        assert!(inner_idx > outer_idx, "内层必须后 push（画在上）");
+        let outer = &out.scene.polygons[outer_idx];
+        let inner = &out.scene.polygons[inner_idx];
+        for p in [outer, inner] {
+            assert_eq!(p.corners.len(), SOCKET_SEGMENTS);
+            let z = p.corners[0].z;
+            assert!(
+                p.corners.iter().all(|c| (c.z - z).abs() < 1e-6),
+                "椭圆各顶点共面"
+            );
+            assert!((z - (BOARD_TOP_Z + 0.02)).abs() < 1e-5);
+        }
+        assert_eq!(
+            outer.corners[0].z, inner.corners[0].z,
+            "两椭圆 z 必须完全相等"
+        );
+        for (o, i) in outer.corners.iter().zip(inner.corners.iter()) {
+            let r_outer = ((o.x - SOCKET_X).powi(2) + o.y.powi(2)).sqrt();
+            let r_inner = ((i.x - SOCKET_X).powi(2) + i.y.powi(2)).sqrt();
+            assert!(r_inner < r_outer, "内层顶点应全部落在外层内");
+        }
+    }
+
+    #[test]
+    fn board_has_bevel_trapezoids_and_grain_lines() {
+        let out = FireDrillSim::new().output();
+        let bevels: Vec<_> = out
+            .scene
+            .polygons
+            .iter()
+            .filter(|p| p.color == COLOR_BOARD_BEVEL)
+            .collect();
+        assert_eq!(bevels.len(), 4, "四块梯形倒角斜面");
+        for p in bevels {
+            assert_eq!(p.corners.len(), 4, "倒角必须是梯形（四边形）");
+            let zmax = p
+                .corners
+                .iter()
+                .map(|c| c.z)
+                .fold(f32::NEG_INFINITY, f32::max);
+            let zmin = p.corners.iter().map(|c| c.z).fold(f32::INFINITY, f32::min);
+            assert!((zmax - BOARD_TOP_Z).abs() < 1e-4);
+            assert!((zmin - (BOARD_TOP_Z - BOARD_BEVEL_DROP)).abs() < 1e-4);
+        }
+        let grain: Vec<_> = out
+            .scene
+            .lines
+            .iter()
+            .filter(|l| l.color == COLOR_BOARD_GRAIN)
+            .collect();
+        assert!(grain.len() >= 5, "木纹线条数不足: {}", grain.len());
+        assert!(grain.iter().all(|l| l.width <= 0.1), "木纹线宽应 ≤ 0.1");
+    }
+
+    #[test]
+    fn spindle_is_tapered_frustum_not_spheres() {
+        let out = FireDrillSim::new().output();
+        assert!(
+            !out.scene
+                .spheres
+                .iter()
+                .any(|s| s.color == COLOR_WOOD || s.color == COLOR_WOOD_LIGHT),
+            "木棍不再是球串"
+        );
+        let wood_quads: Vec<_> = out
+            .scene
+            .polygons
+            .iter()
+            .filter(|p| {
+                (p.color == COLOR_WOOD || p.color == COLOR_WOOD_LIGHT)
+                    && p.corners.len() == 4
+                    && p.corners.iter().all(|c| c.z <= SPINDLE_TOP_Z + 1e-4)
+            })
+            .collect();
+        assert_eq!(
+            wood_quads.len(),
+            SPINDLE_SEGMENTS * 2,
+            "两段 16 段环带（下段 + 上段）"
+        );
+        let radius_at = |p: &Polygon, z: f32| -> f32 {
+            let cx = spindle_x(z, 0.0);
+            let radii: Vec<f32> = p
+                .corners
+                .iter()
+                .filter(|c| (c.z - z).abs() < 1e-4)
+                .map(|c| ((c.x - cx).powi(2) + c.y.powi(2)).sqrt())
+                .collect();
+            assert_eq!(radii.len(), 2, "环带四边形在给定 z 上应有两个顶点");
+            (radii[0] + radii[1]) * 0.5
+        };
+        let mid_z = (BOARD_TOP_Z + SPINDLE_TOP_Z) * 0.5;
+        let band = |z_lo: f32, z_hi: f32| -> &Polygon {
+            wood_quads
+                .iter()
+                .copied()
+                .find(|p| {
+                    let zmin = p.corners.iter().map(|c| c.z).fold(f32::INFINITY, f32::min);
+                    let zmax = p
+                        .corners
+                        .iter()
+                        .map(|c| c.z)
+                        .fold(f32::NEG_INFINITY, f32::max);
+                    (zmin - z_lo).abs() < 1e-4 && (zmax - z_hi).abs() < 1e-4
+                })
+                .expect("环带面")
+        };
+        let lower = band(BOARD_TOP_Z, mid_z);
+        assert!(
+            radius_at(lower, BOARD_TOP_Z) > radius_at(lower, mid_z),
+            "木棍下粗上细"
+        );
+        let upper = band(mid_z, SPINDLE_TOP_Z);
+        assert!(
+            radius_at(upper, mid_z) > radius_at(upper, SPINDLE_TOP_Z),
+            "木棍下粗上细"
+        );
+        assert!(
+            radius_at(lower, BOARD_TOP_Z) > radius_at(upper, SPINDLE_TOP_Z),
+            "底环半径 > 顶环半径"
+        );
     }
 
     #[test]
