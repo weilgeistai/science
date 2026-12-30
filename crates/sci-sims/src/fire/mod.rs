@@ -92,8 +92,16 @@ const CAP_SEGMENTS: usize = 12;
 const DUST_CENTER: (f32, f32) = (3.4, 0.0);
 const DUST_RADIUS: f32 = 0.35;
 const TINDER_CENTER: (f32, f32) = (7.5, 0.0);
-const TINDER_BEADS: usize = 16;
-const TINDER_RADIUS: f32 = 0.45;
+const TINDER_FIBERS: usize = 14;
+const TINDER_FIBER_SEGMENTS: usize = 3;
+const TINDER_FIBER_LEN: f32 = 5.4;
+const TINDER_BASE_RADII: [f32; 4] = [0.13, 0.105, 0.075, 0.04];
+const TINDER_SPLAY: f32 = 2.4;
+const TINDER_FLUFF_PER_FIBER: usize = 2;
+const TINDER_FLUFF_LEN: f32 = 0.9;
+const TINDER_FLUFF_RADIUS: f32 = 0.035;
+const TINDER_ROPE_Z: f32 = 1.95;
+pub(crate) const BURN_DURATION_S: f64 = 14.0;
 const SMOKE_COUNT: usize = 10;
 const FLAME_GLOW_COUNT: usize = 6;
 
@@ -105,7 +113,10 @@ const GRAIN_WIDTH: f32 = 0.06;
 const COLOR_WOOD: Rgba = Rgba::rgb(150, 100, 60);
 const COLOR_WOOD_LIGHT: Rgba = Rgba::rgb(170, 120, 76);
 const COLOR_DUST: Rgba = Rgba::rgb(214, 178, 122);
-const COLOR_TINDER: Rgba = Rgba::rgb(180, 140, 90);
+const COLOR_TINDER_DRY: Rgba = Rgba::rgb(214, 184, 118);
+const COLOR_TINDER_TIP: Rgba = Rgba::rgb(234, 214, 158);
+const COLOR_TINDER_CHAR: Rgba = Rgba::rgb(42, 36, 32);
+const COLOR_ROPE: Rgba = Rgba::rgb(158, 108, 62);
 const COLOR_SOCKET: Rgba = Rgba::rgb(60, 40, 25);
 const COLOR_SOCKET_DEEP: Rgba = Rgba::rgb(34, 22, 12);
 const COLOR_FLAME_MID: Rgba = Rgba::rgb(253, 224, 71);
@@ -125,6 +136,16 @@ pub(crate) struct EmberState {
     pub(crate) life: f64,
 }
 
+/// One strand of the tinder bundle: radial angle, spread/size jitter, length
+/// scale and sideways lean, all seeded per layout.
+#[derive(Debug, Clone, PartialEq)]
+struct TinderFiber {
+    angle: f32,
+    radius: f32,
+    height: f32,
+    lean: f32,
+}
+
 pub struct FireDrillSim {
     params: ParamSet,
     rng: SimRng,
@@ -140,9 +161,10 @@ pub struct FireDrillSim {
     ember: Option<EmberState>,
     char_amount: f64,
     lit: bool,
+    lit_at: Option<f64>,
     history: VecDeque<[f64; 2]>,
     dust_offsets: Vec<Vec3>,
-    tinder_offsets: Vec<Vec3>,
+    tinder_fibers: Vec<TinderFiber>,
 }
 
 impl Default for FireDrillSim {
@@ -180,12 +202,26 @@ impl FireDrillSim {
             ember: None,
             char_amount: 0.0,
             lit: false,
+            lit_at: None,
             history: VecDeque::new(),
             dust_offsets: Vec::new(),
-            tinder_offsets: Vec::new(),
+            tinder_fibers: Vec::new(),
         };
         sim.reset(0);
         sim
+    }
+
+    /// Visual burn progress of the tinder bundle since it caught fire.
+    fn burn(&self) -> f32 {
+        self.lit_at.map_or(0.0, |lit_at| {
+            ((self.time - lit_at) / BURN_DURATION_S).clamp(0.0, 1.0) as f32
+        })
+    }
+
+    /// Remaining tinder fuel as a pure visual fraction (1.0 until lit).
+    #[allow(dead_code)] // Consumed by the Task 3 flame scaling.
+    pub(crate) fn tinder_fuel(&self) -> f32 {
+        1.0 - self.burn()
     }
 
     fn pressure(&self) -> f64 {
@@ -459,12 +495,122 @@ impl FireDrillSim {
             }
         }
 
-        // Tinder bundle beside the dust pile.
-        for offset in &self.tinder_offsets {
-            scene.spheres.push(Sphere {
-                center: *offset,
-                radius: TINDER_RADIUS,
-                color: COLOR_TINDER,
+        // Tinder bundle beside the dust pile: 14 splayed fiber strands around a
+        // rope waist, each ending in two fine fluff tips. Burning is purely
+        // visual (derived from `lit_at`): the char front climbs from the waist,
+        // then the fibers shorten and curl while the rope remains.
+        let burn = self.burn();
+        let front = burn * 1.6;
+        let shrink = ((burn - 0.55) / 0.45).clamp(0.0, 1.0);
+        let remain_h = (1.0 - shrink * 0.65).max(0.35);
+        let curl_amt = shrink * 0.9;
+        let (cx, cy) = TINDER_CENTER;
+        let waist_z = TINDER_ROPE_Z;
+        for fiber in &self.tinder_fibers {
+            let er = Vec3::new(fiber.angle.cos(), fiber.angle.sin(), 0.0);
+            let et = Vec3::new(-fiber.angle.sin(), fiber.angle.cos(), 0.0);
+            let base_r = fiber.radius * 0.15;
+            let top_r = fiber.radius * TINDER_SPLAY * fiber.height;
+            let center_at = |t: f32| -> Vec3 {
+                let lateral = base_r + (top_r - base_r) * t;
+                let curl = curl_amt * t * t;
+                let lean = fiber.lean * t * t + fiber.lean * curl * 0.5;
+                Vec3::new(
+                    cx + er.x * lateral + et.x * lean,
+                    cy + er.y * lateral + et.y * lean,
+                    waist_z + TINDER_FIBER_LEN * fiber.height * t * remain_h - curl,
+                )
+            };
+            let ring_at = |t: f32, r: f32| -> [Vec3; 4] {
+                let c = center_at(t);
+                [
+                    c + er * r + et * r,
+                    c - er * r + et * r,
+                    c - er * r - et * r,
+                    c + er * r - et * r,
+                ]
+            };
+            let rings = [
+                ring_at(0.0, TINDER_BASE_RADII[0]),
+                ring_at(1.0 / 3.0, TINDER_BASE_RADII[1]),
+                ring_at(2.0 / 3.0, TINDER_BASE_RADII[2]),
+                ring_at(1.0, TINDER_BASE_RADII[3]),
+            ];
+            for k in 0..TINDER_FIBER_SEGMENTS {
+                let mid = (k as f32 + 0.5) / TINDER_FIBER_SEGMENTS as f32;
+                let base_color = if k + 1 == TINDER_FIBER_SEGMENTS {
+                    COLOR_TINDER_TIP
+                } else {
+                    COLOR_TINDER_DRY
+                };
+                let color = if front >= mid {
+                    COLOR_TINDER_CHAR
+                } else {
+                    base_color
+                };
+                for j in 0..4 {
+                    let j2 = (j + 1) % 4;
+                    scene.polygons.push(Polygon {
+                        corners: vec![rings[k][j], rings[k][j2], rings[k + 1][j2], rings[k + 1][j]],
+                        color,
+                    });
+                }
+            }
+
+            // Two fluff tips fan out from the strand end (±25° sideways).
+            let tip = center_at(1.0);
+            let axis = (tip - center_at(2.0 / 3.0)).normalized_or(Vec3::new(0.0, 0.0, 1.0));
+            let side = (et - axis * et.dot(axis)).normalized_or(Vec3::new(1.0, 0.0, 0.0));
+            let fluff_color = if front > 0.95 {
+                COLOR_TINDER_CHAR
+            } else {
+                COLOR_TINDER_TIP
+            };
+            for i in 0..TINDER_FLUFF_PER_FIBER {
+                let tilt = (if i % 2 == 0 { 25.0_f32 } else { -25.0_f32 }).to_radians();
+                let dir = (axis * tilt.cos() + side * tilt.sin()).normalized_or(axis);
+                let up = if dir.z.abs() < 0.9 {
+                    Vec3::new(0.0, 0.0, 1.0)
+                } else {
+                    Vec3::new(1.0, 0.0, 0.0)
+                };
+                let u = dir.cross(up).normalized_or(Vec3::new(1.0, 0.0, 0.0));
+                let v = dir.cross(u).normalized_or(Vec3::new(0.0, 1.0, 0.0));
+                let fluff_ring = |center: Vec3, radius: f32| -> [Vec3; 4] {
+                    std::array::from_fn(|k| {
+                        let a = k as f32 / 4.0 * std::f32::consts::TAU;
+                        center + u * (a.cos() * radius) + v * (a.sin() * radius)
+                    })
+                };
+                let base_ring = fluff_ring(tip, TINDER_FLUFF_RADIUS);
+                let apex_ring = fluff_ring(tip + dir * TINDER_FLUFF_LEN, 0.01);
+                for j in 0..4 {
+                    let j2 = (j + 1) % 4;
+                    scene.polygons.push(Polygon {
+                        corners: vec![base_ring[j], base_ring[j2], apex_ring[j2], apex_ring[j]],
+                        color: fluff_color,
+                    });
+                }
+            }
+        }
+
+        // Rope binding around the bundle waist (always remains, even burnt out).
+        let rope_segments = 12usize;
+        let rope_ring = |z: f32| -> Vec<Vec3> {
+            (0..rope_segments)
+                .map(|k| {
+                    let angle = k as f32 / rope_segments as f32 * std::f32::consts::TAU;
+                    Vec3::new(cx + angle.cos() * 1.35, cy + angle.sin() * 1.35, z)
+                })
+                .collect()
+        };
+        let rope_lo = rope_ring(waist_z - 0.11);
+        let rope_hi = rope_ring(waist_z + 0.11);
+        for k in 0..rope_segments {
+            let k2 = (k + 1) % rope_segments;
+            scene.polygons.push(Polygon {
+                corners: vec![rope_lo[k], rope_lo[k2], rope_hi[k2], rope_hi[k]],
+                color: COLOR_ROPE,
             });
         }
 
@@ -530,10 +676,11 @@ impl Simulation for FireDrillSim {
         self.ember = None;
         self.char_amount = 0.0;
         self.lit = false;
+        self.lit_at = None;
         self.history.clear();
         self.history.push_back([0.0, AMBIENT_C]);
         self.dust_offsets.clear();
-        self.tinder_offsets.clear();
+        self.tinder_fibers.clear();
         for _ in 0..DUST_MAX {
             self.dust_offsets.push(Vec3::new(
                 DUST_CENTER.0 + self.rng.gaussian() * 1.3,
@@ -541,12 +688,18 @@ impl Simulation for FireDrillSim {
                 BOARD_TOP_Z + self.rng.unit_f32() * 1.6,
             ));
         }
-        for _ in 0..TINDER_BEADS {
-            self.tinder_offsets.push(Vec3::new(
-                TINDER_CENTER.0 + self.rng.gaussian() * 1.1,
-                TINDER_CENTER.1 + self.rng.gaussian() * 0.7,
-                BOARD_TOP_Z + self.rng.unit_f32() * 0.9,
-            ));
+        for i in 0..TINDER_FIBERS {
+            let angle = i as f32 / TINDER_FIBERS as f32 * std::f32::consts::TAU
+                + self.rng.gaussian() * 0.18;
+            let radius = 0.75 + self.rng.unit_f32() * 0.5;
+            let height = 0.85 + self.rng.unit_f32() * 0.3;
+            let lean = self.rng.gaussian() * 0.35;
+            self.tinder_fibers.push(TinderFiber {
+                angle,
+                radius,
+                height,
+                lean,
+            });
         }
     }
 
@@ -599,6 +752,9 @@ impl Simulation for FireDrillSim {
         if self.sample_timer >= HISTORY_SAMPLE_DT {
             self.sample_timer -= HISTORY_SAMPLE_DT;
             self.record_history();
+        }
+        if self.lit && self.lit_at.is_none() {
+            self.lit_at = Some(self.time);
         }
     }
 
@@ -848,6 +1004,7 @@ mod tests {
         assert_eq!(sim.work_j, 0.0);
         assert!(sim.ember.is_none());
         assert!(!sim.lit);
+        assert!(sim.lit_at.is_none(), "reset 清除点燃时刻（纯视觉）");
         assert_eq!(sim.char_amount, 0.0);
         assert_eq!(sim.history.len(), 1);
         assert_eq!(sim.output().readouts[0].value, "等待搓动 (idle)");
@@ -937,15 +1094,13 @@ mod tests {
         let out = sim.output();
         assert_eq!(
             out.scene.polygons.len(),
-            59,
-            "木板 9 + 木棍 34 + 压帽 14 + 洞口 2（火绒束由 T2 重做）"
+            351,
+            "木板 9 + 木棍 34 + 压帽 14 + 洞口 2 + 火绒束 14×12 + 绒毛 28×4 + 麻绳 12"
         );
         assert!(
-            out.scene.spheres.iter().all(|s| s.color == COLOR_TINDER),
-            "idle 球只剩火绒束；木棍/洞口不再是球"
+            out.scene.spheres.is_empty(),
+            "idle 场景没有任何球（木板/木棍/洞口/火绒束全是多边形）"
         );
-        assert!(out.scene.spheres.iter().all(|s| s.color.a == 255));
-        assert!(!out.scene.spheres.iter().any(|s| s.color == COLOR_EMBER));
         assert!(out.scene.lines.len() >= 5, "顶面木纹线");
     }
 
@@ -1086,6 +1241,236 @@ mod tests {
         );
     }
 
+    /// Whether the four vertices form a convex quad (all turns share one normal).
+    fn quad_is_convex(corners: &[Vec3]) -> bool {
+        if corners.len() != 4 {
+            return false;
+        }
+        let mut normal = Vec3::ZERO;
+        for i in 0..4 {
+            let a = corners[i];
+            let b = corners[(i + 1) % 4];
+            normal.x += (a.y - b.y) * (a.z + b.z);
+            normal.y += (a.z - b.z) * (a.x + b.x);
+            normal.z += (a.x - b.x) * (a.y + b.y);
+        }
+        if normal.length_squared() < 1e-10 {
+            return false;
+        }
+        (0..4).all(|i| {
+            let a = corners[i];
+            let b = corners[(i + 1) % 4];
+            let c = corners[(i + 2) % 4];
+            (b - a).cross(c - b).dot(normal) >= -1e-4
+        })
+    }
+
+    fn is_tinder_color(color: Rgba) -> bool {
+        color == COLOR_TINDER_DRY || color == COLOR_TINDER_TIP || color == COLOR_TINDER_CHAR
+    }
+
+    fn tinder_max_z(out: &SimOutput) -> f32 {
+        out.scene
+            .polygons
+            .iter()
+            .filter(|p| is_tinder_color(p.color))
+            .flat_map(|p| p.corners.iter())
+            .map(|c| c.z)
+            .fold(f32::NEG_INFINITY, f32::max)
+    }
+
+    #[test]
+    fn tinder_is_fiber_bundle_with_fluff_and_rope() {
+        let out = FireDrillSim::new().output();
+        let tinder_faces: Vec<&Polygon> = out
+            .scene
+            .polygons
+            .iter()
+            .filter(|p| is_tinder_color(p.color))
+            .collect();
+        assert!(
+            tinder_faces.len() >= TINDER_FIBERS * TINDER_FIBER_SEGMENTS * 4,
+            "火绒色系面数 {} 不足 14×12",
+            tinder_faces.len()
+        );
+        let dry = out
+            .scene
+            .polygons
+            .iter()
+            .filter(|p| p.color == COLOR_TINDER_DRY)
+            .count();
+        let tip = out
+            .scene
+            .polygons
+            .iter()
+            .filter(|p| p.color == COLOR_TINDER_TIP)
+            .count();
+        assert_eq!(dry, TINDER_FIBERS * 2 * 4, "下端两段为干草色");
+        assert_eq!(
+            tip,
+            TINDER_FIBERS * 4 + TINDER_FIBERS * TINDER_FLUFF_PER_FIBER * 4,
+            "顶段 4×14 + 绒毛 28×4 为浅色"
+        );
+        let rope = out
+            .scene
+            .polygons
+            .iter()
+            .filter(|p| p.color == COLOR_ROPE)
+            .count();
+        assert_eq!(rope, 12, "扎绳 12 段环");
+        assert!(
+            tinder_faces
+                .iter()
+                .all(|p| p.corners.len() == 4 && p.corners.iter().all(|c| c.is_finite())),
+            "火绒面均为有限顶点的四边形"
+        );
+        assert!(
+            tinder_faces.iter().all(|p| quad_is_convex(&p.corners)),
+            "火绒面必须全部是凸四边形"
+        );
+
+        let pts: Vec<Vec3> = tinder_faces
+            .iter()
+            .flat_map(|p| p.corners.iter().copied())
+            .collect();
+        let z_min = pts.iter().map(|p| p.z).fold(f32::INFINITY, f32::min);
+        let z_max = pts.iter().map(|p| p.z).fold(f32::NEG_INFINITY, f32::max);
+        assert!(
+            (z_min - TINDER_ROPE_Z).abs() < 1e-3,
+            "纤维从束腰高度起：{z_min}"
+        );
+        assert!(
+            z_max - z_min > TINDER_FIBER_LEN * 0.8,
+            "纤维向上伸展：{}",
+            z_max - z_min
+        );
+        let horiz =
+            |p: &Vec3| ((p.x - TINDER_CENTER.0).powi(2) + (p.y - TINDER_CENTER.1).powi(2)).sqrt();
+        let bottom_max = pts
+            .iter()
+            .filter(|p| p.z <= TINDER_ROPE_Z + 0.5)
+            .map(horiz)
+            .fold(0.0_f32, f32::max);
+        let top_max = pts
+            .iter()
+            .filter(|p| p.z >= TINDER_ROPE_Z + TINDER_FIBER_LEN * 0.8)
+            .map(horiz)
+            .fold(0.0_f32, f32::max);
+        assert!(
+            top_max > bottom_max * 1.5,
+            "顶部散开半径 {top_max} 应大于底部 {bottom_max} 的 1.5 倍"
+        );
+        assert!(out.scene.spheres.is_empty(), "idle 无球");
+    }
+
+    #[test]
+    fn lit_fire_chars_tinder_from_bottom_and_shrinks() {
+        let mut sim = FireDrillSim::new();
+        assert_eq!(sim.tinder_fuel(), 1.0, "未点燃时燃料为满");
+        rub_to_ember(&mut sim);
+        while !sim.lit {
+            sim.trigger_action("blow").unwrap();
+            for _ in 0..36 {
+                sim.step(1.0 / 120.0);
+            }
+        }
+        assert!(sim.lit_at.is_some(), "点燃时记录 lit_at");
+        let top_at_lit = tinder_max_z(&sim.output());
+        assert!(sim.tinder_fuel() > 0.9, "刚点燃燃料仍接近满");
+
+        while sim.burn() < 0.5 {
+            sim.step(0.05);
+        }
+        let out = sim.output();
+        let char_faces: Vec<&Polygon> = out
+            .scene
+            .polygons
+            .iter()
+            .filter(|p| p.color == COLOR_TINDER_CHAR)
+            .collect();
+        assert!(
+            !char_faces.is_empty(),
+            "burn≈0.5 时应出现炭化面（front≈0.8 越过下两段中心）"
+        );
+        let char_min_z = char_faces
+            .iter()
+            .flat_map(|p| p.corners.iter())
+            .map(|c| c.z)
+            .fold(f32::INFINITY, f32::min);
+        assert!(
+            char_min_z < TINDER_ROPE_Z + 1.0,
+            "炭化从束腰底部开始：{char_min_z}"
+        );
+        let dry_max_z = out
+            .scene
+            .polygons
+            .iter()
+            .filter(|p| p.color == COLOR_TINDER_DRY || p.color == COLOR_TINDER_TIP)
+            .flat_map(|p| p.corners.iter())
+            .map(|c| c.z)
+            .fold(f32::NEG_INFINITY, f32::max);
+        assert!(
+            dry_max_z > TINDER_ROPE_Z + TINDER_FIBER_LEN * 0.8,
+            "顶部仍是干草/浅色：{dry_max_z}"
+        );
+        let fuel_half = sim.tinder_fuel();
+        assert!(
+            (0.4..0.6).contains(&fuel_half),
+            "半程燃料约 0.5：{fuel_half}"
+        );
+
+        while sim.burn() < 0.9 {
+            sim.step(0.05);
+        }
+        let out = sim.output();
+        let top_after = tinder_max_z(&out);
+        assert!(
+            top_after < top_at_lit * 0.7,
+            "烧尽时火绒顶显著降低：{top_after} vs {top_at_lit}"
+        );
+        assert!(sim.tinder_fuel() < 0.3, "烧尽时燃料 < 0.3");
+    }
+
+    #[test]
+    fn polygon_budget_stays_within_600() {
+        let poly_count = |sim: &FireDrillSim| -> usize {
+            let out = sim.output();
+            out.scene.polygons.len() + out.scene.unlit_polygons.len()
+        };
+        let idle = FireDrillSim::new();
+        assert!(poly_count(&idle) <= 600, "idle {}", poly_count(&idle));
+
+        let mut smoking = FireDrillSim::new();
+        for _ in 0..360 {
+            rub_frame(&mut smoking, 10.0);
+        }
+        assert!(
+            smoking.temp_c > SMOKE_TEMP_C && smoking.temp_c < EMBER_TEMP_C,
+            "temp {}",
+            smoking.temp_c
+        );
+        assert!(
+            poly_count(&smoking) <= 600,
+            "smoking {}",
+            poly_count(&smoking)
+        );
+
+        let mut ember = FireDrillSim::new();
+        rub_to_ember(&mut ember);
+        assert!(ember.ember.is_some());
+        assert!(poly_count(&ember) <= 600, "ember {}", poly_count(&ember));
+
+        let mut lit = FireDrillSim::new();
+        rub_to_ember(&mut lit);
+        while !lit.lit {
+            lit.trigger_action("blow").unwrap();
+            for _ in 0..36 {
+                lit.step(1.0 / 120.0);
+            }
+        }
+        assert!(poly_count(&lit) <= 600, "lit {}", poly_count(&lit));
+    }
+
     #[test]
     fn smoking_scene_has_translucent_smoke() {
         let mut sim = FireDrillSim::new();
@@ -1156,6 +1541,14 @@ mod tests {
         assert_eq!(a.dust_offsets.len(), DUST_MAX);
         assert_eq!(a.dust_offsets, b.dust_offsets);
         assert!(a.dust_offsets.iter().all(|o| o.is_finite()));
+        assert_eq!(a.tinder_fibers.len(), TINDER_FIBERS);
+        assert_eq!(a.tinder_fibers, b.tinder_fibers);
+        assert!(a.tinder_fibers.iter().all(|f| {
+            f.angle.is_finite()
+                && f.radius.is_finite()
+                && f.height.is_finite()
+                && f.lean.is_finite()
+        }));
     }
 
     #[test]
