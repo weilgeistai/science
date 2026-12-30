@@ -1,12 +1,15 @@
-//! Wind-tunnel test bodies: the 3D solids themselves (reusing the shape-net
-//! geometry), their drag coefficients, and the signed-distance helpers used
-//! to deflect the 3D airflow around them.
+//! Wind-tunnel test bodies: the 17 test shapes (7 solids from the shape-net
+//! geometry, 9 vehicles/aircraft — F1 car, van, airliner, F-16, J-20, Baidi
+//! sci-fi concept, Super Sylph, Mave (fictional) and rocket — plus a
+//! streamlined airfoil), their drag coefficients, and the signed-distance
+//! helpers used to deflect the 3D airflow around them.
 //!
-//! Adding a new test body only needs a new entry in [`profiles`]: convex 3D
-//! face polygons (or a ball radius), a base drag coefficient and an optional
-//! "nose angle" for pointed bodies. Complex shapes such as vehicles are built
-//! from several convex blocks ([`BodyProfile::parts`]) — the union's SDF is the
-//! minimum of the blocks' SDFs.
+//! Complex shapes render as fine 3D polygons (lofted variable-radius hulls,
+//! NACA airfoil wings and small detail patches) while their airflow collision
+//! uses a few convex blocks ([`BodyProfile::parts`]) — the union's SDF is the
+//! minimum of the blocks' SDFs. Adding a new body only needs a new entry in
+//! [`profiles`]: face polygons (or a ball radius), a base drag coefficient and
+//! an optional "nose angle" for pointed bodies.
 
 use crate::geometry::solids;
 use sci_core::{Rgba, Vec3};
@@ -223,10 +226,6 @@ fn cylinder_x_at(
     faces.push(a.iter().rev().copied().collect());
     faces.push(b);
     faces
-}
-
-fn cylinder_x(radius: f32, x0: f32, x1: f32, segments: usize) -> Vec<Vec<Vec3>> {
-    cylinder_x_at(radius, x0, x1, segments, 0.0, 0.0)
 }
 
 /// 沿 y 方向（车轮轴）的圆柱：外露轮胎，轮心在 (cx, cz)。
@@ -859,10 +858,10 @@ pub fn profiles() -> Vec<BodyProfile> {
     let f1_pillar_poly = [(3.55, 0.28), (3.95, 0.28), (4.55, 2.08), (4.15, 2.08)];
     let f1_pillar_r = extrude_xz(&f1_pillar_poly, 0.05, 0.32);
     let f1_pillar_l = extrude_xz(&f1_pillar_poly, 0.05, -0.32);
-    // 轮胎：沿 y 轴的 24 段圆柱，半径 0.75；后轮更宽；两端封口作为轮毂盖（Engine）。
+    // 轮胎：沿 y 轴的 16 段圆柱，半径 0.75；后轮更宽；两端封口作为轮毂盖（Engine）。
     let wheel = |cx: f32, y_center: f32, half_len: f32| -> (PartFaces, PartFaces) {
-        let mut faces = cylinder_y_at(0.75, y_center - half_len, y_center + half_len, 24, cx, 0.0);
-        let caps = faces.split_off(24);
+        let mut faces = cylinder_y_at(0.75, y_center - half_len, y_center + half_len, 16, cx, 0.0);
+        let caps = faces.split_off(16);
         (faces, caps)
     };
     let (f1_wheel_fl, f1_hub_fl) = wheel(-2.5, -1.65, 0.32);
@@ -1052,7 +1051,7 @@ pub fn profiles() -> Vec<BodyProfile> {
     });
 
     // 面包车：6 截面超椭圆（n=5）放样方厢车身（前保险杠 → 短引擎盖 → 斜挡风玻璃 →
-    // 近竖直侧壁 / 较平车顶的直立车厢 → 收圆尾门），四个 24 段轮胎 + 轮毂、轮拱、
+    // 近竖直侧壁 / 较平车顶的直立车厢 → 收圆尾门），四个 16 段轮胎 + 轮毂、轮拱、
     // 挡风/侧窗/后窗玻璃、格栅/保险杠、灯与侧滑门细缝。
     let van_exponent = 5.0_f32;
     let van_sections = [
@@ -1094,10 +1093,10 @@ pub fn profiles() -> Vec<BodyProfile> {
         },
     ];
     let van_body = loft_x_super(&van_sections, LOFT_SEGMENTS, van_exponent);
-    // 车轮：半径 0.61、24 段圆柱沿 y 轴；前轴 x=-2.75、后轴 x=2.55，轮心高 z=-0.94。
+    // 车轮：半径 0.61、16 段圆柱沿 y 轴；前轴 x=-2.75、后轴 x=2.55，轮心高 z=-0.94。
     // 胎面与两端封口都是 Tire（侧视是黑色胎侧），外侧中心再贴一块 16 边形 Engine 轮毂盖。
     let van_wheel = |cx: f32, y_center: f32| -> PartFaces {
-        cylinder_y_at(0.61, y_center - 0.14, y_center + 0.14, 24, cx, -0.94)
+        cylinder_y_at(0.61, y_center - 0.14, y_center + 0.14, 16, cx, -0.94)
     };
     let van_hub = |cx: f32, y: f32| -> PartFaces {
         let r = 0.32;
@@ -1342,7 +1341,7 @@ pub fn profiles() -> Vec<BodyProfile> {
             z_center: 0.62,
         },
     ];
-    let air_fuselage = loft_x(&air_sections);
+    let air_fuselage = loft_x_segments(&air_sections, 12);
     // 驾驶舱窗带：机头上部左右两块风挡，中间留一道机身色中柱。
     let air_cockpit_span = (
         lerp_loft_section(&air_sections[3], &air_sections[4], 0.15),
@@ -1379,7 +1378,7 @@ pub fn profiles() -> Vec<BodyProfile> {
         loft_patch(&end(x0), &end(x1), &[c - d, c + d], 1.04)
     };
     // 机翼：NACA 2412（12% 厚、2% 弯度）翼型蒙皮，后掠约 24°，翼尖上反 0.26。
-    let air_wing_foil = naca4_loop(0.12, 0.02, 0.4, 10);
+    let air_wing_foil = naca4_loop(0.12, 0.02, 0.4, 8);
     let air_wing_r = wing_from_airfoil(
         &air_wing_foil,
         AirfoilStation {
@@ -1460,10 +1459,10 @@ pub fn profiles() -> Vec<BodyProfile> {
             Vec3::new(3.70, y, 2.35),
         ]]
     };
-    // 发动机短舱：12 段放样圆柱（进气唇口 → 最大直径 → 尾喷口收细），挂在左右翼下
+    // 发动机短舱：10 段放样圆柱（进气唇口 → 最大直径 → 尾喷口收细），挂在左右翼下
     // y=±1.90、z=-0.46；去掉实心前盖，换成收进的深色进气内壁与压气机盘，尾喷口也涂深色。
     let air_nacelle = |y_center: f32| -> (PartFaces, PartFaces) {
-        let segs = 12;
+        let segs = 10;
         let mut outer = loft_x_segments(
             &[
                 LoftSection {
@@ -3389,24 +3388,163 @@ pub fn profiles() -> Vec<BodyProfile> {
     scale_profile(&mut mave_profile, 0.95);
     out.push(mave_profile);
 
-    // 火箭：尖头锥 + 圆柱箭体 + 尾喷口 + 上下左右四片尾翼。
-    let rocket_nose = cone_faces(-5.0, -2.8, 1.05, 16);
-    let rocket_body = cylinder_x(1.05, -2.8, 3.0, 16);
-    let rocket_nozzle = cylinder_x(0.78, 3.0, 3.9, 16);
-    let fin_poly = [(0.4, 1.0), (3.1, 1.0), (3.1, 2.5), (1.9, 2.5)];
-    let rocket_fin_top = extrude_xz(&fin_poly, 0.1, 0.0);
-    let rocket_fin_bottom = extrude_xz(&fin_poly.map(|(x, z)| (x, -z)), 0.1, 0.0);
-    let rocket_fin_right = extrude_xy(&fin_poly, -0.1, 0.1);
-    let rocket_fin_left = extrude_xy(&mirror_y(&fin_poly), -0.1, 0.1);
-    let (rocket_faces, rocket_parts) = compound_parts(vec![
-        rocket_nose,
-        rocket_body,
-        rocket_nozzle,
-        rocket_fin_top,
-        rocket_fin_bottom,
-        rocket_fin_right,
-        rocket_fin_left,
-    ]);
+    // 火箭：多级箭体（整流罩 → 上面级 → 级间深色段 → 芯级 → 尾裙）用 loft_x 变径放样，
+    // 分段刷成 Body / StripeRed / Engine；4 片薄楔尾翼 + 内凹扩张喷管（Engine 外套 + Dark 内壁）。
+    let rocket_body_sections = [
+        LoftSection {
+            x: -6.00,
+            half_w: 0.02,
+            half_h: 0.02,
+            z_center: 0.0,
+        },
+        LoftSection {
+            x: -5.45,
+            half_w: 0.24,
+            half_h: 0.24,
+            z_center: 0.0,
+        },
+        LoftSection {
+            x: -4.60,
+            half_w: 0.58,
+            half_h: 0.58,
+            z_center: 0.0,
+        },
+        LoftSection {
+            x: -3.70,
+            half_w: 0.80,
+            half_h: 0.80,
+            z_center: 0.0,
+        },
+        LoftSection {
+            x: -2.45,
+            half_w: 0.80,
+            half_h: 0.80,
+            z_center: 0.0,
+        },
+        LoftSection {
+            x: -1.75,
+            half_w: 0.80,
+            half_h: 0.80,
+            z_center: 0.0,
+        },
+        LoftSection {
+            x: -1.65,
+            half_w: 1.02,
+            half_h: 1.02,
+            z_center: 0.0,
+        },
+        LoftSection {
+            x: 0.55,
+            half_w: 1.02,
+            half_h: 1.02,
+            z_center: 0.0,
+        },
+        LoftSection {
+            x: 1.25,
+            half_w: 1.02,
+            half_h: 1.02,
+            z_center: 0.0,
+        },
+        LoftSection {
+            x: 2.80,
+            half_w: 1.02,
+            half_h: 1.02,
+            z_center: 0.0,
+        },
+        LoftSection {
+            x: 3.35,
+            half_w: 1.14,
+            half_h: 1.14,
+            z_center: 0.0,
+        },
+    ];
+    let rocket_body = loft_x_segments(&rocket_body_sections, 12);
+    let (rocket_rest, rocket_skirt) = split_faces_by_center(rocket_body, |c| c.x > 3.0);
+    let (rocket_rest, rocket_red_band) =
+        split_faces_by_center(rocket_rest, |c| c.x > 0.55 && c.x < 1.25);
+    let (rocket_rest, rocket_nose_band) = split_faces_by_center(rocket_rest, |c| c.x < -5.3);
+    let (rocket_core, rocket_interstage) =
+        split_faces_by_center(rocket_rest, |c| c.x > -2.3 && c.x < -1.8);
+    // 尾部四片薄楔尾翼（上下左右），根部嵌入芯级箭体、外伸到半径 2.45。
+    let rocket_fin_poly = [(0.10, 0.92), (2.85, 0.92), (3.45, 2.45), (2.30, 2.45)];
+    let rocket_fin_top = extrude_xz(&rocket_fin_poly, 0.055, 0.0);
+    let rocket_fin_bottom = extrude_xz(&rocket_fin_poly.map(|(x, z)| (x, -z)), 0.055, 0.0);
+    let rocket_fin_right = extrude_xy(&rocket_fin_poly, -0.055, 0.055);
+    let rocket_fin_left = extrude_xy(&mirror_y(&rocket_fin_poly), -0.055, 0.055);
+    // 内凹喷管：Engine 外套沿 +x 扩张（前后开口），Dark 内壁收在外套里面（尾部开口、保留喉道封口）。
+    let rocket_nozzle_outer = {
+        let mut faces = loft_x_segments(
+            &[
+                LoftSection {
+                    x: 3.15,
+                    half_w: 0.58,
+                    half_h: 0.58,
+                    z_center: 0.0,
+                },
+                LoftSection {
+                    x: 3.95,
+                    half_w: 0.90,
+                    half_h: 0.90,
+                    z_center: 0.0,
+                },
+                LoftSection {
+                    x: 4.50,
+                    half_w: 1.04,
+                    half_h: 1.04,
+                    z_center: 0.0,
+                },
+            ],
+            12,
+        );
+        faces.remove(faces.len() - 1); // 尾端开口
+        faces.remove(faces.len() - 1); // 前端开口（套在尾裙内）
+        faces
+    };
+    let rocket_nozzle_inner = {
+        let mut faces = loft_x_segments(
+            &[
+                LoftSection {
+                    x: 3.35,
+                    half_w: 0.40,
+                    half_h: 0.40,
+                    z_center: 0.0,
+                },
+                LoftSection {
+                    x: 4.48,
+                    half_w: 0.98,
+                    half_h: 0.98,
+                    z_center: 0.0,
+                },
+            ],
+            12,
+        );
+        faces.remove(faces.len() - 1); // 尾端开口，露出 Dark 内壁与喉道封口
+        faces
+    };
+    let rocket_spec = vec![
+        (rocket_core, BodyMaterial::Body),
+        (rocket_nose_band, BodyMaterial::StripeRed),
+        (rocket_interstage, BodyMaterial::Dark),
+        (rocket_red_band, BodyMaterial::StripeRed),
+        (rocket_skirt, BodyMaterial::Engine),
+        (rocket_fin_top, BodyMaterial::Body),
+        (rocket_fin_bottom, BodyMaterial::Body),
+        (rocket_fin_right, BodyMaterial::Body),
+        (rocket_fin_left, BodyMaterial::Body),
+        (rocket_nozzle_outer, BodyMaterial::Engine),
+        (rocket_nozzle_inner, BodyMaterial::Dark),
+    ];
+    // 物理凸块（独立于渲染，5 个）：芯级圆柱近似 + 4 片尾翼盒（根部贴芯级表面、互不重叠）。
+    let rocket_fin_block = [(0.15, 1.02), (2.85, 1.02), (3.40, 2.45), (2.35, 2.45)];
+    let rocket_physics = vec![
+        cylinder_x_at(1.02, -3.70, 3.35, 12, 0.0, 0.0),
+        extrude_xz(&rocket_fin_block, 0.06, 0.0),
+        extrude_xz(&rocket_fin_block.map(|(x, z)| (x, -z)), 0.06, 0.0),
+        extrude_xy(&rocket_fin_block, -0.06, 0.06),
+        extrude_xy(&mirror_y(&rocket_fin_block), -0.06, 0.06),
+    ];
+    let (rocket_render_parts, rocket_materials) = materialized_parts(rocket_spec);
+    let (rocket_faces, rocket_parts) = compound_with_physics(rocket_render_parts, rocket_physics);
     out.push(BodyProfile {
         id: "rocket",
         name: "火箭 (rocket)",
@@ -3416,7 +3554,7 @@ pub fn profiles() -> Vec<BodyProfile> {
         ball_radius: None,
         nose_angle: Some(0.0),
         streamline: 0.6,
-        face_materials: None,
+        face_materials: Some(rocket_materials),
         planes: Vec::new(),
         parts: rocket_parts,
     });
@@ -5184,6 +5322,205 @@ mod tests {
             reach_y < 10.0 && reach_z < 10.0,
             "mave escapes tunnel at 45°: |y| {reach_y}, |z| {reach_z}"
         );
+    }
+
+    #[test]
+    fn rocket_has_nozzle_skirt_and_banded_body() {
+        let scale = BODY_SCALE;
+        let rocket = by_id("rocket");
+        let materials = rocket
+            .face_materials
+            .as_ref()
+            .expect("rocket should carry per-face materials");
+        assert_eq!(materials.len(), rocket.faces.len());
+        assert!(
+            rocket.faces.len() <= 420,
+            "rocket render faces {} exceed the 420 budget",
+            rocket.faces.len()
+        );
+        for face in &rocket.faces {
+            assert_planar_convex(face);
+        }
+        let count = |m: BodyMaterial| materials.iter().filter(|&&x| x == m).count();
+        assert!(count(BodyMaterial::Dark) >= 1, "rocket missing Dark faces");
+        assert!(
+            count(BodyMaterial::Engine) >= 1,
+            "rocket missing Engine faces"
+        );
+        assert!(
+            count(BodyMaterial::StripeRed) >= 1,
+            "rocket missing StripeRed band faces"
+        );
+        // 机身分段色带：鼻尖与芯级都刷了 StripeRed，级间段为 Dark。
+        let stripe_faces: Vec<&Vec<Vec3>> = rocket
+            .faces
+            .iter()
+            .zip(materials)
+            .filter(|(_, m)| **m == BodyMaterial::StripeRed)
+            .map(|(f, _)| f)
+            .collect();
+        assert!(
+            stripe_faces
+                .iter()
+                .flat_map(|f| f.iter())
+                .any(|v| v.x < -5.0 * scale),
+            "rocket nose band should be StripeRed"
+        );
+        assert!(
+            stripe_faces.iter().any(|f| {
+                let cx = f.iter().map(|v| v.x).sum::<f32>() / f.len() as f32;
+                cx > 0.45 * scale && cx < 1.35 * scale
+            }),
+            "rocket core stage should carry a StripeRed band"
+        );
+        assert!(
+            rocket
+                .faces
+                .iter()
+                .zip(materials)
+                .any(|(f, m)| *m == BodyMaterial::Dark
+                    && f.iter().all(|v| v.x > -2.5 * scale && v.x < -1.6 * scale)),
+            "rocket should have a Dark interstage band"
+        );
+        // 尾裙扩张：尾裙处半径大于上面级半径。
+        let radial = |v: &Vec3| (v.y * v.y + v.z * v.z).sqrt();
+        let band_radius = |x0: f32, x1: f32| -> f32 {
+            rocket
+                .faces
+                .iter()
+                .filter(|f| {
+                    let cx = f.iter().map(|v| v.x).sum::<f32>() / f.len() as f32;
+                    cx > x0 * scale && cx < x1 * scale
+                })
+                .flat_map(|f| f.iter())
+                .map(radial)
+                .fold(0.0_f32, f32::max)
+        };
+        let upper_radius = band_radius(-3.4, -2.6);
+        let skirt_radius = band_radius(2.85, 3.3);
+        assert!(
+            upper_radius > 0.5 * scale && skirt_radius > upper_radius + 0.08 * scale,
+            "rocket tail skirt should flare wider than the upper stage: skirt {skirt_radius} vs upper {upper_radius}"
+        );
+        // 内凹喷管：尾部 Engine 外套 + Dark 内壁，外套沿 +x 扩张，内壁收在外套里面。
+        let tail_faces = |m: BodyMaterial| -> Vec<&Vec<Vec3>> {
+            rocket
+                .faces
+                .iter()
+                .zip(materials)
+                .filter(|(f, mm)| **mm == m && f.iter().all(|v| v.x >= 3.0 * scale))
+                .map(|(f, _)| f)
+                .collect()
+        };
+        let nozzle_outer = tail_faces(BodyMaterial::Engine);
+        let nozzle_inner = tail_faces(BodyMaterial::Dark);
+        assert!(!nozzle_outer.is_empty(), "rocket nozzle outer missing");
+        assert!(!nozzle_inner.is_empty(), "rocket nozzle inner wall missing");
+        let outer_x = |scale_v: &[&Vec<Vec3>]| {
+            scale_v
+                .iter()
+                .flat_map(|f| f.iter())
+                .map(|v| v.x)
+                .fold((f32::MAX, f32::MIN), |(lo, hi), x| (lo.min(x), hi.max(x)))
+        };
+        let outer_max_r = nozzle_outer
+            .iter()
+            .flat_map(|f| f.iter())
+            .filter(|v| v.x > outer_x(&nozzle_outer).1 - 0.05 * scale)
+            .map(radial)
+            .fold(0.0_f32, f32::max);
+        let outer_min_r = nozzle_outer
+            .iter()
+            .flat_map(|f| f.iter())
+            .filter(|v| v.x < outer_x(&nozzle_outer).0 + 0.05 * scale)
+            .map(radial)
+            .fold(0.0_f32, f32::max);
+        assert!(
+            outer_max_r > outer_min_r + 0.2 * scale,
+            "rocket nozzle should expand toward the exit: exit r {outer_max_r} vs throat {outer_min_r}"
+        );
+        let inner_max_r = nozzle_inner
+            .iter()
+            .flat_map(|f| f.iter())
+            .map(radial)
+            .fold(0.0_f32, f32::max);
+        assert!(
+            inner_max_r < outer_max_r,
+            "rocket nozzle inner wall should sit inside the outer bell: inner {inner_max_r} vs outer {outer_max_r}"
+        );
+        assert!(
+            outer_x(&nozzle_inner).1 < outer_x(&nozzle_outer).1 + 0.05 * scale,
+            "rocket nozzle inner wall should stop at/inside the outer exit"
+        );
+        // 物理块 ≤ 6，原点在体内，45° 姿态不出固定风洞。
+        assert!(!rocket.parts.is_empty(), "rocket needs physics blocks");
+        assert!(
+            rocket.parts.len() <= 6,
+            "rocket physics blocks {} exceed 6",
+            rocket.parts.len()
+        );
+        let (d_in, _) = body_sdf(Vec3::ZERO, &rocket, 0.0, 0.0);
+        assert!(d_in < 0.0, "rocket origin should be inside: {d_in}");
+        let (reach_y, reach_z) = tunnel_reach(&rocket);
+        assert!(
+            reach_y < 10.0 && reach_z < 10.0,
+            "rocket escapes tunnel at 45°: |y| {reach_y}, |z| {reach_z}"
+        );
+    }
+
+    #[test]
+    fn all_vehicles_stay_within_face_budget_and_have_materials() {
+        let profiles = profiles();
+        let mut total = 0usize;
+        for p in &profiles {
+            total += p.faces.len();
+        }
+        assert!(total <= 3200, "total render faces {total} exceed 3200");
+        for id in [
+            "race_car",
+            "van",
+            "airliner",
+            "f16",
+            "j20",
+            "baidi",
+            "super_sylph",
+            "mave",
+            "rocket",
+        ] {
+            let p = profiles
+                .iter()
+                .find(|p| p.id == id)
+                .unwrap_or_else(|| panic!("missing vehicle profile {id}"));
+            let materials = p
+                .face_materials
+                .as_ref()
+                .unwrap_or_else(|| panic!("{id} should carry per-face materials"));
+            assert_eq!(
+                materials.len(),
+                p.faces.len(),
+                "{id} face_materials length mismatch"
+            );
+            let mut non_body: Vec<BodyMaterial> = materials
+                .iter()
+                .copied()
+                .filter(|m| *m != BodyMaterial::Body)
+                .collect();
+            non_body.sort_by_key(|m| format!("{m:?}"));
+            non_body.dedup();
+            assert!(
+                non_body.len() >= 3,
+                "{id} should use at least 3 non-Body materials, got {:?}",
+                non_body
+            );
+            assert!(
+                p.faces.len() <= 420,
+                "{id} render faces {} exceed the 420 budget",
+                p.faces.len()
+            );
+            assert!(!p.parts.is_empty(), "{id} needs physics blocks");
+            let (d_in, _) = body_sdf(Vec3::ZERO, p, 0.0, 0.0);
+            assert!(d_in < 0.0, "{id} origin should be inside: {d_in}");
+        }
     }
 
     #[test]

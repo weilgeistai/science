@@ -1,12 +1,15 @@
 //! Flow simulations: a kid-friendly 3D wind tunnel (风洞).
 //!
 //! Air blows from left to right through a rectangular 3D tunnel. The test
-//! body is one of the seven solids, five vehicles (race car, van, airliner,
-//! fighter jet, rocket — built from convex blocks) or a streamlined airfoil,
-//! posed with rotation/tilt sliders. Smoke particles advect through the full
-//! 3D volume, deflecting along the body's signed distance field; alternating
-//! vortices shed behind blunt bodies (Kármán vortex street) and are drawn as
-//! a few clear spinning swirl arrows — streamlined shapes shed far fewer.
+//! body is one of 17 shapes: seven solids (cube, tetrahedron, octahedron,
+//! pyramid, cylinder, cone, sphere), nine vehicles/aircraft (F1 car, van,
+//! airliner, F-16, J-20, Baidi sci-fi concept, Super Sylph and Mave
+//! (fictional), rocket — rendered as fine polygons whose airflow collision
+//! uses a few convex blocks) or a streamlined airfoil, posed with
+//! rotation/tilt sliders. Smoke particles advect through the full 3D volume,
+//! deflecting along the body's signed distance field; alternating vortices
+//! shed behind blunt bodies (Kármán vortex street) and are drawn as a few
+//! clear spinning swirl arrows — streamlined shapes shed far fewer.
 //! Supersonic wind speeds draw a Mach/shock cone and a sonic-boom readout.
 
 pub mod bodies;
@@ -41,9 +44,9 @@ pub(crate) const METADATA: SimMetadata = SimMetadata {
         "卡门涡街 (vortex street)",
         "音爆 (sonic boom)",
     ],
-    summary: "风从左往右吹过三维风洞：烟雾粒子绕着立体、赛车、面包车、客机、F-16、歼-20 和火箭的表面流过去，钝头后面拖出卡门涡街并把物体震得发抖，流线型翼型几乎不脱涡；超音速出现音爆激波，高超声速出现黑障。",
-    hint: "用「风速」滑块调节风的大小（5–3400 m/s，超过 340 m/s 是超音速，超过 1700 m/s 是 5 倍声速的高超声速），用「旋转角度」/「俯仰角」滑块转动试验件，拖拽画面可以从各个角度看。左侧按钮能换成赛车（带尾翼）、面包车、民航客机、F-16 战斗机、歼-20 战斗机、火箭，还有圆头尖尾的流线型「翼型 (airfoil)」——对比同方向的圆柱，看看翼型的尾流有多干净！试一试：钝头物体脱涡时会把试验件震得上下晃动（涡激振动），流线型几乎不震；尖头/圆头朝风时阻力小、涡旋少，把钝端转去迎风阻力变大、涡旋变多。风速超过 340 m/s 出现红色激波锥和音爆；超过 1700 m/s（5 倍声速）头部被紫色等离子体包裹、出现「黑障」，无线电通信中断。",
-    note: "小知识：风洞是研究空气动力的设备，飞机、火箭、赛车设计都要先吹风洞。空气流过物体时贴着表面绕行：迎风面被挡住（压力升高），侧面空气加速（伯努利：流速大、压强小）。钝头物体（方块、圆柱、面包车）后面空气跟不上，会交替脱落旋涡形成「卡门涡街」(Kármán vortex street)——旋涡交替脱落时会给物体一个左右/上下交替变化的力，让物体来回晃动甚至共振破坏，叫「涡激振动」(vortex-induced vibration)，桥梁和烟囱被风吹晃、悬索桥吊杆振动都是这个原因；流线型物体（翼型、尖头迎风的圆锥/客机/F-16/歼-20/火箭）表面平滑收拢成尖尾，边界层晚分离、尾流窄，几乎不脱涡、阻力小，也不会被震得晃动。空气阻力 F = ½·ρ·U²·Cd·A：与风速平方成正比，还取决于阻力系数 Cd 和迎风面积 A。风速超过空气中的声速（约 340 m/s，马赫数 M = U / 340 > 1）时，前方空气来不及「提前让开」，会在物体尖端/前方形成激波 (shock wave)，呈半角 sin μ = 1/M 的马赫锥/激波锥；真实飞行中这道激波扫过地面就是「音爆」(sonic boom)。到了 5 倍声速以上的高超声速 (hypersonic) 再入大气层时，激波与空气摩擦压缩产生极高温度，空气电离成等离子体（电离气体）包在飞行器头部形成「等离子体鞘套」，它会屏蔽电磁波，让无线电通信中断——这就是「黑障」(blackout)。教学简化：气流用「带符号距离场偏转 + 交替脱涡」的示意模型生成，不是求解 Navier–Stokes 方程，脱涡强度按形状/朝向的流线型系数减弱，涡激振动用一个小弹簧-阻尼振子受交替冲量近似；超音速只用激波锥线框、马赫数与音爆读数表示；黑障用紫色等离子体光团 + 黑障标签/读数表示（不模拟真实电离、电磁波与高温）；高速时烟雾画面流速做了上限压缩；赛车、飞机、火箭由若干凸块拼接而成，碰撞用各凸块面平面的并集近似。",
+    summary: "风从左往右吹过三维风洞：烟雾粒子绕着立体、F1 赛车、面包车、民航客机、F-16、歼-20、白帝（科幻概念）、雪风两代（超极希露芙 / Mave，虚构）、火箭和翼型的表面流过去，钝头后面拖出卡门涡街并把物体震得发抖，流线型翼型几乎不脱涡；超音速出现音爆激波，高超声速出现黑障。",
+    hint: "用「风速」滑块调节风的大小（5–3400 m/s，超过 340 m/s 是超音速，超过 1700 m/s 是 5 倍声速的高超声速），用「旋转角度」/「俯仰角」滑块转动试验件，拖拽画面可以从各个角度看。左侧按钮能换成 F1 赛车、面包车、民航客机、F-16 战斗机、歼-20 战斗机、白帝空天战机（科幻概念）、雪风两代（超极希露芙 / Mave，虚构）、火箭，还有圆头尖尾的流线型「翼型 (airfoil)」——对比同方向的圆柱，看看翼型的尾流有多干净！试一试：钝头物体脱涡时会把试验件震得上下晃动（涡激振动），流线型几乎不震；尖头/圆头朝风时阻力小、涡旋少，把钝端转去迎风阻力变大、涡旋变多。风速超过 340 m/s 出现红色激波锥和音爆；超过 1700 m/s（5 倍声速）头部被紫色等离子体包裹、出现「黑障」，无线电通信中断。",
+    note: "小知识：风洞是研究空气动力的设备，飞机、火箭、赛车设计都要先吹风洞。空气流过物体时贴着表面绕行：迎风面被挡住（压力升高），侧面空气加速（伯努利：流速大、压强小）。钝头物体（方块、圆柱、面包车）后面空气跟不上，会交替脱落旋涡形成「卡门涡街」(Kármán vortex street)——旋涡交替脱落时会给物体一个左右/上下交替变化的力，让物体来回晃动甚至共振破坏，叫「涡激振动」(vortex-induced vibration)，桥梁和烟囱被风吹晃、悬索桥吊杆振动都是这个原因；流线型物体（翼型、尖头迎风的圆锥/客机/F-16/歼-20/火箭）表面平滑收拢成尖尾，边界层晚分离、尾流窄，几乎不脱涡、阻力小，也不会被震得晃动。空气阻力 F = ½·ρ·U²·Cd·A：与风速平方成正比，还取决于阻力系数 Cd 和迎风面积 A。风速超过空气中的声速（约 340 m/s，马赫数 M = U / 340 > 1）时，前方空气来不及「提前让开」，会在物体尖端/前方形成激波 (shock wave)，呈半角 sin μ = 1/M 的马赫锥/激波锥；真实飞行中这道激波扫过地面就是「音爆」(sonic boom)。到了 5 倍声速以上的高超声速 (hypersonic) 再入大气层时，激波与空气摩擦压缩产生极高温度，空气电离成等离子体（电离气体）包在飞行器头部形成「等离子体鞘套」，它会屏蔽电磁波，让无线电通信中断——这就是「黑障」(blackout)。教学简化：气流用「带符号距离场偏转 + 交替脱涡」的示意模型生成，不是求解 Navier–Stokes 方程，脱涡强度按形状/朝向的流线型系数减弱，涡激振动用一个小弹簧-阻尼振子受交替冲量近似；超音速只用激波锥线框、马赫数与音爆读数表示；黑障用紫色等离子体光团 + 黑障标签/读数表示（不模拟真实电离、电磁波与高温）；高速时烟雾画面流速做了上限压缩；车辆与飞机外形是精细多边形，绕流碰撞用少量凸块平面并集近似。",
     canvas_hint: "Shift/右键拖拽旋转视角 · 滚轮缩放 · 双击复位",
 };
 
@@ -884,7 +887,7 @@ const ACTIONS: [ActionSpec; 17] = [
     ActionSpec {
         id: "rocket",
         label: "火箭 (rocket)",
-        description: "尖头圆柱 + 四片尾翼；把尾部转去迎风，阻力明显变大",
+        description: "多级火箭：整流罩、上面级、芯级、尾裙 + 四片尾翼和内凹喷管；把尾部转去迎风，阻力明显变大",
     },
     ActionSpec {
         id: "airfoil",
@@ -1172,6 +1175,14 @@ mod tests {
         assert!(sim.actions().iter().any(|a| a.id == "super_sylph"));
         assert!(sim.actions().iter().any(|a| a.id == "mave"));
         assert!(!sim.actions().iter().any(|a| a.id == "auto_rotate"));
+        // 元数据枚举更新：含 F1 / 白帝（科幻）/雪风两代（虚构）/火箭/翼型；hint 不再提风洞宽度。
+        assert!(meta.summary.contains("F1"));
+        assert!(meta.summary.contains("白帝") && meta.summary.contains("科幻"));
+        assert!(meta.summary.contains("雪风") && meta.summary.contains("虚构"));
+        assert!(meta.summary.contains("火箭") && meta.summary.contains("翼型"));
+        assert!(meta.hint.contains("超极希露芙") && meta.hint.contains("Mave"));
+        assert!(!meta.hint.contains("风洞宽度"));
+        assert!(meta.note.contains("精细多边形") && meta.note.contains("凸块"));
         assert_eq!(sim.param_set().specs().len(), 3);
         let wind = sim
             .param_set()
