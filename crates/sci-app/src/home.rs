@@ -309,12 +309,17 @@ mod tests {
         assert_eq!(math[0].0, "几何 (Geometry)");
         assert_eq!(math[0].1[0].1.metadata.id, "shape_nets");
 
-        // All chemistry branches are singletons, so they merge into one section.
+        // Chemistry has one multi-card branch (co2_balloon + co2_cart, which
+        // keeps its heading); singleton branches merge into one subject-only
+        // section, preserving catalog order.
         let chemistry = branch_groups_for_subject(&catalog, Subject::Chemistry);
-        assert_eq!(chemistry.len(), 1);
+        assert_eq!(chemistry.len(), 2);
         assert_eq!(chemistry[0].0, "");
         let chemistry_ids: Vec<&str> = chemistry[0].1.iter().map(|(_, d)| d.metadata.id).collect();
-        assert_eq!(chemistry_ids, vec!["mixtures", "co2_balloon", "metal_rust"]);
+        assert_eq!(chemistry_ids, vec!["mixtures", "metal_rust"]);
+        assert_eq!(chemistry[1].0, "化学反应 (Chemical Reactions)");
+        let reaction_ids: Vec<&str> = chemistry[1].1.iter().map(|(_, d)| d.metadata.id).collect();
+        assert_eq!(reaction_ids, vec!["co2_balloon", "co2_cart"]);
         let biology = branch_groups_for_subject(&catalog, Subject::Biology);
         assert_eq!(biology.len(), 2);
         assert_eq!(biology[0].0, "");

@@ -1668,4 +1668,84 @@ mod tests {
             inset.title
         );
     }
+
+    #[test]
+    fn co2_cart_screen_renders_headlessly_through_full_sequence() {
+        let ctx = egui::Context::default();
+        let catalog = sci_sims::catalog();
+        let descriptor = catalog
+            .iter()
+            .find(|d| d.metadata.id == "co2_cart")
+            .expect("co2_cart in catalog");
+        let mut session = SimSession::new(descriptor);
+        assert!(session.view.camera.yaw.abs() < 1e-6);
+        assert!((session.view.camera.pitch - 0.30).abs() < 1e-3);
+        assert!((session.view.camera.distance - 48.0).abs() < 1e-3);
+        assert!((session.view.camera.target.z - 10.0).abs() < 1e-3);
+        session
+            .runner
+            .sim_mut()
+            .trigger_action("add_soda")
+            .expect("add_soda action");
+        session
+            .runner
+            .sim_mut()
+            .trigger_action("pour_acid")
+            .expect("pour_acid action");
+        for _ in 0..120 {
+            session.runner.advance(1.0 / 60.0); // 2 s
+        }
+        let mut frame_output = ctx.run_ui(egui::RawInput::default(), |ui| {
+            let back = show(ui, &mut session, 1.0 / 60.0);
+            assert!(!back);
+        });
+        frame_output.textures_delta.clear();
+        // Keep stepping until the cart reaches the barrier (default 2 scoops
+        // takes about 17 s; cap simulated time at 30 s).
+        let mut elapsed = 2.0;
+        while elapsed < 30.0 {
+            session.runner.advance(1.0 / 60.0);
+            elapsed += 1.0 / 60.0;
+            let output = session.runner.sim().output();
+            if output
+                .readouts
+                .iter()
+                .any(|r| r.label.contains("阶段") && r.value.contains("到达终点"))
+            {
+                break;
+            }
+        }
+        let output = session.runner.sim().output();
+        let stage = output
+            .readouts
+            .iter()
+            .find(|r| r.label.contains("阶段"))
+            .expect("stage readout");
+        assert!(
+            stage.value.contains("到达终点"),
+            "默认 2 勺应在 30 s 内到达终点：{}",
+            stage.value
+        );
+        let distance = output
+            .readouts
+            .iter()
+            .find(|r| r.label.contains("距离"))
+            .expect("distance readout");
+        assert_eq!(distance.value, "30.0 m");
+        let speed = output
+            .readouts
+            .iter()
+            .find(|r| r.label.contains("车速"))
+            .expect("speed readout");
+        assert_eq!(speed.value, "0.0 m/s");
+        let mut frame_output = ctx.run_ui(egui::RawInput::default(), |ui| {
+            let back = show(ui, &mut session, 1.0 / 60.0);
+            assert!(!back);
+        });
+        frame_output.textures_delta.clear();
+        assert_eq!(
+            session.runner.sim().metadata().subject,
+            sci_core::Subject::Chemistry
+        );
+    }
 }
