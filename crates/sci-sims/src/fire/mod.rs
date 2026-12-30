@@ -13,9 +13,9 @@
 use std::collections::VecDeque;
 
 use sci_core::{
-    ActionSpec, CameraPreset, Chart, Line, ParamSet, ParamSpec, Polygon, Readout, ReferenceLine,
-    Rgba, Scene3D, Series, SimError, SimMetadata, SimOutput, SimRng, Simulation, Sphere, Subject,
-    Vec3,
+    ActionSpec, CameraPreset, Chart, Label, Line, ParamSet, ParamSpec, Polygon, Readout,
+    ReferenceLine, Rgba, Scene3D, Series, SimError, SimMetadata, SimOutput, SimRng, Simulation,
+    Sphere, Subject, Vec3,
 };
 
 use crate::SimDescriptor;
@@ -32,7 +32,7 @@ pub(crate) const METADATA: SimMetadata = SimMetadata {
     ],
     summary: "按住画布来回拖动搓木棍 (fire drill)，看看摩擦做功 (friction work) 怎样让接触点升温、冒烟、出火种 (ember)，再吹气 (blow) 补氧气把火绒点燃。",
     hint: "按住左键在画布上**来回拖动**就是在搓火棍：拖得越快越久，接触点升温越快；「用力大小 (pressure)」滑块控制压力。温度超过约 180°C 会冒烟 (smoke)，超过约 300°C 缺口处的木屑炭化出**火种 (ember)**；这时点「吹气 (blow)」按钮补氧气，连续吹约 2–3 秒就能点燃旁边的火绒束 (tinder)。停手不搓会慢慢降温，火种久不吹气会闷熄——记住燃烧三要素：可燃物、氧气、着火点！",
-    note: "小知识：摩擦生热的本质是**克服摩擦力做功，机械能转化为内能**——搓动距离越长、压力越大，产生的热量越多（Q = μ·F·d）。钻木取火正是远古人类利用这条原理：搓到木头炭化 (~300°C) 产生火种，火种是保持高温的小炭堆，**吹气补充氧气**让它达到火绒的着火点，火绒（可燃物）就被点燃——燃烧三要素 (fire triangle)：可燃物、氧气、着火点，缺一不可。没有火种光吹气是吹不出火的。教学简化：冒烟/火种温度阈值为示意值（真实木材炭化点约 250–350°C，钻木取火通常需数分钟，这里压缩到约 10 秒）；火焰为示意动画，不模拟燃烧化学反应与火势蔓延。",
+    note: "小知识：摩擦生热的本质是**克服摩擦力做功，机械能转化为内能**——搓动距离越长、压力越大，产生的热量越多（Q = μ·F·d）。钻木取火正是远古人类利用这条原理：搓到木头炭化 (~300°C) 产生火种，火种是保持高温的小炭堆，**吹气补充氧气**让它达到火绒的着火点，火绒（可燃物）就被点燃——燃烧三要素 (fire triangle)：可燃物、氧气、着火点，缺一不可。没有火种光吹气是吹不出火的。教学简化：冒烟/火种温度阈值为示意值（真实木材炭化点约 250–350°C，钻木取火通常需数分钟，这里压缩到约 10 秒）；火焰为示意动画，不模拟燃烧化学反应与火势蔓延。火焰也分三层：**内焰最热**（贴近可燃物、烧得最旺）、外焰最冷（火柴朝外那侧先灭）。",
     canvas_hint: "按住左键来回拖动搓火棍 · Shift/右键拖拽旋转视角 · 滚轮缩放 · 双击复位",
 };
 
@@ -63,7 +63,6 @@ const ACTIONS: [ActionSpec; 1] = [ActionSpec {
 }];
 
 pub(crate) const COLOR_EMBER: Rgba = Rgba::rgb(255, 120, 40);
-const COLOR_FLAME_OUTER: Rgba = Rgba::rgb(249, 115, 22);
 pub(crate) const COLOR_FLAME_GLOW: Rgba = Rgba::rgb(251, 146, 60);
 pub(crate) const COLOR_SMOKE_RGB: (u8, u8, u8) = (148, 163, 184);
 pub(crate) const DUST_MAX: usize = 24;
@@ -103,6 +102,14 @@ const TINDER_FLUFF_RADIUS: f32 = 0.035;
 const TINDER_ROPE_Z: f32 = 1.95;
 pub(crate) const BURN_DURATION_S: f64 = 14.0;
 const SMOKE_COUNT: usize = 10;
+const FLAME_BANDS: usize = 8;
+const FLAME_SEGMENTS: usize = 12;
+const FLAME_HEIGHT: f32 = 7.0;
+const FLAME_RADII: [f32; 9] = [1.55, 1.28, 0.92, 1.12, 1.02, 0.78, 0.48, 0.22, 0.03];
+const FLAME_SWAY: f32 = 0.45;
+const FLAME_JITTER: f32 = 0.12;
+const FLAME_TONGUE_COUNT: usize = 3;
+const FLAME_TONGUE_COLOR: Rgba = Rgba::rgb(255, 252, 224);
 const FLAME_GLOW_COUNT: usize = 6;
 
 const COLOR_BOARD_TOP: Rgba = Rgba::rgb(170, 120, 75);
@@ -119,8 +126,16 @@ const COLOR_TINDER_CHAR: Rgba = Rgba::rgb(42, 36, 32);
 const COLOR_ROPE: Rgba = Rgba::rgb(158, 108, 62);
 const COLOR_SOCKET: Rgba = Rgba::rgb(60, 40, 25);
 const COLOR_SOCKET_DEEP: Rgba = Rgba::rgb(34, 22, 12);
-const COLOR_FLAME_MID: Rgba = Rgba::rgb(253, 224, 71);
-const COLOR_FLAME_INNER: Rgba = Rgba::rgb(254, 240, 138);
+const COLOR_FLAME_BANDS: [Rgba; 8] = [
+    Rgba::rgb(255, 249, 200), // 带 0 内焰 白黄
+    Rgba::rgb(255, 243, 176),
+    Rgba::rgb(253, 214, 96), // 中焰 橙黄
+    Rgba::rgb(251, 180, 62),
+    Rgba::rgb(249, 130, 32), // 中焰偏橙红
+    Rgba::rgb(236, 98, 26),
+    Rgba::rgb(190, 56, 24), // 外焰 暗红
+    Rgba::rgb(150, 38, 26),
+];
 
 /// Horizontal offset of the spindle axis at height `z`: the fixed bend plus
 /// the rubbing tilt sway (both vanish at the board surface).
@@ -219,7 +234,6 @@ impl FireDrillSim {
     }
 
     /// Remaining tinder fuel as a pure visual fraction (1.0 until lit).
-    #[allow(dead_code)] // Consumed by the Task 3 flame scaling.
     pub(crate) fn tinder_fuel(&self) -> f32 {
         1.0 - self.burn()
     }
@@ -614,37 +628,100 @@ impl FireDrillSim {
             });
         }
 
-        // Flame on the tinder once lit: three flickering layers + rising glow.
-        if self.lit {
-            let cx = TINDER_CENTER.0;
-            let base_z = BOARD_TOP_Z + 0.5;
-            let height = 8.0 + (self.time * 9.0).sin() as f32 * 1.2;
-            for (color, h, w) in [
-                (COLOR_FLAME_OUTER, height, 3.0),
-                (COLOR_FLAME_MID, height * 0.6, 1.8),
-                (COLOR_FLAME_INNER, height * 0.35, 1.0),
-            ] {
+        // Flame on the tinder once lit: a 3D banded revolution (8 bands × 12
+        // segments + base cap), brighter tongues in front, rising sparks and
+        // teaching labels for the hottest inner / coolest outer layer. Everything
+        // shrinks with the remaining tinder fuel and vanishes once burnt out
+        // (purely visual; `sim.lit` stays true).
+        let fuel = self.tinder_fuel();
+        if self.lit && fuel > 0.001 {
+            let base_z = BOARD_TOP_Z + 0.6;
+            let height = FLAME_HEIGHT * fuel;
+            let time = self.time as f32;
+
+            // Brighter core tongues, pushed before the body on the near (small-y) side.
+            let tongue_x = [-0.55_f32, 0.0, 0.55];
+            for i in 0..FLAME_TONGUE_COUNT {
+                let h = 1.1 + 0.2 * (time * 9.0 + i as f32 * 1.9).sin();
+                let x0 = cx + tongue_x[i % tongue_x.len()];
+                let y = cy - 0.3;
                 scene.polygons.push(Polygon {
                     corners: vec![
-                        Vec3::new(cx - w * 0.5, 0.0, base_z),
-                        Vec3::new(cx + w * 0.5, 0.0, base_z),
-                        Vec3::new(cx, 0.0, base_z + h),
+                        Vec3::new(x0 - 0.18, y, base_z),
+                        Vec3::new(x0 + 0.18, y, base_z),
+                        Vec3::new(x0 + 0.03, y, base_z + h),
+                        Vec3::new(x0 - 0.03, y, base_z + h),
                     ],
-                    color,
+                    color: FLAME_TONGUE_COLOR,
                 });
             }
-            for i in 0..FLAME_GLOW_COUNT {
-                let phase = (self.time * 1.8 + i as f64 * 0.53) as f32;
-                scene.spheres.push(Sphere {
-                    center: Vec3::new(
-                        cx + (phase * 2.1).sin() * 0.8,
-                        (phase * 1.4).sin() * 0.5,
-                        base_z + (phase * 2.6) % (height * 0.9),
-                    ),
-                    radius: 0.45,
-                    color: COLOR_FLAME_GLOW,
-                });
+
+            // Banded revolution: 9 rings of 12 vertices, one flat color per band.
+            let scale = 0.55 + 0.45 * fuel;
+            let rings: Vec<Vec<Vec3>> = (0..=FLAME_BANDS)
+                .map(|k| {
+                    let t = k as f32 / FLAME_BANDS as f32;
+                    let z = base_z + height * t;
+                    let jitter = 1.0
+                        + FLAME_JITTER * t * (time * (5.0 + 0.6 * k as f32) + k as f32 * 1.7).sin();
+                    let radius = FLAME_RADII[k] * scale * jitter;
+                    let sway_x = FLAME_SWAY * t * (time * 7.0 + k as f32 * 0.9).sin();
+                    let sway_y = FLAME_SWAY * t * (time * 7.0 + k as f32 * 0.9 + 0.7).sin();
+                    (0..FLAME_SEGMENTS)
+                        .map(|j| {
+                            let angle = j as f32 / FLAME_SEGMENTS as f32 * std::f32::consts::TAU;
+                            Vec3::new(
+                                cx + sway_x + angle.cos() * radius,
+                                cy + sway_y + angle.sin() * radius,
+                                z,
+                            )
+                        })
+                        .collect()
+                })
+                .collect();
+            for k in 0..FLAME_BANDS {
+                for j in 0..FLAME_SEGMENTS {
+                    let j2 = (j + 1) % FLAME_SEGMENTS;
+                    scene.polygons.push(Polygon {
+                        corners: vec![rings[k][j], rings[k][j2], rings[k + 1][j2], rings[k + 1][j]],
+                        color: COLOR_FLAME_BANDS[k],
+                    });
+                }
             }
+            scene.polygons.push(Polygon {
+                corners: rings[0].clone(),
+                color: COLOR_FLAME_BANDS[0],
+            });
+
+            // Rising sparks, only while there is still noticeable fuel.
+            if fuel > 0.15 {
+                for i in 0..FLAME_GLOW_COUNT {
+                    let phase = (self.time * 1.8 + i as f64 * 0.53) as f32;
+                    scene.spheres.push(Sphere {
+                        center: Vec3::new(
+                            cx + (phase * 2.1).sin() * 0.8,
+                            (phase * 1.4).sin() * 0.5,
+                            base_z + (phase * 2.6) % (height * 0.9),
+                        ),
+                        radius: 0.45,
+                        color: COLOR_FLAME_GLOW,
+                    });
+                }
+            }
+
+            // Canvas labels: hottest inner flame near the base, coolest outer at the tip.
+            scene.labels.push(Label {
+                at: Vec3::new(cx + 2.3, cy - 0.4, base_z + height * 0.12),
+                text: "内焰（最热）",
+                color: Rgba::rgb(120, 70, 20),
+                size: 12.0,
+            });
+            scene.labels.push(Label {
+                at: Vec3::new(cx + 1.7, cy - 0.4, base_z + height * 0.92),
+                text: "外焰（最冷）",
+                color: Rgba::rgb(120, 45, 30),
+                size: 12.0,
+            });
         }
     }
 }
@@ -804,6 +881,10 @@ impl Simulation for FireDrillSim {
                 label: "吹气 (blow)".to_owned(),
                 value: self.blow_readout().to_owned(),
             },
+            Readout {
+                label: "火焰分层 (flame layers)".to_owned(),
+                value: "内焰最热 · 外焰最冷".to_owned(),
+            },
         ];
         let mut scene = Scene3D::default();
         self.add_scene(&mut scene);
@@ -881,6 +962,42 @@ mod tests {
         for _ in 0..600 {
             rub_frame(sim, 20.0);
         }
+    }
+
+    fn light_tinder(sim: &mut FireDrillSim) {
+        rub_to_ember(sim);
+        while !sim.lit {
+            sim.trigger_action("blow").unwrap();
+            for _ in 0..36 {
+                sim.step(1.0 / 120.0);
+            }
+        }
+    }
+
+    fn is_flame_color(color: Rgba) -> bool {
+        color == FLAME_TONGUE_COLOR || COLOR_FLAME_BANDS.contains(&color)
+    }
+
+    fn flame_faces(out: &SimOutput) -> Vec<&Polygon> {
+        out.scene
+            .polygons
+            .iter()
+            .filter(|p| is_flame_color(p.color))
+            .collect()
+    }
+
+    fn flame_z_span(faces: &[&Polygon]) -> f32 {
+        let z_max = faces
+            .iter()
+            .flat_map(|p| p.corners.iter())
+            .map(|c| c.z)
+            .fold(f32::NEG_INFINITY, f32::max);
+        let z_min = faces
+            .iter()
+            .flat_map(|p| p.corners.iter())
+            .map(|c| c.z)
+            .fold(f32::INFINITY, f32::min);
+        z_max - z_min
     }
 
     #[test]
@@ -1083,7 +1200,11 @@ mod tests {
         let sim = FireDrillSim::new();
         let out = sim.output();
         assert!(out.chart.is_some());
-        assert_eq!(out.readouts.len(), 5);
+        assert_eq!(out.readouts.len(), 6);
+        let layers = out.readouts.last().expect("火焰分层读数");
+        assert!(layers.label.contains("火焰分层"), "{}", layers.label);
+        assert!(layers.value.contains("内焰"), "{}", layers.value);
+        assert!(layers.value.contains("外焰"), "{}", layers.value);
         assert!(out.inset.is_none());
         assert!(out.panels.is_empty());
     }
@@ -1102,6 +1223,7 @@ mod tests {
             "idle 场景没有任何球（木板/木棍/洞口/火绒束全是多边形）"
         );
         assert!(out.scene.lines.len() >= 5, "顶面木纹线");
+        assert!(out.scene.labels.is_empty(), "idle 无火焰标注");
     }
 
     #[test]
@@ -1522,13 +1644,243 @@ mod tests {
             }
         }
         let out = sim.output();
-        assert!(out.scene.polygons.len() >= base + 3, "火焰三层多边形");
+        assert!(
+            out.scene.polygons.len() >= base + 97,
+            "3D 火焰本体（96 环节四边形 + 底面）+ 火舌增量不足: {} vs {}",
+            out.scene.polygons.len(),
+            base
+        );
         assert!(
             out.scene
                 .spheres
                 .iter()
                 .any(|s| s.color == COLOR_FLAME_GLOW),
-            "火焰上升光球"
+            "火焰上升火星"
+        );
+        assert!(
+            out.scene.labels.iter().any(|l| l.text.contains("内焰")),
+            "内焰标注"
+        );
+        assert!(
+            out.scene.labels.iter().any(|l| l.text.contains("外焰")),
+            "外焰标注"
+        );
+    }
+
+    #[test]
+    fn lit_scene_flame_is_3d_banded_revolution_with_labels() {
+        let mut sim = FireDrillSim::new();
+        rub_to_ember(&mut sim);
+        let base = sim.output().scene.polygons.len();
+        while !sim.lit {
+            sim.trigger_action("blow").unwrap();
+            for _ in 0..36 {
+                sim.step(1.0 / 120.0);
+            }
+        }
+        let out = sim.output();
+        assert!(
+            out.scene.polygons.len() >= base + 97,
+            "点燃后至少新增 97 个火焰/火舌多边形: {} vs {}",
+            out.scene.polygons.len(),
+            base
+        );
+        let band_faces: Vec<&Polygon> = out
+            .scene
+            .polygons
+            .iter()
+            .filter(|p| COLOR_FLAME_BANDS.contains(&p.color))
+            .collect();
+        for (k, color) in COLOR_FLAME_BANDS.iter().enumerate() {
+            let count = band_faces.iter().filter(|p| p.color == *color).count();
+            assert!(
+                count >= FLAME_SEGMENTS,
+                "带 {k} 至少 {FLAME_SEGMENTS} 面（12 段环带），实际 {count}"
+            );
+        }
+        let faces = flame_faces(&out);
+        assert_eq!(
+            faces
+                .iter()
+                .filter(|p| p.color == FLAME_TONGUE_COLOR)
+                .count(),
+            FLAME_TONGUE_COUNT,
+            "3 片小火舌"
+        );
+        assert!(
+            faces
+                .iter()
+                .all(|p| p.corners.iter().all(|c| c.is_finite())),
+            "火焰顶点必须有限"
+        );
+        let band_quads: Vec<&Polygon> = band_faces
+            .iter()
+            .copied()
+            .filter(|p| p.corners.len() == 4)
+            .collect();
+        assert_eq!(
+            band_quads.len(),
+            FLAME_BANDS * FLAME_SEGMENTS,
+            "8 带 × 12 段环带四边形"
+        );
+        assert!(
+            band_quads.iter().all(|p| quad_is_convex(&p.corners)),
+            "火焰环带四边形必须凸（扇形三角化安全）"
+        );
+
+        // 9 个高度环：底部宽、顶部尖。
+        let mut z_levels: Vec<f32> = band_faces
+            .iter()
+            .flat_map(|p| p.corners.iter())
+            .map(|c| c.z)
+            .collect();
+        z_levels.sort_by(f32::total_cmp);
+        z_levels.dedup_by(|a, b| (*a - *b).abs() < 1e-4);
+        assert_eq!(
+            z_levels.len(),
+            FLAME_BANDS + 1,
+            "8 带应有 9 圈高度: {z_levels:?}"
+        );
+        let (cx, cy) = TINDER_CENTER;
+        let ring_radius = |z: f32| -> f32 {
+            let pts: Vec<&Vec3> = band_faces
+                .iter()
+                .flat_map(|p| p.corners.iter())
+                .filter(|c| (c.z - z).abs() < 1e-4)
+                .collect();
+            let n = pts.len() as f32;
+            let mean_x = pts.iter().map(|p| p.x).sum::<f32>() / n;
+            let mean_y = pts.iter().map(|p| p.y).sum::<f32>() / n;
+            pts.iter()
+                .map(|p| ((p.x - mean_x).powi(2) + (p.y - mean_y).powi(2)).sqrt())
+                .fold(0.0_f32, f32::max)
+        };
+        let bottom_r = ring_radius(z_levels[0]);
+        let top_r = ring_radius(*z_levels.last().unwrap());
+        assert!(
+            bottom_r > top_r * 5.0,
+            "底圈半径 {bottom_r} 应远大于顶圈 {top_r}"
+        );
+        let z_max = z_levels.last().copied().unwrap();
+        assert!(
+            z_max > BOARD_TOP_Z + FLAME_HEIGHT * 0.8,
+            "火焰最高点 {z_max} 应明显高于板面"
+        );
+
+        // 标注：内焰靠底、外焰靠尖，色/字号按 plan。
+        assert_eq!(out.scene.labels.len(), 2, "点燃时恰好 2 条火焰标注");
+        let inner = out
+            .scene
+            .labels
+            .iter()
+            .find(|l| l.text == "内焰（最热）")
+            .expect("内焰标注");
+        let outer = out
+            .scene
+            .labels
+            .iter()
+            .find(|l| l.text == "外焰（最冷）")
+            .expect("外焰标注");
+        assert!(inner.at.z < outer.at.z, "内焰标注靠底、外焰靠尖");
+        assert_eq!(inner.color, Rgba::rgb(120, 70, 20));
+        assert_eq!(outer.color, Rgba::rgb(120, 45, 30));
+        assert_eq!(inner.size, 12.0);
+        assert_eq!(outer.size, 12.0);
+        assert!((inner.at.x - (cx + 2.3)).abs() < 1e-4);
+        assert!((outer.at.x - (cx + 1.7)).abs() < 1e-4);
+        assert!((inner.at.y - (cy - 0.4)).abs() < 1e-4);
+        assert!((outer.at.y - (cy - 0.4)).abs() < 1e-4);
+
+        // METADATA note 追加教学句，并保留示意动画说明。
+        let note = sim.metadata().note;
+        assert!(note.contains("内焰最热"), "note 教学句");
+        assert!(note.contains("外焰最冷"), "note 教学句");
+        assert!(note.contains("火焰为示意动画"), "保留示意动画说明");
+    }
+
+    #[test]
+    fn flame_jitter_is_deterministic_function_of_time() {
+        let mut sim = FireDrillSim::new();
+        light_tinder(&mut sim);
+        // 固定燃料（burn 相同）、只改变 time，单独检验抖动/摇摆。
+        sim.time = 10.0;
+        sim.lit_at = Some(8.0);
+        let first = sim.output();
+        let second = sim.output();
+        let first_faces: Vec<Polygon> = first
+            .scene
+            .polygons
+            .iter()
+            .filter(|p| COLOR_FLAME_BANDS.contains(&p.color))
+            .cloned()
+            .collect();
+        let second_faces: Vec<Polygon> = second
+            .scene
+            .polygons
+            .iter()
+            .filter(|p| COLOR_FLAME_BANDS.contains(&p.color))
+            .cloned()
+            .collect();
+        assert!(!first_faces.is_empty());
+        assert_eq!(first_faces, second_faces, "同一 time 两次输出逐顶点相等");
+
+        sim.time = 10.4;
+        sim.lit_at = Some(8.4);
+        let later = sim.output();
+        let later_faces: Vec<Polygon> = later
+            .scene
+            .polygons
+            .iter()
+            .filter(|p| COLOR_FLAME_BANDS.contains(&p.color))
+            .cloned()
+            .collect();
+        assert_ne!(first_faces, later_faces, "不同 time 的半径抖动/摇摆不同");
+    }
+
+    #[test]
+    fn flame_shrinks_as_tinder_burns_out() {
+        let mut sim = FireDrillSim::new();
+        light_tinder(&mut sim);
+        let full = sim.output();
+        let full_faces = flame_faces(&full);
+        let full_span = flame_z_span(&full_faces);
+        assert!(
+            full_span > FLAME_HEIGHT * 0.8,
+            "点燃时火焰满高：{full_span}"
+        );
+
+        while sim.burn() < 0.5 {
+            sim.step(0.05);
+        }
+        let half = sim.output();
+        let half_faces = flame_faces(&half);
+        let half_span = flame_z_span(&half_faces);
+        assert!(
+            half_span < full_span * 0.7,
+            "半程火焰明显变矮：{half_span} vs {full_span}"
+        );
+
+        while sim.burn() < 1.0 {
+            sim.step(0.05);
+        }
+        assert!(sim.lit, "燃料烧尽后物理 sim.lit 仍为 true");
+        let burnt = sim.output();
+        assert!(flame_faces(&burnt).is_empty(), "烧尽后不再画火焰/火舌");
+        assert!(
+            !burnt
+                .scene
+                .labels
+                .iter()
+                .any(|l| l.text.contains("内焰") || l.text.contains("外焰")),
+            "烧尽后无内焰/外焰标注"
+        );
+        assert!(
+            !burnt
+                .scene
+                .spheres
+                .iter()
+                .any(|s| s.color == COLOR_FLAME_GLOW),
+            "烧尽后无火星"
         );
     }
 
