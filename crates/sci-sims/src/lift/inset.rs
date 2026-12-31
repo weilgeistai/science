@@ -1,6 +1,6 @@
 //! Close-up inset for the CO₂ balloon lift: the same molecular reaction
 //! close-up as the CO₂ balloon — baking soda (NaHCO₃) and citric acid
-//! (C₆H₈O₇) swapping an acidic H⁺ to make CO₂.
+//! (C₆H₈O₇) swapping an acidic H+ to make CO₂.
 
 use sci_core::InsetScene;
 
@@ -36,10 +36,10 @@ mod tests {
         assert_eq!(soda.title, "分子特写 (molecular close-up)");
         assert_eq!(soda.caption, "小苏打 NaHCO₃：紫 Na 灰 C 红 O 白 H");
         assert!(!soda.scene.spheres.is_empty());
-        // After pouring: the H⁺ transfer / CO₂ cycle caption and reactive mix.
+        // After pouring: the H+ transfer / CO₂ cycle caption and reactive mix.
         let reacting = build_inset(1.0, true);
         assert_eq!(reacting.title, "分子特写 (molecular close-up)");
-        assert_eq!(reacting.caption, "H⁺ 转移 · C 与 2 个 O 变成 CO₂（循环）");
+        assert_eq!(reacting.caption, "H+ 转移 · C 与 2 个 O 变成 CO₂（循环）");
         assert!(!reacting.scene.spheres.is_empty());
         assert_ne!(soda.scene, reacting.scene);
         // Deterministic for the same time; the loop advances with time.
@@ -55,7 +55,7 @@ mod tests {
         sim.trigger_action("add_soda").unwrap();
         sim.trigger_action("pour_acid").unwrap();
         let inset = sim.output().inset.expect("inset");
-        assert_eq!(inset.caption, "H⁺ 转移 · C 与 2 个 O 变成 CO₂（循环）");
+        assert_eq!(inset.caption, "H+ 转移 · C 与 2 个 O 变成 CO₂（循环）");
         assert!(inset.scene.spheres.iter().all(|s| s.center.is_finite()));
         assert!(
             inset

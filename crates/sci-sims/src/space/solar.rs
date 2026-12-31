@@ -468,8 +468,8 @@ fn emit_landscape(scene: &mut Scene3D) {
 
 /// Diurnal rotation of the celestial bodies relative to the fixed land (the
 /// apparent effect of Earth's rotation, the geocentric "primum mobile").
-/// Positive angle in the vertical x–z plane: a body circle moves right → up →
-/// left → down → right, i.e. rises on the right side of the flat plane and sets
+/// Positive angle in the vertical x–z plane: a body circle moves right -> up ->
+/// left -> down -> right, i.e. rises on the right side of the flat plane and sets
 /// on the left. Visualized in slow motion (one "day" = 4 s).
 fn sky_rotation(time: f64) -> f32 {
     let turns = (time / DAY_VISUAL_SECONDS).rem_euclid(1.0);

@@ -67,14 +67,14 @@ const CHARGE_MARK_SIZE_CHLORIDE: f32 = 15.0;
 /// The two kinds of salt ions.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum IonKind {
-    /// Na⁺ (violet).
+    /// Na+ (violet).
     Sodium,
-    /// Cl⁻ (green).
+    /// Cl- (green).
     Chloride,
 }
 
 impl IonKind {
-    /// Electric charge sign: +1 for Na⁺, −1 for Cl⁻.
+    /// Electric charge sign: +1 for Na+, −1 for Cl-.
     pub fn charge(self) -> f32 {
         match self {
             Self::Sodium => 1.0,
@@ -100,7 +100,7 @@ pub struct Ion {
 pub struct SaltBottle {
     /// Water molecules.
     pub waters: Vec<WaterMolecule>,
-    /// Na⁺ and Cl⁻ ions (initially a small crystal at the bottom).
+    /// Na+ and Cl- ions (initially a small crystal at the bottom).
     pub ions: Vec<Ion>,
 }
 
@@ -463,7 +463,7 @@ impl SaltBottle {
 
     /// Preferred O–H bisector direction and strength (0–1) for a water molecule
     /// at `pos`: it points its dipole towards the nearest ion — oxygen (the
-    /// negative end) towards Na⁺, the hydrogen side (positive end) towards Cl⁻.
+    /// negative end) towards Na+, the hydrogen side (positive end) towards Cl-.
     fn alignment_target(&self, pos: Vec3) -> (Vec3, f32) {
         let mut nearest: Option<(f32, &Ion)> = None;
         for ion in &self.ions {

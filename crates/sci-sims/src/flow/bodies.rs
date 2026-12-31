@@ -175,7 +175,7 @@ fn extrude_xy(poly: &[(f32, f32)], z0: f32, z1: f32) -> Vec<Vec<Vec3>> {
     faces
 }
 
-/// 把 (x, y) 多边形关于 x 轴镜像（y → -y），用于左右对称的机翼/尾翼。
+/// 把 (x, y) 多边形关于 x 轴镜像（y -> -y），用于左右对称的机翼/尾翼。
 fn mirror_y(poly: &[(f32, f32)]) -> Vec<(f32, f32)> {
     poly.iter().map(|&(x, y)| (x, -y)).collect()
 }
@@ -443,7 +443,7 @@ fn translated(mut faces: PartFaces, offset: Vec3) -> PartFaces {
 }
 
 /// 按面心谓词把一组面片一分为二 `(其余, 满足谓词的)`：用于双面配色
-/// （例如放样机身面心低于截面中心线 → 腹面；翼型机翼按环序号分上下表面）。
+/// （例如放样机身面心低于截面中心线 -> 腹面；翼型机翼按环序号分上下表面）。
 fn split_faces_by_center(faces: PartFaces, pred: impl Fn(Vec3) -> bool) -> (PartFaces, PartFaces) {
     let mut yes = Vec::new();
     let mut no = Vec::new();
@@ -476,7 +476,7 @@ fn wing_upper_lower(faces: PartFaces) -> (PartFaces, PartFaces) {
     (upper, lower)
 }
 
-/// NACA 四位翼型的闭合环：x∈[0,1] 为弦向、y 为厚度（已按弦长归一化）。
+/// NACA 四位翼型的闭合环：x in [0,1] 为弦向、y 为厚度（已按弦长归一化）。
 /// `n` 为每表面分段数（闭合环共 2n 个点）；从尾缘出发经上表面到前缘，再经下表面
 /// 回到尾缘附近，首尾在尾缘相接（尾缘点只出现一次）。
 fn naca4_loop(thickness: f32, camber: f32, camber_pos: f32, n: usize) -> Vec<(f32, f32)> {
@@ -518,7 +518,7 @@ pub(crate) struct AirfoilStation {
     pub chord: f32,
 }
 
-/// 用归一化翼型环放样出一片机翼：每环点对应 root→tip 的蒙皮拆成三角形，
+/// 用归一化翼型环放样出一片机翼：每环点对应 root->tip 的蒙皮拆成三角形，
 /// 两端面用翼型环多边形封口。翼型厚度方向垂直于展向（水平机翼朝 +z，左右翼一致）。
 fn wing_from_airfoil(loop_: &[(f32, f32)], root: AirfoilStation, tip: AirfoilStation) -> PartFaces {
     let dy = tip.y - root.y;
@@ -757,7 +757,7 @@ pub fn profiles() -> Vec<BodyProfile> {
     // ---- 交通工具（复合凸块拼成，机头/车头朝上游 -x） ----
     // F1 赛车：放样车身 + 前翼（两片翼面 + 端板）+ 大尾翼（翼面 + 端板 + 鹅颈支柱）
     // + 4 个外露轮胎 + 座舱/头盔/halo + 侧箱进气口 + 底板/扩散器 + 前后灯。
-    // 扁圆截面放样：6 段同长宽比（1.44 宽 × 0.9 高），鼻锥细 → 座舱宽 → 引擎盖收窄 → 尾段。
+    // 扁圆截面放样：6 段同长宽比（1.44 宽 × 0.9 高），鼻锥细 -> 座舱宽 -> 引擎盖收窄 -> 尾段。
     let f1_body = loft_x(&[
         LoftSection {
             x: -5.0,
@@ -924,7 +924,7 @@ pub fn profiles() -> Vec<BodyProfile> {
         0.13,
         0.0,
     );
-    // 头盔正面（边 5→0 的侧面四边形，索引 2+5）作为面罩（Glass）。
+    // 头盔正面（边 5->0 的侧面四边形，索引 2+5）作为面罩（Glass）。
     let f1_visor = vec![f1_helmet.remove(7)];
     // halo 保护架 3 段：前部斜立柱落在座舱前缘车身上，两片侧臂从车身上沿
     // 向上前伸到立柱顶部，三段互相搭接、两端都嵌进车身。
@@ -946,7 +946,7 @@ pub fn profiles() -> Vec<BodyProfile> {
         0.175,
         -0.725,
     );
-    // 侧箱前端（边 3→0 的侧面四边形，索引 2+3）是进气口（Dark）。
+    // 侧箱前端（边 3->0 的侧面四边形，索引 2+3）是进气口（Dark）。
     let f1_inlet_r = vec![f1_sidepod_r.remove(5)];
     let f1_inlet_l = vec![f1_sidepod_l.remove(5)];
     // 底板、扩散器、前后灯面都是单张四边形面。
@@ -1050,8 +1050,8 @@ pub fn profiles() -> Vec<BodyProfile> {
         parts: f1_parts,
     });
 
-    // 面包车：6 截面超椭圆（n=5）放样方厢车身（前保险杠 → 短引擎盖 → 斜挡风玻璃 →
-    // 近竖直侧壁 / 较平车顶的直立车厢 → 收圆尾门），四个 16 段轮胎 + 轮毂、轮拱、
+    // 面包车：6 截面超椭圆（n=5）放样方厢车身（前保险杠 -> 短引擎盖 -> 斜挡风玻璃 ->
+    // 近竖直侧壁 / 较平车顶的直立车厢 -> 收圆尾门），四个 16 段轮胎 + 轮毂、轮拱、
     // 挡风/侧窗/后窗玻璃、格栅/保险杠、灯与侧滑门细缝。
     let van_exponent = 5.0_f32;
     let van_sections = [
@@ -1288,7 +1288,7 @@ pub fn profiles() -> Vec<BodyProfile> {
         parts: van_parts,
     });
 
-    // 民航客机：8 截面放样旋转机身（圆机头 → 等径客舱 → 收细上翘尾锥）+
+    // 民航客机：8 截面放样旋转机身（圆机头 -> 等径客舱 -> 收细上翘尾锥）+
     // NACA 翼型后掠机翼（小上反、翼梢小翼）+ 平尾 + 垂尾条纹 +
     // 两台翼下短舱（放样圆柱 + 进气唇口 + 深色内壁）挂翼下，比例贴近窄体客机。
     let air_sections = [
@@ -1459,7 +1459,7 @@ pub fn profiles() -> Vec<BodyProfile> {
             Vec3::new(3.70, y, 2.35),
         ]]
     };
-    // 发动机短舱：10 段放样圆柱（进气唇口 → 最大直径 → 尾喷口收细），挂在左右翼下
+    // 发动机短舱：10 段放样圆柱（进气唇口 -> 最大直径 -> 尾喷口收细），挂在左右翼下
     // y=±1.90、z=-0.46；去掉实心前盖，换成收进的深色进气内壁与压气机盘，尾喷口也涂深色。
     let air_nacelle = |y_center: f32| -> (PartFaces, PartFaces) {
         let segs = 10;
@@ -1584,7 +1584,7 @@ pub fn profiles() -> Vec<BodyProfile> {
         parts: air_parts,
     });
 
-    // F-16 战斗机：放样雷达罩/机身（尖锥圆滑过渡 → 单发圆机身 → 尾锥）+ 气泡座舱
+    // F-16 战斗机：放样雷达罩/机身（尖锥圆滑过渡 -> 单发圆机身 -> 尾锥）+ 气泡座舱
     // （风挡 + 深色舱框 + 前段 Glass 主舱盖 + 后段机身色机背整流脊）+ 边条翼（NACA 0004）+
     // 切尖三角主翼（NACA 0006）+
     // 翼尖挂轨 + 全动平尾（NACA 0005）+ 单大垂尾（NACA 0008，StripeRed，翼尖 StripeBlue）+
@@ -2365,7 +2365,7 @@ pub fn profiles() -> Vec<BodyProfile> {
     });
 
     // 白帝空天战机（南天门计划科幻 IP 概念机，非真实装备；按 2024 珠海 1:1 概念机 + 展机参考图重修）：
-    // 「鸭嘴型」扁宽机头（n=4 超椭圆，宽高比 2:1、下缘横平，细长前伸 x=-6.5..-4.95）+ 宽扁升力体机身（w/h 2.0→1.9）+
+    // 「鸭嘴型」扁宽机头（n=4 超椭圆，宽高比 2:1、下缘横平，细长前伸 x=-6.5..-4.95）+ 宽扁升力体机身（w/h 2.0->1.9）+
     // 前段隆起脊背上的分块 Glass 气泡座舱（Dark 舱框，位于机头后 x=-4.7..-1.9）+ 宽大梯形主翼（NACA 0007，中等后掠、
     // 轻微下反角，可变后掠翼固定展示位）+ 20° 外倾双垂尾（深色，NACA 0006）+ 双发二维扁喷口
     // （Engine 外套 + Dark 内腔）+ 半埋式两侧进气道（Dark 内壁）+ 机头 Dark 传感器窗 + StripeRed 标识。
@@ -2728,7 +2728,7 @@ pub fn profiles() -> Vec<BodyProfile> {
         half_h: half_w / ratio,
         z_center,
     };
-    // 前段（机头→座舱后）宽高比 1.35；后机身（发动机舱）宽高比 2.2 扁宽。
+    // 前段（机头->座舱后）宽高比 1.35；后机身（发动机舱）宽高比 2.2 扁宽。
     let sylph_body_sections = [
         sylph_loft(-7.00, 0.020, 1.35, -0.10),
         sylph_loft(-5.40, 0.260, 1.35, -0.04),
@@ -2786,7 +2786,7 @@ pub fn profiles() -> Vec<BodyProfile> {
         8,
     );
     sylph_bubble_rear.remove(sylph_bubble_rear.len() - 2); // 打开前端，与舱框衔接
-    // W 形主翼：内段后掠（翼根 x=-1.40 → 折点 y=±2.30）+ 外段前掠 18°（折点 → 翼梢 y=±4.30，宽切尖）。
+    // W 形主翼：内段后掠（翼根 x=-1.40 -> 折点 y=±2.30）+ 外段前掠 18°（折点 -> 翼梢 y=±4.30，宽切尖）。
     let sylph_inner_foil = naca4_loop(0.07, 0.0, 0.4, 4);
     let sylph_outer_foil = naca4_loop(0.07, 0.0, 0.4, 3);
     let sylph_fold = AirfoilStation {
@@ -3388,7 +3388,7 @@ pub fn profiles() -> Vec<BodyProfile> {
     scale_profile(&mut mave_profile, 0.95);
     out.push(mave_profile);
 
-    // 火箭：多级箭体（整流罩 → 上面级 → 级间深色段 → 芯级 → 尾裙）用 loft_x 变径放样，
+    // 火箭：多级箭体（整流罩 -> 上面级 -> 级间深色段 -> 芯级 -> 尾裙）用 loft_x 变径放样，
     // 分段刷成 Body / StripeRed / Engine；4 片薄楔尾翼 + 内凹扩张喷管（Engine 外套 + Dark 内壁）。
     let rocket_body_sections = [
         LoftSection {
@@ -3629,7 +3629,7 @@ pub fn body_sdf(p: Vec3, profile: &BodyProfile, yaw_deg: f64, tilt_deg: f64) -> 
         let len = p.length().max(1e-6);
         return (p.length() - r, p * (1.0 / len));
     }
-    // 世界 → 体坐标：先转回偏航，再转回俯仰。
+    // 世界 -> 体坐标：先转回偏航，再转回俯仰。
     let y = -yaw_deg.to_radians() as f32;
     let t = -tilt_deg.to_radians() as f32;
     let pl = rotate_y(rotate_z(p, y.cos(), y.sin()), t.cos(), t.sin());
@@ -5133,7 +5133,7 @@ mod tests {
         assert!(total <= 3200, "total render faces {total} exceed 3200");
     }
 
-    /// 参考数据：FFR-31MR/D 全長 22 m / 全幅 13.2 m（0.60），FFR-41MR Mave 22.2 / 14.63（0.66）；
+    /// 参考数据：FFR-31MR/D 全长 22 m / 全幅 13.2 m（0.60），FFR-41MR Mave 22.2 / 14.63（0.66）；
     /// 旧几何两机 length/span ≈ 1.04–1.14（太墩）必红。
     #[test]
     fn super_sylph_and_mave_have_long_proportions() {
@@ -5568,7 +5568,7 @@ mod tests {
         let cube = by_id("cube");
         let f1 = drag_force(&cube, 0.0, 0.0, 20.0);
         let f2 = drag_force(&cube, 0.0, 0.0, 40.0);
-        assert!(approx(f2 / f1, 4.0), "drag ∝ U²: {f1} vs {f2}");
+        assert!(approx(f2 / f1, 4.0), "drag 正比于 U²: {f1} vs {f2}");
         assert!(drag_force(&cube, 45.0, 0.0, 25.0) > drag_force(&cube, 0.0, 0.0, 25.0));
         // 球是旋转对称的，阻力不随角度变化。
         let sphere = by_id("sphere");
@@ -5630,11 +5630,11 @@ mod tests {
 
     #[test]
     fn body_scale_makes_every_body_larger_and_fits_tunnel() {
-        // 立方体边长 8 → 8×1.35 = 10.8。
+        // 立方体边长 8 -> 8×1.35 = 10.8。
         let cube = by_id("cube");
         let w = frontal_width(&cube, 0.0, 0.0);
         assert!((w - 8.0 * 1.35).abs() < 0.01, "cube width {w}");
-        // 球半径 3 → 3×1.35 = 4.05，精确球 SDF 在 (5,0,0) 处为 5 − 4.05。
+        // 球半径 3 -> 3×1.35 = 4.05，精确球 SDF 在 (5,0,0) 处为 5 − 4.05。
         let sphere = by_id("sphere");
         let r = sphere.ball_radius.expect("sphere radius");
         assert!((r - 3.0 * 1.35).abs() < 0.01, "sphere radius {r}");

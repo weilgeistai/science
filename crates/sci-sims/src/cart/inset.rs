@@ -1,7 +1,7 @@
 //! Close-up inset for the CO₂ cart: the bottle mouth cross-section, a CO₂
 //! molecule shooting out to the left, the opposing action/reaction force
-//! arrows, and a looping micro-reaction (citric acid hands an acidic H⁺ to
-//! baking soda → CO₂ is born → it rushes out of the mouth).
+//! arrows, and a looping micro-reaction (citric acid hands an acidic H+ to
+//! baking soda -> CO₂ is born -> it rushes out of the mouth).
 
 use sci_core::{InsetScene, Label, Line, Rgba, Scene3D, Sphere, Vec3};
 
@@ -158,7 +158,7 @@ pub(crate) fn build_inset(time: f64, acid_present: bool) -> InsetScene {
     let h_target = Vec3::new(SODA_ANCHOR.x - 0.42, 0.0, SODA_ANCHOR.z - 0.24);
 
     if p < 0.22 {
-        // Acidic H⁺ leaves the citric acid toward the baking soda.
+        // Acidic H+ leaves the citric acid toward the baking soda.
         let t = p / 0.22;
         push_citric_acid(&mut scene, ACID_ANCHOR, 3, scale);
         push_sodium_bicarbonate(&mut scene, SODA_ANCHOR, scale);
@@ -178,7 +178,7 @@ pub(crate) fn build_inset(time: f64, acid_present: bool) -> InsetScene {
         });
     } else if p < 0.45 {
         // Baking soda turns into CO₂ (it appears with a small birth pulse);
-        // the Na⁺ stays behind.
+        // the Na+ stays behind.
         let q = (p - 0.22) / 0.23;
         push_citric_acid(&mut scene, ACID_ANCHOR, 2, scale);
         let grow = 0.55 + 0.55 * ease(q);

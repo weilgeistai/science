@@ -2,7 +2,7 @@
 //!
 //! The bottle is not filled with powder and bubbles: it is filled with
 //! molecules. 66 citric-acid molecules (C₆H₈O₇, three acidic hydrogens each)
-//! hand their acidic H⁺ over to the baking-soda molecules (NaHCO₃): the carbon
+//! hand their acidic H+ over to the baking-soda molecules (NaHCO₃): the carbon
 //! and two oxygens of one baking-soda molecule rearrange in place into a
 //! linear CO₂ molecule, which rises out of the bottle mouth and drifts into
 //! the balloon. Every CO₂ molecule that arrives makes the balloon grow a
@@ -38,9 +38,9 @@ pub(crate) const METADATA: SimMetadata = SimMetadata {
         "二氧化碳 (CO₂)",
         "限制试剂 (limiting reagent)",
     ],
-    summary: "在分子的世界里看酸碱反应 (acid-base reaction)：柠檬酸分子把酸性 H⁺ 交给小苏打分子，小苏打里的 C 和 2 个 O 重新组合成 CO₂，一个一个飞进气球。",
-    hint: "先点「加小苏打 (add baking soda)」把白色小苏打分子撒进瓶底，再点「倒入柠檬酸溶液 (pour citric acid)」倒进柠檬酸分子——分子开始交换 H⁺，每 0.08 秒生成一个 CO₂ 分子，CO₂ 飞进瓶口的气球，气球就鼓大一点。「小苏打量 (baking soda)」滑块控制加几勺：柠檬酸固定 66 个分子（共 198 个酸性 H⁺），所以加得越多气球越大；最多生成 198 个 CO₂ 分子，气球就满了。",
-    note: "看懂分子：左边图例里 C 碳是灰色、O 氧是红色、H 氢是白色、Na 钠是紫色。小苏打分子 NaHCO₃ 有 6 个原子（1 C、3 O、1 H、1 Na），柠檬酸分子 C₆H₈O₇ 有 21 个原子（6 C、7 O、8 H），其中 3 个 H 是酸性的。真实的化学计量是 3 个 NaHCO₃ 加 1 个 C₆H₈O₇ 生成 3 个 CO₂——屏幕上按示意放大：1 勺小苏打 = 66 个 NaHCO₃ 分子，柠檬酸固定 66 个分子（198 个酸性 H⁺），最多生成 198 个 CO₂ 分子。简化的部分：小苏打反应后 Na⁺ 留在溶液里漂（每次反应留下一颗紫色 Na⁺ 离子小球）；柠檬酸失去 3 个酸性 H 后变成柠檬酸根留在溶液里；生成的水分子（红 O 白 H 的小 V 形）留在瓶底溶液里漂。右上角小窗是放大的循环特写，示意酸性 H⁺ 转移和 C 与 2 个 O 变成 CO₂，不逐个对应主画面里的反应。气球随 CO₂ 分子飞抵而鼓大。",
+    summary: "在分子的世界里看酸碱反应 (acid-base reaction)：柠檬酸分子把酸性 H+ 交给小苏打分子，小苏打里的 C 和 2 个 O 重新组合成 CO₂，一个一个飞进气球。",
+    hint: "先点「加小苏打 (add baking soda)」把白色小苏打分子撒进瓶底，再点「倒入柠檬酸溶液 (pour citric acid)」倒进柠檬酸分子——分子开始交换 H+，每 0.08 秒生成一个 CO₂ 分子，CO₂ 飞进瓶口的气球，气球就鼓大一点。「小苏打量 (baking soda)」滑块控制加几勺：柠檬酸固定 66 个分子（共 198 个酸性 H+），所以加得越多气球越大；最多生成 198 个 CO₂ 分子，气球就满了。",
+    note: "看懂分子：左边图例里 C 碳是灰色、O 氧是红色、H 氢是白色、Na 钠是紫色。小苏打分子 NaHCO₃ 有 6 个原子（1 C、3 O、1 H、1 Na），柠檬酸分子 C₆H₈O₇ 有 21 个原子（6 C、7 O、8 H），其中 3 个 H 是酸性的。真实的化学计量是 3 个 NaHCO₃ 加 1 个 C₆H₈O₇ 生成 3 个 CO₂——屏幕上按示意放大：1 勺小苏打 = 66 个 NaHCO₃ 分子，柠檬酸固定 66 个分子（198 个酸性 H+），最多生成 198 个 CO₂ 分子。简化的部分：小苏打反应后 Na+ 留在溶液里漂（每次反应留下一颗紫色 Na+ 离子小球）；柠檬酸失去 3 个酸性 H 后变成柠檬酸根留在溶液里；生成的水分子（红 O 白 H 的小 V 形）留在瓶底溶液里漂。右上角小窗是放大的循环特写，示意酸性 H+ 转移和 C 与 2 个 O 变成 CO₂，不逐个对应主画面里的反应。气球随 CO₂ 分子飞抵而鼓大。",
     canvas_hint: "Shift/右键拖拽旋转视角 · 滚轮缩放 · 双击复位",
 };
 
@@ -129,7 +129,7 @@ const ACTIONS: [ActionSpec; 2] = [
     },
 ];
 
-/// Reaction progress: empty bottle → powder added → reacting → done.
+/// Reaction progress: empty bottle -> powder added -> reacting -> done.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Stage {
     /// Empty bottle, nothing added yet.
@@ -164,7 +164,7 @@ struct CitricAcid {
     protons_left: u8,
 }
 
-/// A Na⁺ ion left behind by a consumed baking-soda molecule: it stays in the
+/// A Na+ ion left behind by a consumed baking-soda molecule: it stays in the
 /// solution and keeps drifting around where the molecule was converted.
 #[derive(Debug, Clone, Copy)]
 struct SodiumIon {
@@ -467,7 +467,7 @@ impl BalloonReactionSim {
             slot: drift_slot,
             phase: drift_phase,
         });
-        // The sodium of the consumed molecule stays behind as a Na⁺ ion that
+        // The sodium of the consumed molecule stays behind as a Na+ ion that
         // drifts around the spot where the CO₂ was born.
         let ion_phase = self.rng.unit_f32() * std::f32::consts::TAU;
         self.na_ions.push(SodiumIon {
@@ -612,7 +612,7 @@ impl BalloonReactionSim {
             );
         }
 
-        // The Na⁺ ions left behind stay in the solution and keep drifting;
+        // The Na+ ions left behind stay in the solution and keep drifting;
         // no bond lines: they are free ions.
         for ion in &self.na_ions {
             scene.spheres.push(Sphere {
@@ -748,7 +748,7 @@ fn molecule_pos(base: Vec3, phase: f32, time: f64) -> Vec3 {
     )
 }
 
-/// Position of a Na⁺ ion drifting in the solution around its birth spot.
+/// Position of a Na+ ion drifting in the solution around its birth spot.
 fn sodium_ion_position(ion: &SodiumIon, time: f64) -> Vec3 {
     let t = time as f32;
     let phase = ion.phase;
@@ -961,7 +961,7 @@ impl Simulation for BalloonReactionSim {
             },
             Readout {
                 label: "剩余柠檬酸 (citric acid left)".to_owned(),
-                value: format!("{} / 198 个 H⁺", self.protons_left_sum()),
+                value: format!("{} / 198 个 H+", self.protons_left_sum()),
             },
         ];
         let mut scene = Scene3D::default();
@@ -1225,20 +1225,20 @@ mod tests {
     fn sodium_ions_stay_in_solution() {
         let mut sim = BalloonReactionSim::new();
         start_reaction(&mut sim);
-        // 反应前：132 个完整小苏打各带 1 个钠，还没有 Na⁺ 离子。
+        // 反应前：132 个完整小苏打各带 1 个钠，还没有 Na+ 离子。
         assert_eq!(count_color(&sim.output().scene, COLOR_SODIUM), 132);
         assert!(sim.na_ions.is_empty());
         sim.step(0.04);
         sim.step(0.04);
-        assert_eq!(sim.na_ions.len(), 1, "第一次反应留下一颗 Na⁺");
+        assert_eq!(sim.na_ions.len(), 1, "第一次反应留下一颗 Na+");
         assert_eq!(sim.intact_count(), 131);
         let out = sim.output();
         assert_eq!(
             count_color(&out.scene, COLOR_SODIUM),
             132,
-            "钠守恒：131 个小苏打 + 1 个 Na⁺"
+            "钠守恒：131 个小苏打 + 1 个 Na+"
         );
-        // 反应结束：132 个 Na⁺ 留在溶液里漂，钠总数不变。
+        // 反应结束：132 个 Na+ 留在溶液里漂，钠总数不变。
         run_seconds(&mut sim, 30.0);
         assert_eq!(sim.stage, Stage::Done);
         assert_eq!(sim.na_ions.len(), 132);
@@ -1247,8 +1247,8 @@ mod tests {
         for ion in &sim.na_ions {
             let pos = sodium_ion_position(ion, sim.time);
             let distance = (pos.x * pos.x + pos.y * pos.y).sqrt();
-            assert!(distance <= 7.5, "Na⁺ 仍在瓶里：{}", distance);
-            assert!((0.25..=2.9).contains(&pos.z), "Na⁺ 的高度：{}", pos.z);
+            assert!(distance <= 7.5, "Na+ 仍在瓶里：{}", distance);
+            assert!((0.25..=2.9).contains(&pos.z), "Na+ 的高度：{}", pos.z);
         }
         // 离子继续在溶液里漂动，但不会漂出瓶子。
         let before: Vec<Vec3> = sim
@@ -1267,11 +1267,11 @@ mod tests {
                 .iter()
                 .zip(after.iter().copied())
                 .any(|(b, a)| (a - *b).length() > 1e-3),
-            "Na⁺ 没有漂动"
+            "Na+ 没有漂动"
         );
         for pos in &after {
             let distance = (pos.x * pos.x + pos.y * pos.y).sqrt();
-            assert!(distance <= 8.5, "漂动后 Na⁺ 跑出瓶了：{}", distance);
+            assert!(distance <= 8.5, "漂动后 Na+ 跑出瓶了：{}", distance);
         }
     }
 
@@ -1315,7 +1315,7 @@ mod tests {
             2,
             "反应式两行标签"
         );
-        // 反应结束：每反应留一颗水，与 Na⁺ 一一对应，全部留在瓶里。
+        // 反应结束：每反应留一颗水，与 Na+ 一一对应，全部留在瓶里。
         run_seconds(&mut sim, 30.0);
         assert_eq!(sim.stage, Stage::Done);
         assert_eq!(sim.water.len(), 132);
@@ -1480,7 +1480,7 @@ mod tests {
         assert_eq!(readout(&sim, "气球大小"), "33 %");
         assert_eq!(readout(&sim, "已生成二氧化碳"), "66 / 198 个");
         assert_eq!(readout(&sim, "剩余小苏打"), "0 个 NaHCO₃");
-        assert_eq!(readout(&sim, "剩余柠檬酸"), "132 / 198 个 H⁺");
+        assert_eq!(readout(&sim, "剩余柠檬酸"), "132 / 198 个 H+");
     }
 
     #[test]
@@ -1493,7 +1493,7 @@ mod tests {
         assert_eq!(sim.co2_delivered, 132);
         assert_eq!(readout(&sim, "气球大小"), "67 %");
         assert_eq!(readout(&sim, "剩余小苏打"), "0 个 NaHCO₃");
-        assert_eq!(readout(&sim, "剩余柠檬酸"), "66 / 198 个 H⁺");
+        assert_eq!(readout(&sim, "剩余柠檬酸"), "66 / 198 个 H+");
     }
 
     #[test]
@@ -1507,7 +1507,7 @@ mod tests {
         assert_eq!(sim.co2_delivered, 198);
         assert_eq!(readout(&sim, "气球大小"), "100 %（已封顶）");
         assert_eq!(readout(&sim, "剩余小苏打"), "0 个 NaHCO₃");
-        assert_eq!(readout(&sim, "剩余柠檬酸"), "0 / 198 个 H⁺");
+        assert_eq!(readout(&sim, "剩余柠檬酸"), "0 / 198 个 H+");
     }
 
     #[test]
@@ -1521,14 +1521,14 @@ mod tests {
         assert_eq!(sim.co2_delivered, 198);
         assert_eq!(readout(&sim, "气球大小"), "100 %（已封顶）");
         assert_eq!(readout(&sim, "剩余小苏打"), "132 个 NaHCO₃");
-        assert_eq!(readout(&sim, "剩余柠檬酸"), "0 / 198 个 H⁺");
+        assert_eq!(readout(&sim, "剩余柠檬酸"), "0 / 198 个 H+");
         let out = sim.output();
         assert_eq!(
             count_color(&out.scene, COLOR_SODIUM),
             330,
-            "剩下的 132 个完整小苏打的钠 + 198 个 Na⁺ 离子"
+            "剩下的 132 个完整小苏打的钠 + 198 个 Na+ 离子"
         );
-        assert_eq!(sim.na_ions.len(), 198, "每次反应留下一颗 Na⁺");
+        assert_eq!(sim.na_ions.len(), 198, "每次反应留下一颗 Na+");
     }
 
     #[test]
@@ -1599,7 +1599,7 @@ mod tests {
             atom_spheres(&out.scene)
                 .iter()
                 .any(|s| { s.color == COLOR_CARBON && (0.24..0.27).contains(&s.radius) }),
-            "刚给出 H⁺ 的柠檬酸被放大 1.15 倍"
+            "刚给出 H+ 的柠檬酸被放大 1.15 倍"
         );
         run_seconds(&mut sim, 30.0);
         sim.step(0.5);
@@ -1684,7 +1684,7 @@ mod tests {
         assert_eq!(readout(&sim, "气球大小"), "0 %");
         assert_eq!(readout(&sim, "已生成二氧化碳"), "0 / 198 个");
         assert_eq!(readout(&sim, "剩余小苏打"), "0 个 NaHCO₃");
-        assert_eq!(readout(&sim, "剩余柠檬酸"), "0 / 198 个 H⁺");
+        assert_eq!(readout(&sim, "剩余柠檬酸"), "0 / 198 个 H+");
         let chart = sim.output().chart.expect("chart");
         assert_eq!(chart.series[0].points.len(), 1);
         assert_eq!(chart.series[1].points.len(), 1);
@@ -2144,7 +2144,7 @@ mod tests {
         );
         // 过滤卡区后守恒计数不变：默认 2 勺是 132 个钠。
         assert_eq!(count_color(&out.scene, COLOR_SODIUM), 132);
-        // 5 勺反应结束：330 = 132 个完整小苏打 + 198 个 Na⁺，卡区不参与。
+        // 5 勺反应结束：330 = 132 个完整小苏打 + 198 个 Na+，卡区不参与。
         let mut sim = BalloonReactionSim::new();
         sim.param_set_mut().set("soda_amount", 5.0).unwrap();
         start_reaction(&mut sim);

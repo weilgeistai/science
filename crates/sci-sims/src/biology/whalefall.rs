@@ -24,7 +24,7 @@ pub(crate) const METADATA: SimMetadata = SimMetadata {
     ],
     summary: "模拟鲸鱼死亡后下沉到海底，以及四个阶段里每一层海洋生物从鲸落 (whale fall) 中获得了什么。",
     hint: "自动演示鲸落 (whale fall) 全过程：鲸鱼尸体从海面缓缓下沉，沉到约 400 m 时鲨鱼 (shark) 最先追上来、约 1300 m 盲鳗 (hagfish) 赶到、约 2200 m 深海蟹 (deep-sea crab) 加入，一路跟随鲸尸下沉；落底后依次进入移动清道夫 (scavenger)、机会主义者 (opportunist)、化能自养 (chemoautotrophy) 和礁石 (reef) 四个阶段。也可以点左边按钮直接跳到任一阶段观察。",
-    note: "小知识：鲸落 (whale fall) 是鲸鱼死亡后沉入深海形成的特殊生态系统 (ecosystem)。① 移动清道夫 (scavenger) 阶段（数月至 2 年）：鲨鱼 (shark)、盲鳗 (hagfish)、深海蟹 (deep-sea crab) 等大型食腐动物先吃掉约 90% 的软组织 (soft tissue)；② 机会主义者 (opportunist) 阶段（数月至 2 年）：多毛类 (polychaete)、甲壳类 (crustacean)、骨蠕虫 (Osedax) 等小型无脊椎动物取食残余碎屑，骨蠕虫还能分解骨头里的脂类 (lipid)；③ 化能自养 (chemoautotrophy) 阶段（数十年）：厌氧细菌 (anaerobic bacteria) 分解骨脂产生硫化氢 H2S，化能合成细菌 (chemosynthetic bacteria) 利用 H2S 的化学能 (chemical energy) 制造有机物，养活管状蠕虫 (tube worm)、蛤类、螺类等；④ 礁石 (reef) 阶段（数十年至百年）：剩下的矿化鲸骨成为深海珊瑚 (coral)、海绵 (sponge)、海葵 (sea anemone) 等附着生物的硬底栖息地 (hard substrate habitat)。一具鲸落可维持深海群落数十年，是海洋表层有机物向深海输送的重要途径。教学简化：时间为示意加速，生物照片来自 Wikimedia Commons 公有领域（NOAA）素材。",
+    note: "小知识：鲸落 (whale fall) 是鲸鱼死亡后沉入深海形成的特殊生态系统 (ecosystem)。(1) 移动清道夫 (scavenger) 阶段（数月至 2 年）：鲨鱼 (shark)、盲鳗 (hagfish)、深海蟹 (deep-sea crab) 等大型食腐动物先吃掉约 90% 的软组织 (soft tissue)；(2) 机会主义者 (opportunist) 阶段（数月至 2 年）：多毛类 (polychaete)、甲壳类 (crustacean)、骨蠕虫 (Osedax) 等小型无脊椎动物取食残余碎屑，骨蠕虫还能分解骨头里的脂类 (lipid)；(3) 化能自养 (chemoautotrophy) 阶段（数十年）：厌氧细菌 (anaerobic bacteria) 分解骨脂产生硫化氢 H2S，化能合成细菌 (chemosynthetic bacteria) 利用 H2S 的化学能 (chemical energy) 制造有机物，养活管状蠕虫 (tube worm)、蛤类、螺类等；(4) 礁石 (reef) 阶段（数十年至百年）：剩下的矿化鲸骨成为深海珊瑚 (coral)、海绵 (sponge)、海葵 (sea anemone) 等附着生物的硬底栖息地 (hard substrate habitat)。一具鲸落可维持深海群落数十年，是海洋表层有机物向深海输送的重要途径。教学简化：时间为示意加速，生物照片来自 Wikimedia Commons 公有领域（NOAA）素材。",
     canvas_hint: "点击左侧按钮跳到阶段 · Shift/右键拖拽旋转视角 · 双击复位",
 };
 

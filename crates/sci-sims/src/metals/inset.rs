@@ -10,15 +10,17 @@
 //! * **passivation** (stainless steel): two Cr + three O form a Cr₂O₃ cluster
 //!   against the surface; a later O₂ hits it and bounces away.
 //! * **derusting** (iron / steel during the acid window): a Fe₂O₃ cluster
-//!   (2 rust-coloured Fe + 3 red O) + 3 white H⁺ come in from the right; on
-//!   contact the O's become 3 scattering water molecules and the 2 Fe atoms
-//!   turn metallic and retreat leftward.
+//!   (2 rust-coloured Fe + 3 red O) + 6 HCl molecules (white H + green Cl)
+//!   come in from the right; on contact the reaction Fe₂O₃ + 6HCl →
+//!   2 FeCl₃ + 3 H₂O forms 3 water molecules and 2 FeCl₃ clusters
+//!   (amber Fe + 3 green Cl each) that flow away.
 //!
 //! Transparent anchor spheres (radius 0.01, alpha 0) pin the framing bounds
 //! for every phase, following the `reaction/molecules.rs` inset technique.
 
 use crate::metals::scene::{
-    COLOR_CR, COLOR_FE, COLOR_FE_RUST, COLOR_H, COLOR_O, RADIUS_ATOM, RADIUS_H, RADIUS_O,
+    COLOR_CL, COLOR_CR, COLOR_FE, COLOR_FE_RUST, COLOR_FECL3, COLOR_H, COLOR_O, RADIUS_ATOM,
+    RADIUS_CL, RADIUS_H, RADIUS_O,
 };
 use crate::metals::{Material, MetalRustSim};
 use sci_core::{Rgba, Scene3D, Sphere, Vec3};
@@ -29,15 +31,16 @@ pub(crate) const INSET_CYCLE_SECS: f64 = 2.4;
 pub(crate) const INSET_LOOP_SECS: f64 = 7.2;
 
 /// Pinned inset titles (byte-exact).
-pub(crate) const INSET_TITLE_RUSTING: &str = "生锈特写：2Fe + O₂ + H₂O → Fe₂O₃ + H₂";
-pub(crate) const INSET_TITLE_PASSIVATION: &str = "钝化特写：铬 + 氧气 → Cr₂O₃ 保护膜";
-pub(crate) const INSET_TITLE_DERUSTING: &str = "除锈特写：H⁺ 溶解铁锈";
+pub(crate) const INSET_TITLE_RUSTING: &str = "生锈特写：2Fe + O₂ + H₂O -> Fe₂O₃ + H₂";
+pub(crate) const INSET_TITLE_PASSIVATION: &str = "钝化特写：铬 + 氧气 -> Cr₂O₃ 保护膜";
+pub(crate) const INSET_TITLE_DERUSTING: &str = "除锈特写：Fe₂O₃ + 6HCl -> 2FeCl₃ + 3H₂O";
 
 /// One-line captions under the inset scene.
 const INSET_CAPTION_RUSTING: &str =
-    "2 个 Fe + O₂ + H₂O → Fe₂O₃（红棕色铁锈）+ H₂：水和氧气一起构成铁锈";
+    "2 个 Fe + O₂ + H₂O -> Fe₂O₃（红棕色铁锈）+ H₂：水和氧气一起构成铁锈";
 const INSET_CAPTION_PASSIVATION: &str = "Cr 与 O 在表面长成 Cr₂O₃ 薄膜，挡住后来的 O₂";
-const INSET_CAPTION_DERUSTING: &str = "H⁺ 把 Fe₂O₃ 的 O 变成 3 个 H₂O 带走，露出金属铁";
+const INSET_CAPTION_DERUSTING: &str =
+    "盐酸 (HCl)：H+ 和 O 变成 3 个 H₂O，Cl- 和 Fe 变成 2 个 FeCl₃，都随溶液流走";
 
 /// Transparent framing anchors at (±4.0, 0, ±2.0) — every visual atom stays
 /// inside so the inset bounding box never changes across phases.
@@ -90,22 +93,41 @@ const PASS_O_STARTS: [((f32, f32), Vec3); 3] = [
     ((2.75, -1.15), PASS_O_C),
 ];
 
-/// 除锈循环：Fe₂O₃ 小团在左；3 H⁺ 从右侧飞到各自 O 的 H 槽位，接触时
-/// （[`ACID_CONTACT_P`]）O 变水分子散开、Fe 恢复金属色并向左退场。
+/// 除锈循环：Fe₂O₃ 小团在左；6 个 HCl 分子从右侧飞近，接触时
+/// （[`ACID_CONTACT_P`]）按 Fe₂O₃ + 6HCl -> 2FeCl₃ + 3H₂O 重排：
+/// 3 个 O + 6 个 H 变成 3 个水分子散开，2 个 Fe + 6 个 Cl 变成 2 个
+/// FeCl₃（黄褐色 Fe + 3 个绿色 Cl）向右流走。
 const ACID_FE_A: Vec3 = Vec3::new(-2.15, 0.0, -0.35);
 const ACID_FE_B: Vec3 = Vec3::new(-2.15, 0.0, 0.55);
-const ACID_FE_A_END: Vec3 = Vec3::new(-3.20, 0.0, -0.55);
-const ACID_FE_B_END: Vec3 = Vec3::new(-3.20, 0.0, 0.40);
+const ACID_FECL3_FE_ENDS: [Vec3; 2] = [Vec3::new(2.45, 0.0, -1.15), Vec3::new(2.45, 0.0, 1.05)];
 const ACID_O_A: Vec3 = Vec3::new(-1.40, 0.0, -0.70);
 const ACID_O_B: Vec3 = Vec3::new(-1.40, 0.0, 0.85);
 const ACID_O_C: Vec3 = Vec3::new(-2.90, 0.0, 0.10);
 const ACID_CONTACT_P: f32 = 0.45;
 const ACID_SCATTER_END_P: f32 = 0.85;
-/// 第二颗白 H 从 0 长到满半径所用的相位长度（接触瞬间不突兀）。
-const ACID_GROW_P: f32 = 0.10;
 const ACID_O_STARTS: [Vec3; 3] = [ACID_O_A, ACID_O_B, ACID_O_C];
-const ACID_H_STARTS: [(f32, f32); 3] = [(3.05, 0.95), (3.25, 0.05), (2.95, -0.95)];
-const ACID_WATER_ENDS: [(f32, f32); 3] = [(-0.30, -1.25), (-0.30, 1.05), (1.30, -0.05)];
+const ACID_WATER_ENDS: [(f32, f32); 3] = [(-1.95, -1.25), (-1.75, 1.10), (-0.20, -0.15)];
+/// 6 个 HCl 分子（白色 H + 绿色 Cl）的出发点与接触点（分子中心）。
+const HCL_STARTS: [(f32, f32); 6] = [
+    (3.15, -1.35),
+    (3.25, -0.81),
+    (3.05, -0.27),
+    (3.20, 0.27),
+    (3.10, 0.81),
+    (3.25, 1.35),
+];
+const HCL_CONTACTS: [(f32, f32); 6] = [
+    (0.75, -1.20),
+    (0.90, -0.72),
+    (0.65, -0.24),
+    (0.80, 0.24),
+    (0.70, 0.72),
+    (0.85, 1.20),
+];
+/// FeCl₃ 里 3 个 Cl 相对中心 Fe 的偏移。
+const FECL3_CL_OFFSETS: [(f32, f32); 3] = [(-0.45, 0.55), (-0.45, -0.55), (0.55, 0.0)];
+/// HCl 分子里 H/Cl 相对分子中心沿 x 的偏移。
+const HCL_HALF_GAP: f32 = 0.21;
 
 /// 当前状态下小窗显示哪一个循环。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -115,7 +137,7 @@ enum InsetLoop {
     Derusting,
 }
 
-/// 循环选择：铁/碳素钢在酸窗口内 → 除锈；不锈钢 → 钝化；否则 → 生锈。
+/// 循环选择：铁/碳素钢在酸窗口内 -> 除锈；不锈钢 -> 钝化；否则 -> 生锈。
 fn select_loop(sim: &MetalRustSim) -> InsetLoop {
     if sim.material != Material::Stainless && sim.acid_left > 0.0 {
         InsetLoop::Derusting
@@ -207,7 +229,7 @@ fn push_water(scene: &mut Scene3D, oxygen: Vec3, h_radius: f32) {
     }
 }
 
-/// 生锈循环：2Fe + O₂ + H₂O → Fe₂O₃ + H₂。
+/// 生锈循环：2Fe + O₂ + H₂O -> Fe₂O₃ + H₂。
 fn build_rusting(scene: &mut Scene3D, p: f32) {
     let contact = p / RUST_CONTACT_P;
     let contacted = p >= RUST_CONTACT_P;
@@ -266,36 +288,60 @@ fn build_passivation(scene: &mut Scene3D, p: f32) {
     push_o2(scene, o2);
 }
 
-/// 除锈循环。
+/// 除锈循环：Fe₂O₃ + 6HCl -> 2FeCl₃ + 3H₂O（生成水和 FeCl₃ 流走）。
 fn build_derusting(scene: &mut Scene3D, p: f32) {
     let contacted = p >= ACID_CONTACT_P;
     let reaction = ((p - ACID_CONTACT_P) / (ACID_SCATTER_END_P - ACID_CONTACT_P)).clamp(0.0, 1.0);
-    // Fe₂O₃ 的 2 个 Fe：接触前锈色，接触后恢复金属色并向左退场
-    let (fe_color, fe_a, fe_b) = if contacted {
-        (
-            COLOR_FE,
-            lerp(ACID_FE_A, ACID_FE_A_END, reaction),
-            lerp(ACID_FE_B, ACID_FE_B_END, reaction),
-        )
-    } else {
-        (COLOR_FE_RUST, ACID_FE_A, ACID_FE_B)
-    };
-    push_sphere(scene, fe_a, RADIUS_ATOM, fe_color);
-    push_sphere(scene, fe_b, RADIUS_ATOM, fe_color);
+    if !contacted {
+        // 接触前：Fe₂O₃ 小团在左，6 个 HCl 分子从右侧飞近。
+        push_sphere(scene, ACID_FE_A, RADIUS_ATOM, COLOR_FE_RUST);
+        push_sphere(scene, ACID_FE_B, RADIUS_ATOM, COLOR_FE_RUST);
+        for o in ACID_O_STARTS {
+            push_sphere(scene, o, RADIUS_O, COLOR_O);
+        }
+        let t = (p / ACID_CONTACT_P).clamp(0.0, 1.0);
+        for i in 0..6 {
+            let center = lerp_xz(HCL_STARTS[i], HCL_CONTACTS[i], t);
+            push_sphere(
+                scene,
+                center + Vec3::new(-HCL_HALF_GAP, 0.0, 0.0),
+                RADIUS_H,
+                COLOR_H,
+            );
+            push_sphere(
+                scene,
+                center + Vec3::new(HCL_HALF_GAP, 0.0, 0.0),
+                RADIUS_CL,
+                COLOR_CL,
+            );
+        }
+        return;
+    }
+
+    // 接触后：Fe + 6Cl 变成 2 个 FeCl₃ 向右流走。
+    let fe_end = |idx: usize, start: Vec3| lerp(start, ACID_FECL3_FE_ENDS[idx], reaction);
+    let fe_positions = [fe_end(0, ACID_FE_A), fe_end(1, ACID_FE_B)];
+    for fe in fe_positions {
+        push_sphere(scene, fe, RADIUS_ATOM, COLOR_FECL3);
+    }
+    for (i, contact) in HCL_CONTACTS.iter().enumerate() {
+        let cl_start = lerp_xz(*contact, *contact, 0.0) + Vec3::new(HCL_HALF_GAP, 0.0, 0.0);
+        let fe_idx = i / 3;
+        let cl_offset = FECL3_CL_OFFSETS[i % 3];
+        let cl_end = fe_positions[fe_idx] + Vec3::new(cl_offset.0, 0.0, cl_offset.1);
+        push_sphere(scene, lerp(cl_start, cl_end, reaction), RADIUS_CL, COLOR_CL);
+    }
+
+    // 3 O + 6 H 变成 3 个水分子（一红两白）散开。
     for (i, o_start) in ACID_O_STARTS.iter().enumerate() {
-        if contacted {
-            // O 变成水分子散开：H⁺ 落点成为 +x 侧的白 H，另一侧白 H 由小长大
-            let oxygen = lerp_xz((o_start.x, o_start.z), ACID_WATER_ENDS[i], reaction);
-            push_sphere(scene, oxygen, RADIUS_O, COLOR_O);
-            push_sphere(scene, water_h(oxygen, 1.0), RADIUS_H, COLOR_H);
-            let grow = ((p - ACID_CONTACT_P) / ACID_GROW_P).clamp(0.0, 1.0);
-            push_sphere(scene, water_h(oxygen, -1.0), RADIUS_H * grow, COLOR_H);
-        } else {
-            // Fe₂O₃ 的 O 留在原位；3 个 H⁺ 从右侧飞到各自 O 的 +x 侧 H 槽位
-            push_sphere(scene, *o_start, RADIUS_O, COLOR_O);
-            let slot = water_h(*o_start, 1.0);
-            let h = lerp_xz(ACID_H_STARTS[i], (slot.x, slot.z), p / ACID_CONTACT_P);
-            push_sphere(scene, h, RADIUS_H, COLOR_H);
+        let oxygen = lerp_xz((o_start.x, o_start.z), ACID_WATER_ENDS[i], reaction);
+        push_sphere(scene, oxygen, RADIUS_O, COLOR_O);
+        for (k, sign) in [-1.0_f32, 1.0].into_iter().enumerate() {
+            let h_idx = i * 2 + k;
+            let contact = HCL_CONTACTS[h_idx];
+            let h_start = Vec3::new(contact.0 - HCL_HALF_GAP, 0.0, contact.1);
+            let h_end = water_h(oxygen, sign);
+            push_sphere(scene, lerp(h_start, h_end, reaction), RADIUS_H, COLOR_H);
         }
     }
 }
@@ -413,44 +459,52 @@ mod tests {
 
     #[test]
     fn inset_cycle_selection_follows_state() {
-        // 铁单质 / 碳素钢（无酸）→ 生锈循环：2 个 Fe、没有 Cr
+        // 铁单质 / 碳素钢（无酸）-> 生锈循环：2 个 Fe、没有 Cr
         let iron = sim_of(Material::Iron);
-        assert_eq!(inset_title(&iron), "生锈特写：2Fe + O₂ + H₂O → Fe₂O₃ + H₂");
+        assert_eq!(inset_title(&iron), "生锈特写：2Fe + O₂ + H₂O -> Fe₂O₃ + H₂");
         let rusting = scene_at(&iron, 0.1);
         assert_eq!(count(&rusting, COLOR_FE, RADIUS_ATOM), 2);
         assert_eq!(count(&rusting, COLOR_CR, RADIUS_ATOM), 0);
         let steel = sim_of(Material::CarbonSteel);
-        assert_eq!(inset_title(&steel), "生锈特写：2Fe + O₂ + H₂O → Fe₂O₃ + H₂");
+        assert_eq!(
+            inset_title(&steel),
+            "生锈特写：2Fe + O₂ + H₂O -> Fe₂O₃ + H₂"
+        );
         assert_eq!(scene_at(&steel, 0.1), rusting, "相同状态产出一致");
 
-        // 不锈钢 → 钝化循环：2 个 Cr
+        // 不锈钢 -> 钝化循环：2 个 Cr
         let stainless = sim_of(Material::Stainless);
         assert_eq!(
             inset_title(&stainless),
-            "钝化特写：铬 + 氧气 → Cr₂O₃ 保护膜"
+            "钝化特写：铬 + 氧气 -> Cr₂O₃ 保护膜"
         );
         let passivation = scene_at(&stainless, 0.1);
         assert_eq!(count(&passivation, COLOR_CR, RADIUS_ATOM), 2);
 
-        // 不锈钢倒酸没有酸窗口 → 仍是钝化循环
+        // 不锈钢倒酸没有酸窗口 -> 仍是钝化循环
         let mut stainless_acid = sim_of(Material::Stainless);
         stainless_acid.trigger_action("pour_acid").expect("pour");
         assert_eq!(stainless_acid.acid_left, 0.0);
         assert_eq!(
             inset_title(&stainless_acid),
-            "钝化特写：铬 + 氧气 → Cr₂O₃ 保护膜"
+            "钝化特写：铬 + 氧气 -> Cr₂O₃ 保护膜"
         );
         assert_eq!(scene_at(&stainless_acid, 0.1), passivation);
 
-        // 铁 / 碳素钢在酸窗口内 → 除锈循环：2 个锈色 Fe + 3 个 H⁺
+        // 铁 / 碳素钢在酸窗口内 -> 除锈循环：2 个锈色 Fe + 3 个 O + 6 个 HCl
         let derust = derust_sim();
         assert!(derust.acid_left > 0.0);
-        assert_eq!(inset_title(&derust), "除锈特写：H⁺ 溶解铁锈");
+        assert_eq!(
+            inset_title(&derust),
+            "除锈特写：Fe₂O₃ + 6HCl -> 2FeCl₃ + 3H₂O"
+        );
         let derusting = scene_at(&derust, 0.1);
         assert_eq!(count(&derusting, COLOR_FE_RUST, RADIUS_ATOM), 2);
-        assert_eq!(count(&derusting, COLOR_H, RADIUS_H), 3);
+        assert_eq!(count(&derusting, COLOR_O, RADIUS_O), 3);
+        assert_eq!(count(&derusting, COLOR_H, RADIUS_H), 6);
+        assert_eq!(count(&derusting, COLOR_CL, RADIUS_CL), 6);
 
-        // 相同态确定性：两个独立实例走同样步骤 → 完整 output（含 inset）相等
+        // 相同态确定性：两个独立实例走同样步骤 -> 完整 output（含 inset）相等
         let mut a = derust_sim();
         let mut b = derust_sim();
         a.step(0.05);
@@ -586,23 +640,43 @@ mod tests {
     }
 
     #[test]
-    fn acid_cycle_shows_h_plus_dissolving_rust() {
+    fn acid_cycle_shows_hcl_dissolving_rust_into_water_and_fecl3() {
         let sim = derust_sim();
-        // p = 0.1：Fe₂O₃（2 锈色 Fe + 3 红 O）在左侧，3 个白 H⁺ 从右侧进入
+        // p = 0.1：Fe₂O₃（2 锈色 Fe + 3 红 O）在左，6 个 HCl（白 H + 绿 Cl）从右侧进入
         let early = scene_at(&sim, 0.1);
         assert_eq!(count(&early, COLOR_FE_RUST, RADIUS_ATOM), 2);
         assert_eq!(count(&early, COLOR_FE, RADIUS_ATOM), 0);
         assert_eq!(count(&early, COLOR_O, RADIUS_O), 3);
-        assert_eq!(count(&early, COLOR_H, RADIUS_H), 3);
+        assert_eq!(count(&early, COLOR_H, RADIUS_H), 6);
+        assert_eq!(count(&early, COLOR_CL, RADIUS_CL), 6);
         let hs = positions(&early, COLOR_H, RADIUS_H);
-        assert!(hs.iter().all(|h| h.x > 1.0), "H⁺ 从右侧进入：{hs:?}");
+        let cls = positions(&early, COLOR_CL, RADIUS_CL);
+        assert!(hs.iter().all(|h| h.x > 0.5), "HCl 从右侧进入（H）：{hs:?}");
+        assert!(
+            cls.iter().all(|c| c.x > 0.5),
+            "HCl 从右侧进入（Cl）：{cls:?}"
+        );
+        // 每个 HCl 是一白一绿紧挨着的一对
+        for h in &hs {
+            assert!(
+                cls.iter().any(|c| (*c - *h).length() < 0.6),
+                "H 与 Cl 成对组成 HCl：{h:?}"
+            );
+        }
 
-        // p = 0.9：3 个水分子散开，2 个 Fe 恢复金属色并向左退场
+        // p = 0.9：3 个水分子散开，2 个 FeCl₃ 小团（黄褐色 Fe + 3 个绿 Cl）向右流走
         let late = scene_at(&sim, 0.9);
         assert_eq!(count(&late, COLOR_FE_RUST, RADIUS_ATOM), 0);
-        let fe = positions(&late, COLOR_FE, RADIUS_ATOM);
-        assert_eq!(fe.len(), 2, "2 个 Fe 恢复金属色");
-        assert!(fe.iter().all(|p| p.x < -2.5), "Fe 向左退场：{fe:?}");
+        assert_eq!(count(&late, COLOR_FE, RADIUS_ATOM), 0);
+        let fe = positions(&late, COLOR_FECL3, RADIUS_ATOM);
+        assert_eq!(fe.len(), 2, "2 个 FeCl₃ 的 Fe");
+        let cls = positions(&late, COLOR_CL, RADIUS_CL);
+        assert_eq!(cls.len(), 6, "6 个 Cl");
+        for f in &fe {
+            assert!(f.x > 1.5, "FeCl₃ 向右流走：{f:?}");
+            let attached = cls.iter().filter(|c| (**c - *f).length() < 1.0).count();
+            assert_eq!(attached, 3, "每个 FeCl₃ 带 3 个 Cl：{f:?}");
+        }
         let water = waters(&late);
         assert_eq!(water.len(), 3, "3 个水分子（一红两白）");
         assert_eq!(count(&late, COLOR_O, RADIUS_O), 3);
@@ -612,6 +686,22 @@ mod tests {
                 assert!((*a - *b).length() > 1.5, "水分子没有散开：{a:?} 与 {b:?}");
             }
         }
+
+        // 产物随溶液流走：FeCl₃ 的 Fe 随时间继续向右移动
+        let mid = scene_at(&sim, 0.6);
+        let mid_x: f32 = positions(&mid, COLOR_FECL3, RADIUS_ATOM)
+            .iter()
+            .map(|p| p.x)
+            .sum();
+        let end = scene_at(&sim, 0.99);
+        let end_x: f32 = positions(&end, COLOR_FECL3, RADIUS_ATOM)
+            .iter()
+            .map(|p| p.x)
+            .sum();
+        assert!(
+            end_x > mid_x + 0.5,
+            "FeCl₃ 继续向右流走：{mid_x} -> {end_x}"
+        );
     }
 
     #[test]
@@ -658,16 +748,16 @@ mod tests {
     fn inset_titles_are_pinned() {
         let iron = sim_of(Material::Iron);
         let inset = iron.output().inset.expect("iron inset");
-        assert_eq!(inset.title, "生锈特写：2Fe + O₂ + H₂O → Fe₂O₃ + H₂");
+        assert_eq!(inset.title, "生锈特写：2Fe + O₂ + H₂O -> Fe₂O₃ + H₂");
         assert!(!inset.caption.is_empty());
 
         let stainless = sim_of(Material::Stainless);
         let inset = stainless.output().inset.expect("stainless inset");
-        assert_eq!(inset.title, "钝化特写：铬 + 氧气 → Cr₂O₃ 保护膜");
+        assert_eq!(inset.title, "钝化特写：铬 + 氧气 -> Cr₂O₃ 保护膜");
 
         let derust = derust_sim();
         let inset = derust.output().inset.expect("derust inset");
-        assert_eq!(inset.title, "除锈特写：H⁺ 溶解铁锈");
+        assert_eq!(inset.title, "除锈特写：Fe₂O₃ + 6HCl -> 2FeCl₃ + 3H₂O");
         assert!(!inset.caption.is_empty());
         // 输出里的 inset 场景就是 build_inset_scene(sim, sim.time)（自走时钟）
         assert_eq!(inset.scene, build_inset_scene(&derust, derust.time));

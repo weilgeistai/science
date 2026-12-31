@@ -7,7 +7,7 @@ use crate::theme::{
     CHART_AXIS, CHART_BG, CHART_GRID, CHART_PLOT_BG, CHART_TEXT, HINT_TEXT, to_color32,
 };
 
-/// Computes "nice" axis ticks (steps of 1, 2 or 5 × 10ⁿ) inside `[min, max]`.
+/// Computes "nice" axis ticks (steps of 1, 2 or 5 × 10^n) inside `[min, max]`.
 ///
 /// Returns an empty vector for non-finite or reversed ranges.
 pub fn nice_ticks(min: f64, max: f64, target_count: usize) -> Vec<f64> {
@@ -524,7 +524,7 @@ mod tests {
         assert!(dashed.series[0].dashed);
         let solid_segments = series_line_segments(&solid);
         let dashed_segments = series_line_segments(&dashed);
-        assert_eq!(solid_segments, 40, "实线 41 点 → 40 段");
+        assert_eq!(solid_segments, 40, "实线 41 点 -> 40 段");
         assert!(
             dashed_segments > solid_segments * 2,
             "虚线应被切成更多段：实线 {solid_segments}，虚线 {dashed_segments}"

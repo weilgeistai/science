@@ -27,7 +27,7 @@ pub(crate) const METADATA: SimMetadata = SimMetadata {
     branch: "遗传与DNA (Genetics & DNA)",
     tags: &["DNA", "碱基配对 (base pairing)", "复制 (replication)"],
     summary: "看 DNA 复制 (replication) 时的配对：双螺旋 (double helix) 解开，原来上下两条链都当模板 (template strand)——错误的碱基 (base) 合不上被弹开，A 一定连 T、C 一定连 G，游离碱基分别配到两条模板链上，一条变两条。",
-    hint: "动画自动循环：双螺旋 (double helix) 解开摊成梯子，露出上下两条原来的链 → 一个错误的碱基 (base) 先来试、合不上被弹开 → 正确的游离碱基 (free base) 一对对飞过来，分别配到两条原来的链上（A–T 有 2 条氢键 hydrogen bond，C–G 有 3 条）→ 两条新链配完后各自盘回双螺旋（一条变两条），再换一段新 DNA 重新演示。可用「碱基对数」滑块改变长度（12–48 对）；点「换一段 DNA」马上换序列，「重看一遍」再看一次。点「播放复制过程」可以在小窗里看完整的 DNA 半保留复制故事（双螺旋解开 → 碱基逐个配对 → 一条变两条 → 染色体），再点一次停止。",
+    hint: "动画自动循环：双螺旋 (double helix) 解开摊成梯子，露出上下两条原来的链 -> 一个错误的碱基 (base) 先来试、合不上被弹开 -> 正确的游离碱基 (free base) 一对对飞过来，分别配到两条原来的链上（A–T 有 2 条氢键 hydrogen bond，C–G 有 3 条）-> 两条新链配完后各自盘回双螺旋（一条变两条），再换一段新 DNA 重新演示。可用「碱基对数」滑块改变长度（12–48 对）；点「换一段 DNA」马上换序列，「重看一遍」再看一次。点「播放复制过程」可以在小窗里看完整的 DNA 半保留复制故事（双螺旋解开 -> 碱基逐个配对 -> 一条变两条 -> 染色体），再点一次停止。",
     note: "小知识：DNA 双螺旋 (double helix) 的两条链靠碱基 (base) 间的氢键 (hydrogen bond) 连在一起，配对规则 (pairing rule) 永远不变——A（腺嘌呤 adenine）一定和 T（胸腺嘧啶 thymine）配对，之间有 2 条氢键；C（胞嘧啶 cytosine）一定和 G（鸟嘌呤 guanine）配对，之间有 3 条氢键。所以只要知道一条链的顺序，就能写出另一条链；这也是 DNA 能精确复制 (replication) 的原因。数一数任何一段完整的双链 DNA：A 的个数一定等于 T，C 的个数一定等于 G（查加夫规则 Chargaff's rule）。复制时原来双螺旋的两条链分开、各自当模板 (template strand) 配出一条新链，所以两个新双螺旋各保留一条原来的链（半保留复制 semi-conservative replication）——细胞分裂 (cell division) 前正是这样复制 DNA 的。教学简化：只画骨架 (backbone) 和 4 种碱基字母，没有画出磷酸 (phosphate)/脱氧核糖 (deoxyribose) 细节、反向平行 (antiparallel) 方向和聚合酶 (polymerase)；配对速度做了大幅加速（真实复制每秒约 50–1000 个碱基），游离碱基 (free base) 与氢键形成过程做了示意。",
     canvas_hint: "Shift/右键拖拽旋转视角 · 滚轮缩放 · 双击复位",
 };
@@ -50,7 +50,7 @@ const ACTIONS: [ActionSpec; 3] = [
     ActionSpec {
         id: ACTION_PLAY_REPLICATION,
         label: "播放复制过程 (replication)",
-        description: "播放 DNA 复制（半保留复制）的过程：双螺旋解开 → 碱基逐个配对 → 一条变两条 → 染色体；再点一次停止",
+        description: "播放 DNA 复制（半保留复制）的过程：双螺旋解开 -> 碱基逐个配对 -> 一条变两条 -> 染色体；再点一次停止",
     },
 ];
 
@@ -107,11 +107,11 @@ pub(crate) const TWIST: f32 = std::f32::consts::TAU / 5.0;
 const SPIN_RATE: f32 = 0.45;
 /// 原来下面那条链滑到第二条子代双链模板行的距离。
 pub(crate) const OLD_SLIDE: f32 = 3.4;
-/// 两条子代双链中心之间的距离：上面的子代（老链① + 新链①）中心在 z=0，
-/// 下面的子代（老链② + 新链②）中心在 z = -DAUGHTER_SPACING。
-/// 这样老链②的模板行（-ROW_Z - OLD_SLIDE）正好是滑下去后的位置。
+/// 两条子代双链中心之间的距离：上面的子代（老链(1) + 新链(1)）中心在 z=0，
+/// 下面的子代（老链(2) + 新链(2)）中心在 z = -DAUGHTER_SPACING。
+/// 这样老链(2)的模板行（-ROW_Z - OLD_SLIDE）正好是滑下去后的位置。
 const DAUGHTER_SPACING: f32 = 2.0 * ROW_Z + OLD_SLIDE;
-/// 游离碱基池的两行：上面一行等着配到上面的模板（新链①），下面一行配到下面的模板（新链②）。
+/// 游离碱基池的两行：上面一行等着配到上面的模板（新链(1)），下面一行配到下面的模板（新链(2)）。
 const POOL_Z_TOP: f32 = -24.2;
 const POOL_Z_BOTTOM: f32 = -26.4;
 
@@ -234,7 +234,7 @@ impl Base {
     }
 }
 
-/// 碱基字母 → 颜色（其它模拟复用同一套配色）。
+/// 碱基字母 -> 颜色（其它模拟复用同一套配色）。
 pub(crate) fn base_color(letter: &str) -> Rgba {
     match letter {
         "A" => Base::A.color(),
@@ -245,7 +245,7 @@ pub(crate) fn base_color(letter: &str) -> Rgba {
     }
 }
 
-/// 碱基字母 → 氢键数量（A–T 2 条、C–G 3 条）。
+/// 碱基字母 -> 氢键数量（A–T 2 条、C–G 3 条）。
 pub(crate) fn bond_count(letter: &str) -> usize {
     match letter {
         "A" | "T" => Base::A.hydrogen_bonds(),
@@ -254,7 +254,7 @@ pub(crate) fn bond_count(letter: &str) -> usize {
     }
 }
 
-/// 碱基字母 → 互补碱基（A↔T、C↔G）。
+/// 碱基字母 -> 互补碱基（A↔T、C↔G）。
 pub(crate) fn complement_letter(letter: &str) -> &'static str {
     match letter {
         "A" => Base::A.complement().letter(),
@@ -431,7 +431,7 @@ impl BasePairSim {
 
     /// 原来下面那条链的位置：先随原来的双螺旋解开摊平，解链后半段滑到
     /// 第二条子代双链的模板行（z = -ROW_Z - OLD_SLIDE），配对完成后和它
-    /// 自己的新链（新链②）一起盘回双螺旋。
+    /// 自己的新链（新链(2)）一起盘回双螺旋。
     fn second_old_strand_geometry(&self, i: usize) -> (Vec3, Vec3) {
         let [_, b2, ..] = self.stage_bounds();
         if self.cycle_time < b2 {
@@ -461,10 +461,10 @@ impl BasePairSim {
         }
     }
 
-    /// The free bases currently flying toward their slot: `(slot index, 新链①位置, 新链②位置)`.
+    /// The free bases currently flying toward their slot: `(slot index, 新链(1)位置, 新链(2)位置)`.
     ///
-    /// 每个位置同时飞来一对游离碱基：一个配到上面的模板链（新链①），
-    /// 一个配到下面的模板链（新链②）。
+    /// 每个位置同时飞来一对游离碱基：一个配到上面的模板链（新链(1)），
+    /// 一个配到下面的模板链（新链(2)）。
     fn flying_bases(&self) -> Option<(usize, Vec3, Vec3)> {
         let [.., b3, b4] = self.stage_bounds();
         let t = self.cycle_time;
@@ -548,7 +548,7 @@ impl BasePairSim {
         (backbone, base)
     }
 
-    /// 上面那条子代双链（老链① + 新链①）的链位置，几何中心在 z=0。
+    /// 上面那条子代双链（老链(1) + 新链(1)）的链位置，几何中心在 z=0。
     fn strand_geometry(&self, i: usize, top: bool) -> (Vec3, Vec3) {
         self.daughter_strand_geometry(0, i, top)
     }
@@ -585,7 +585,7 @@ impl BasePairSim {
             counts[base.complement().index()] += 1;
         }
         for base in self.template.iter().take(self.new_seated()) {
-            // 新链①（配到上面的模板）= 互补；新链②（配到下面的模板）= 模板本身。
+            // 新链(1)（配到上面的模板）= 互补；新链(2)（配到下面的模板）= 模板本身。
             counts[base.complement().index()] += 1;
             counts[base.index()] += 1;
         }
@@ -655,7 +655,7 @@ impl BasePairSim {
         });
     }
 
-    /// 画一条链：骨架球、相邻骨架连杆、骨架→碱基的短杆、带字母的碱基球。
+    /// 画一条链：骨架球、相邻骨架连杆、骨架->碱基的短杆、带字母的碱基球。
     fn push_strand(
         scene: &mut Scene3D,
         pts: &[(Vec3, Vec3)],
@@ -701,7 +701,7 @@ impl BasePairSim {
             top.push(self.strand_geometry(i, true));
             // 原来下面那条链（滑下去做下面子代双链的模板）。
             second.push(self.second_old_strand_geometry(i));
-            // 新链①：配到上面的模板链；新链②：配到下面的模板链。
+            // 新链(1)：配到上面的模板链；新链(2)：配到下面的模板链。
             new_top.push(self.daughter_strand_geometry(0, i, false));
             new_bottom.push(self.daughter_strand_geometry(1, i, false));
         }
@@ -771,7 +771,7 @@ impl BasePairSim {
             }
         }
 
-        // 7) 错误碱基的尝试（阶段 3）：飞向上面那条模板链的 0 号位 → 抖动弹开 → 飞回去。
+        // 7) 错误碱基的尝试（阶段 3）：飞向上面那条模板链的 0 号位 -> 抖动弹开 -> 飞回去。
         let bounds = self.stage_bounds();
         let (b2, b3) = (bounds[1], bounds[2]);
         if self.cycle_time >= b2 && self.cycle_time < b3 {
@@ -817,13 +817,13 @@ impl BasePairSim {
         if self.flatness() > 0.55 {
             scene.labels.push(Label {
                 at: Vec3::new(0.0, 0.0, ROW_Z + 2.3),
-                text: "模板链① (old strand)（原来上面那条）",
+                text: "模板链(1) (old strand)（原来上面那条）",
                 color: COLOR_NAME,
                 size: 11.0,
             });
             scene.labels.push(Label {
                 at: Vec3::new(0.0, 0.0, -ROW_Z - 1.7),
-                text: "模板链② (old strand)（原来下面那条）",
+                text: "模板链(2) (old strand)（原来下面那条）",
                 color: COLOR_NAME,
                 size: 11.0,
             });
@@ -1477,7 +1477,7 @@ mod tests {
                 "每条链的碱基行应完整: z={z}"
             );
         }
-        // 新链① = 上面模板的互补；新链② = 下面模板的互补 = 原模板本身。
+        // 新链(1) = 上面模板的互补；新链(2) = 下面模板的互补 = 原模板本身。
         let row_colors = |z: f32| -> Vec<Rgba> {
             let mut row: Vec<&Sphere> = out
                 .scene
@@ -1497,12 +1497,12 @@ mod tests {
         assert_eq!(
             row_colors(new1_base_row),
             new1_colors,
-            "新链① 应是上面模板的互补"
+            "新链(1) 应是上面模板的互补"
         );
         assert_eq!(
             row_colors(new2_base_row),
             new2_colors,
-            "新链② 应是下面模板的互补（= 原模板）"
+            "新链(2) 应是下面模板的互补（= 原模板）"
         );
     }
 

@@ -929,7 +929,7 @@ mod tests {
             assert!(!back);
         });
         frame_output.textures_delta.clear();
-        // 加小苏打 → 倒酸 → 反应。
+        // 加小苏打 -> 倒酸 -> 反应。
         session
             .runner
             .sim_mut()
@@ -1257,7 +1257,7 @@ mod tests {
         let modifiers = Modifiers::default();
 
         // C4 白键（键下标 12，白键序号 7）顶面中心：
-        // x0 = -60.3 + 7×5.75 = -20.05，x1 = x0 + 5.6 = -14.45 → 中心 x = -17.25；
+        // x0 = -60.3 + 7×5.75 = -20.05，x1 = x0 + 5.6 = -14.45 -> 中心 x = -17.25；
         // y 在 0..30 正中 15（避开 y ≥ 12 的黑键区域）；静止顶面 z = 1.2。
         let c4_top = Vec3::new(-17.25, 15.0, 1.2);
         let pos = session
@@ -1363,19 +1363,19 @@ mod tests {
             "松开后图表仍是行波示波器"
         );
 
-        // 黑键 C♯4（键下标 13）也要能点响：
-        // 白键序号 8 左缝中心 = -60.3 + 8×5.75 − 0.075，C♯ 左偏 0.35 → x = -14.725；
+        // 黑键 C#4（键下标 13）也要能点响：
+        // 白键序号 8 左缝中心 = -60.3 + 8×5.75 − 0.075，C# 左偏 0.35 -> x = -14.725；
         // y 在 12..30 正中 21，静止顶面 z = 2.6。
         let cs4_top = Vec3::new(-14.725, 21.0, 2.6);
         let cs4_pos = session
             .view
             .camera
             .project(cs4_top, canvas_rect)
-            .expect("C♯4 键顶应投影到画布内")
+            .expect("C#4 键顶应投影到画布内")
             .pos;
         assert!(
             canvas_rect.contains(cs4_pos),
-            "C♯4 投影点应在画布内：{cs4_pos:?}"
+            "C#4 投影点应在画布内：{cs4_pos:?}"
         );
         run_frame(&mut session, vec![Event::PointerMoved(cs4_pos)]);
         run_frame(
@@ -1393,12 +1393,12 @@ mod tests {
             .iter()
             .find(|r| r.label.contains("正在响的音"))
             .expect("sounding readout");
-        assert_eq!(sounding.value, "C♯4", "点击黑键 C♯4 应发 C♯4");
+        assert_eq!(sounding.value, "C#4", "点击黑键 C#4 应发 C#4");
         let sound = session.runner.sim().sound().expect("sound state");
         assert_eq!(sound.tones.len(), 1);
         assert!(
             (sound.tones[0].frequency - 277.18).abs() < 0.01,
-            "C♯4 频率约 277.18 Hz：{}",
+            "C#4 频率约 277.18 Hz：{}",
             sound.tones[0].frequency
         );
         run_frame(
@@ -1574,8 +1574,8 @@ mod tests {
             .sim_mut()
             .trigger_action("metal_carbon_steel")
             .expect("metal_carbon_steel action");
-        // 碳素钢 12 原子/s、112 个表面原子：224 帧 ≈ 3.73 s → 约 40 % 锈；
-        // 之后的 show 帧再走 1/60 s → 45 个锈原子（40 %）。
+        // 碳素钢 12 原子/s、112 个表面原子：224 帧 ≈ 3.73 s -> 约 40 % 锈；
+        // 之后的 show 帧再走 1/60 s -> 45 个锈原子（40 %）。
         for _ in 0..224 {
             session.runner.advance(1.0 / 60.0);
         }

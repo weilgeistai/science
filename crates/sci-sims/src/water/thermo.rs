@@ -29,7 +29,7 @@ pub const C_STEAM: f64 = 2.01;
 pub const L_FUSION: f64 = 333.5;
 /// Latent heat of vaporization at 100 °C, J/g.
 pub const L_VAPOR: f64 = 2256.0;
-/// Heating power at `|heat| = 1`, J/(g·s). Full −20→140 °C cycle takes ≈ 60 s at 1×.
+/// Heating power at `|heat| = 1`, J/(g·s). Full −20->140 °C cycle takes ≈ 60 s at 1×.
 pub const HEAT_POWER: f64 = 52.0;
 
 /// Heat needed to warm ice from absolute zero to 0 °C, J/g.
@@ -169,7 +169,7 @@ impl ThermoState {
     }
 }
 
-/// Integrates stored heat with heater power `heat ∈ [-1, 1]` over `dt` seconds.
+/// Integrates stored heat with heater power `heat  in  [-1, 1]` over `dt` seconds.
 ///
 /// Non-finite `heat`, non-finite or non-positive `dt` leave the (sanitized) heat unchanged.
 pub fn advance_q(q: f64, heat: f64, dt: f64) -> f64 {

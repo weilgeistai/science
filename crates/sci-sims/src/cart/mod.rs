@@ -124,7 +124,7 @@ struct CitricAcid {
     protons_left: u8,
 }
 
-/// A Na⁺ ion left behind in the bottle by a consumed baking-soda molecule.
+/// A Na+ ion left behind in the bottle by a consumed baking-soda molecule.
 #[derive(Debug, Clone, Copy)]
 struct SodiumIon {
     /// Where the baking-soda molecule was when it reacted.
@@ -837,7 +837,7 @@ mod tests {
             t3 < t2 - 0.3,
             "3 scoops arrive earlier than 2 scoops: {t3} vs {t2}"
         );
-        assert_eq!(sim.co2_produced, 198, "3 scoops use all 198 acidic H⁺");
+        assert_eq!(sim.co2_produced, 198, "3 scoops use all 198 acidic H+");
     }
 
     #[test]

@@ -1912,7 +1912,7 @@ mod tests {
                 p.corners
                     .iter()
                     .all(|c| c.z >= BOARD_TOP_Z + 0.1 - 1e-4 && c.z <= BOARD_TOP_Z + 0.9 + 1e-4),
-                "碎炭平铺/微倾在板面 z∈[zt+0.1, zt+0.9]"
+                "碎炭平铺/微倾在板面 z in [zt+0.1, zt+0.9]"
             );
         }
         let glows: Vec<&Polygon> = out

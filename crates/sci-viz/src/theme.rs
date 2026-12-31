@@ -4,7 +4,7 @@ use egui::Color32;
 use sci_core::Rgba;
 
 /// Flat background of the 3D canvas (historical; superseded by the radial
-/// gradient [`CANVAS_BG_CENTER`] → [`CANVAS_BG_EDGE`]).
+/// gradient [`CANVAS_BG_CENTER`] -> [`CANVAS_BG_EDGE`]).
 pub const CANVAS_BG: Color32 = Color32::from_rgb(10, 16, 30);
 /// Centre colour of the 3D canvas radial background gradient.
 pub const CANVAS_BG_CENTER: Color32 = Color32::from_rgb(22, 32, 56);
@@ -42,7 +42,7 @@ pub fn to_color32(color: Rgba) -> Color32 {
     Color32::from_rgba_unmultiplied(color.r, color.g, color.b, color.a)
 }
 
-/// Mixes `color` toward white by `amount ∈ [0, 1]`.
+/// Mixes `color` toward white by `amount  in  [0, 1]`.
 pub fn lighten(color: Rgba, amount: f32) -> Rgba {
     let amount = if amount.is_finite() {
         amount.clamp(0.0, 1.0)

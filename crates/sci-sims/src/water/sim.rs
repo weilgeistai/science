@@ -96,7 +96,7 @@ pub(crate) const METADATA: SimMetadata = SimMetadata {
     tags: &["物态变化 (states of matter)", "化学 (chemistry)"],
     summary: "烧杯 (beaker)里 1600 个水分子 (water molecule)，经历冰 (ice)、水、水蒸气 (water vapor)、水、冰的循环。",
     hint: "向右拖动「加热 / 冷却」 (heat / cool)加热，向左吹冷风（最低 -273.15 °C 绝对零度 (absolute zero)）；拖动烧杯 (beaker)可以任意倾斜甚至倒过来：液态 (liquid)的水会流动，固态 (solid)的冰不会。底部右图统计分子速率分布 (molecular speed distribution)：柱子是 1600 个分子的实时统计，橙线是麦克斯韦-玻尔兹曼理论曲线 (Maxwell–Boltzmann theory curve)。",
-    note: "说明：为了能反复观察，烧杯 (beaker)加了盖子；水在 100°C 沸腾 (boiling)时变成水蒸气 (water vapor)；分子运动的速度做了缩放；真实的水蒸气其实是看不见的。模拟中所有相的水分子 (water molecule)都按当前温度 (temperature)的麦克斯韦-玻尔兹曼分布 (Maxwell–Boltzmann distribution)取速度：均方根速率 (root-mean-square speed) ∝ √T，温度越高分布越宽、整体越向右移，到绝对零度 (absolute zero)全部停止。画面里固态 (solid)和液态 (liquid)按统计速率的 1/10 显示（更平滑、不抖动），气态 (gas)按 1/2 显示（让水蒸气分子跑得更快），统计图 (histogram)里的速率已换算回统计速率。",
+    note: "说明：为了能反复观察，烧杯 (beaker)加了盖子；水在 100°C 沸腾 (boiling)时变成水蒸气 (water vapor)；分子运动的速度做了缩放；真实的水蒸气其实是看不见的。模拟中所有相的水分子 (water molecule)都按当前温度 (temperature)的麦克斯韦-玻尔兹曼分布 (Maxwell–Boltzmann distribution)取速度：均方根速率 (root-mean-square speed) 正比于 √T，温度越高分布越宽、整体越向右移，到绝对零度 (absolute zero)全部停止。画面里固态 (solid)和液态 (liquid)按统计速率的 1/10 显示（更平滑、不抖动），气态 (gas)按 1/2 显示（让水蒸气分子跑得更快），统计图 (histogram)里的速率已换算回统计速率。",
     canvas_hint: "拖拽倾斜烧杯 · Shift/右键拖拽旋转视角 · 滚轮缩放 · 双击复位",
 };
 
@@ -437,7 +437,7 @@ impl WaterSim {
         }
     }
 
-    /// Solid → liquid: pick the most exposed solid molecule (highest z, with jitter).
+    /// Solid -> liquid: pick the most exposed solid molecule (highest z, with jitter).
     fn melt_one(&mut self) -> bool {
         let t_k = temperature_kelvin(ThermoState::from_q(self.q).temperature_c);
         let rng = &mut self.rng;
@@ -466,7 +466,7 @@ impl WaterSim {
         true
     }
 
-    /// Liquid → solid: the lowest vacant lattice site captures its nearest liquid molecule.
+    /// Liquid -> solid: the lowest vacant lattice site captures its nearest liquid molecule.
     fn freeze_one(&mut self) -> bool {
         let mut occupied = vec![false; self.sites.len()];
         for mol in &self.molecules {
@@ -540,7 +540,7 @@ impl WaterSim {
         true
     }
 
-    /// Liquid → gas: the liquid molecule closest to the surface jumps out with upward velocity.
+    /// Liquid -> gas: the liquid molecule closest to the surface jumps out with upward velocity.
     fn boil_one(&mut self, t_k: f32) -> bool {
         let rng = &mut self.rng;
         let mut best: Option<(f32, usize)> = None;
@@ -568,7 +568,7 @@ impl WaterSim {
         true
     }
 
-    /// Gas → liquid: the lowest gas molecule condenses and falls back into the liquid.
+    /// Gas -> liquid: the lowest gas molecule condenses and falls back into the liquid.
     fn condense_one(&mut self, t_k: f32) -> bool {
         let rng = &mut self.rng;
         let mut best: Option<(f32, usize)> = None;
@@ -1736,7 +1736,7 @@ mod tests {
         run(&mut sim, 70.0);
         set_heat(&mut sim, -1.0);
         run(&mut sim, 60.0);
-        // Q = Q_MAX - 52*60 = 9.7 → just below initial heat, ice state at ~ -15.4 °C.
+        // Q = Q_MAX - 52*60 = 9.7 -> just below initial heat, ice state at ~ -15.4 °C.
         let state = ThermoState::from_q(sim.q);
         assert!(state.temperature_c < 0.0);
         assert_state_valid(&sim);

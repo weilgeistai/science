@@ -5,7 +5,7 @@
 //! rendered as a lattice of atom spheres. Surface atoms oxidize one by one
 //! into red-brown rust (Fe₂O₃), fastest for carbon steel, slow for pure iron
 //! and almost never for stainless steel once its chromium passivation film
-//! forms. 「倒一些酸」 pours citric acid: H⁺ dissolves red rust for a short
+//! forms. 「倒一些酸」 pours hydrochloric acid (HCl): Fe₂O₃ + 6HCl → 2FeCl₃ + 3H₂O
 //! window, then rusting resumes.
 //!
 //! The model (lattice generation, rust/acid/passivation dynamics, actions,
@@ -28,9 +28,9 @@ pub(crate) const METADATA: SimMetadata = SimMetadata {
     subject: Subject::Chemistry,
     branch: "材料 (Materials)",
     tags: &["晶体结构 (crystal)", "生锈 (rust)", "钝化膜 (passivation)"],
-    summary: "选一块铁单质、碳素钢或不锈钢，看它们的晶体结构（体心立方 / 面心立方）；金属会自动慢慢生锈——表面原子一个个变成红棕色的铁锈，碳素钢最快、纯铁慢、不锈钢几乎不生锈（铬钝化膜的功劳）；点「倒一些酸」，柠檬酸把红锈溶解掉露出金属，锈蚀曲线先回落再重新爬升。",
-    hint: "侧栏选材料：铁单质 / 碳素钢 / 不锈钢（切换会重新开始）。生锈自动开始（1 秒 ≈ 1 天）：看表面原子变红、锈蚀百分比爬升；不锈钢几秒后长出钝化膜就几乎不锈了。「倒一些酸」溶解红锈——趁曲线回落观察特写小窗里 H⁺ 怎么把锈「吃掉」。",
-    note: "小知识：铁在潮湿的空气里和氧气、水慢慢反应，变成红棕色的铁锈（主要成分 Fe₂O₃）；碳素钢里的碳让生锈更快；不锈钢里的铬会在表面形成一层致密的 Cr₂O₃ 钝化膜，把里面的金属和氧气、水隔开，所以几乎不生锈。柠檬酸的 H⁺ 可以溶解铁锈（Fe₂O₃ + 6H⁺ → 2Fe³⁺ + 3H₂O），露出新金属——但钝化膜耐柠檬酸，不锈钢「倒一些酸」基本没反应。教学简化：铁锈其实含结晶水（Fe₂O₃·xH₂O），这里画成 Fe₂O₃；电子转移不画，只演示原子变色。",
+    summary: "选一块铁单质、碳素钢或不锈钢，看它们的晶体结构（体心立方 / 面心立方）；金属会自动慢慢生锈——表面原子一个个变成红棕色的铁锈，碳素钢最快、纯铁慢、不锈钢几乎不生锈（铬钝化膜的功劳）；点「倒一些酸」，滴下盐酸 (HCl) 把红锈溶解成水和氯化铁 (FeCl₃) 流走、露出金属，锈蚀曲线先回落再重新爬升。",
+    hint: "侧栏选材料：铁单质 / 碳素钢 / 不锈钢（切换会重新开始）。生锈自动开始（1 秒 ≈ 1 天）：看表面原子变红、锈蚀百分比爬升；不锈钢几秒后长出钝化膜就几乎不锈了。「倒一些酸」溶解红锈——趁曲线回落观察特写小窗里 H+ 怎么把锈「吃掉」。",
+    note: "小知识：铁在潮湿的空气里和氧气、水慢慢反应，变成红棕色的铁锈（主要成分 Fe₂O₃）；碳素钢里的碳让生锈更快；不锈钢里的铬会在表面形成一层致密的 Cr₂O₃ 钝化膜，把里面的金属和氧气、水隔开，所以几乎不生锈。盐酸 (HCl) 可以溶解铁锈：Fe₂O₃ + 6HCl -> 2FeCl₃ + 3H₂O——H+ 和 O 变成水，Cl- 和 Fe 变成氯化铁 (FeCl₃) 随溶液流走，露出新金属；但钝化膜耐盐酸，不锈钢「倒一些酸」基本没反应。教学简化：铁锈其实含结晶水（Fe₂O₃·xH₂O），这里画成 Fe₂O₃；电子转移不画，分子产物在特写小窗里示意。",
     canvas_hint: "Shift/右键拖拽旋转视角 · 滚轮缩放 · 双击复位",
 };
 
@@ -58,7 +58,7 @@ const ACID_WINDOW_SECS: f64 = 8.0; // 一份酸窗口时长
 const ACID_DISSOLVE_PER_SEC: f64 = 20.0;
 const HINT_SECS: f64 = 4.0; // 提示停留时长
 const HINT_NO_RUST: &str = "现在还没有锈可以除，酸在表面待一会儿";
-const HINT_STAINLESS: &str = "钝化膜耐柠檬酸，不锈钢表面基本无变化";
+const HINT_STAINLESS: &str = "钝化膜耐盐酸，不锈钢表面基本无变化";
 const SAMPLE_DT: f64 = 0.5; // 曲线采样间隔
 const SAMPLE_CAP: usize = 600; // 曲线采样上限（超出丢最旧）
 const ACTION_POUR_ACID: &str = "pour_acid";
@@ -249,7 +249,7 @@ fn bcc_atoms(cells: [usize; 3], carbon_count: usize) -> Vec<LatticeAtom> {
     atoms
 }
 
-/// FCC 晶格：角点网格 + 三组面心（z 面 → y 面 → x 面，各自 i,j,k 字典序），
+/// FCC 晶格：角点网格 + 三组面心（z 面 -> y 面 -> x 面，各自 i,j,k 字典序），
 /// 再按生成序替换 Cr（下标 % 8 == 0）/ Ni（非铬序列每 [`NICKEL_SPACING`] 个，
 /// 共 [`STAINLESS_NICKEL`] 个）。
 fn fcc_atoms(cells: [usize; 3]) -> Vec<LatticeAtom> {
@@ -374,7 +374,7 @@ impl MetalRustSim {
         actions.push(ActionSpec {
             id: ACTION_POUR_ACID,
             label: "倒一些酸",
-            description: "倒一份柠檬酸溶液：溶解红锈、暂时抑制生锈（8 s 窗口）",
+            description: "滴一份盐酸 (HCl)：溶解红锈生成水和氯化铁 (FeCl₃) 流走，暂时抑制生锈（8 s 窗口）",
         });
         let mut sim = Self {
             material: Material::Iron,
@@ -472,7 +472,7 @@ impl Simulation for MetalRustSim {
             self.hint = None;
         }
         if self.acid_left > 0.0 {
-            // 酸窗口：柠檬酸的 H⁺ 溶解红锈，同时抑制生锈
+            // 酸窗口：盐酸 (HCl) 的 H+ 溶解红锈生成水，Cl- 与 Fe 生成 FeCl₃ 流走，同时抑制生锈
             self.acid_left = (self.acid_left - dt).max(0.0);
             let dissolve = (ACID_DISSOLVE_PER_SEC * dt).min(self.rusted);
             self.rusted -= dissolve;
@@ -588,7 +588,7 @@ impl Simulation for MetalRustSim {
         if id == ACTION_POUR_ACID {
             self.acid_pours += 1;
             if self.material == Material::Stainless {
-                // 钝化膜耐柠檬酸：不进酸窗口，只提示
+                // 钝化膜耐盐酸：不进酸窗口，只提示
                 self.hint = Some((HINT_STAINLESS, HINT_SECS));
             } else {
                 self.acid_left = ACID_WINDOW_SECS;
@@ -892,8 +892,8 @@ mod tests {
     fn iron_and_steel_rust_behavior_unchanged() {
         let mut iron = sim_of(Material::Iron);
         let mut steel = sim_of(Material::CarbonSteel);
-        steps(&mut iron, 21); // 1.05 s：铁 7/s → 7.35
-        steps(&mut steel, 21); // 1.05 s：碳素钢 12/s → 12.6
+        steps(&mut iron, 21); // 1.05 s：铁 7/s -> 7.35
+        steps(&mut steel, 21); // 1.05 s：碳素钢 12/s -> 12.6
         assert!(
             (iron.rusted - 7.35).abs() < 1e-9,
             "iron rusted = {}",
@@ -926,7 +926,7 @@ mod tests {
     #[test]
     fn acid_dissolves_then_rust_resumes() {
         let mut sim = sim_of(Material::CarbonSteel);
-        steps(&mut sim, 90); // 4.5 s → ~31 %
+        steps(&mut sim, 90); // 4.5 s -> ~31 %
         let before = sim.rust_fraction();
         assert!(before > 25.0);
         sim.trigger_action(ACTION_POUR_ACID).expect("pour");
@@ -938,7 +938,7 @@ mod tests {
         steps(&mut sim, 80); // +4 s，仍在窗口内（t=10.5 < 12.5）：暂停在 0
         assert_eq!(sim.rust_fraction(), 0.0);
         assert_eq!(readout(&sim, "表面状态"), "酸抑制生锈");
-        steps(&mut sim, 70); // +3.5 s → t=14.0，窗口（至 12.5）已过：重新上升
+        steps(&mut sim, 70); // +3.5 s -> t=14.0，窗口（至 12.5）已过：重新上升
         assert!(sim.rust_fraction() > 0.0);
         assert_eq!(readout(&sim, "表面状态"), "生锈中");
     }
@@ -1020,7 +1020,7 @@ mod tests {
     #[test]
     fn chart_samples_every_half_second_and_caps() {
         let mut sim = sim_of(Material::CarbonSteel);
-        steps(&mut sim, 20); // 1 s → 0.5 / 1.0 两个采样点
+        steps(&mut sim, 20); // 1 s -> 0.5 / 1.0 两个采样点
         assert_eq!(sim.samples.len(), 2);
         assert_eq!(sim.samples[0].0, 0.5);
         assert_eq!(sim.samples[1].0, 1.0);

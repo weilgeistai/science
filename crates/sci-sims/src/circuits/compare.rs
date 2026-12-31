@@ -85,7 +85,7 @@ const LAMP_RESISTANCE_OHM: f32 = 4.0;
 const SERIES_CURRENT_A: f32 = BATTERY_VOLTAGE / (2.0 * LAMP_RESISTANCE_OHM);
 const BRANCH_CURRENT_A: f32 = BATTERY_VOLTAGE / LAMP_RESISTANCE_OHM;
 const TRUNK_CURRENT_A: f32 = 2.0 * BRANCH_CURRENT_A;
-/// Lamp brightness relative to a single lamp on the same battery (∝ current²).
+/// Lamp brightness relative to a single lamp on the same battery (正比于 current²).
 const SERIES_LAMP_BRIGHTNESS: f32 =
     (SERIES_CURRENT_A / BRANCH_CURRENT_A) * (SERIES_CURRENT_A / BRANCH_CURRENT_A);
 const PARALLEL_LAMP_BRIGHTNESS: f32 = 1.0;

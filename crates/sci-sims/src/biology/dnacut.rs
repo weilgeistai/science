@@ -27,7 +27,7 @@ pub(crate) const METADATA: SimMetadata = SimMetadata {
         "牵牛花 (morning glory)",
     ],
     summary: "像科技馆的剪 DNA 游戏：先看黄色牵牛花的 DNA，再用 DNA 尺子在白色牵牛花的 30 对碱基里试 4 次找到控制颜色的基因段，把它剪下来、换上黄色基因——白色牵牛花就变黄了！",
-    hint: "动画自动循环：① 顶部是黄色牵牛花的参考 DNA，金色高亮的一段就是让它变黄的「黄色基因 (yellow gene)」；② 下方白色牵牛花的 DNA 上有 30 对碱基，DNA 尺子（带刻度）依次测量 4 个候选位置，前 3 次都不是这一段，第 4 次才找到控制颜色的基因；③ 剪刀剪下白色基因段，把黄色基因段换进去；④ 黄色基因表达 (gene expression)，白色牵牛花从白色变成黄色。也可点「重玩一遍」或「直接看替换」。",
+    hint: "动画自动循环：(1) 顶部是黄色牵牛花的参考 DNA，金色高亮的一段就是让它变黄的「黄色基因 (yellow gene)」；(2) 下方白色牵牛花的 DNA 上有 30 对碱基，DNA 尺子（带刻度）依次测量 4 个候选位置，前 3 次都不是这一段，第 4 次才找到控制颜色的基因；(3) 剪刀剪下白色基因段，把黄色基因段换进去；(4) 黄色基因表达 (gene expression)，白色牵牛花从白色变成黄色。也可点「重玩一遍」或「直接看替换」。",
     note: "小知识：花的颜色由花青素 (anthocyanin) 等色素决定，色素需要酶来合成，酶由基因 (gene) DNA 上的碱基序列编码。不同花色的牵牛花 DNA 序列略有不同——模拟里黄色牵牛花的「黄色基因」段能让花合成黄色色素；把白色牵牛花 DNA 里控制颜色的那一段剪下来、换上黄色基因，花就变成黄色（这就是基因工程/转基因「剪切—粘贴」的思想）。真实的基因工程要用限制性内切酶 (restriction enzyme) 在特定位点剪开 DNA、再用连接酶 (ligase) 把新片段接上，比游戏里的「尺子量一量、剪刀剪一剪」复杂得多，也不只是一个 6 碱基的小段；这里把 DNA 长度、基因段和颜色变化都做了教学简化，方便小朋友理解「基因决定性状」和「找到 DNA 上的基因、替换它、性状就改变」的过程。",
     canvas_hint: "Shift/右键拖拽旋转视角 · 滚轮缩放 · 双击复位",
 };
@@ -143,7 +143,7 @@ const BANNER_FOUND: &str = "第 4 次：找到了！这就是控制颜色的基�
 const BANNER_CUT: &str = "剪下这段白色基因 (cut)";
 const BANNER_INSERT: &str = "换上黄色牵牛花的基因 (insert yellow gene)";
 const BANNER_EXPRESSED: &str = "黄色基因表达：牵牛花变黄了！";
-const BANNER_SUCCESS: &str = "成功！白色牵牛花 → 黄色牵牛花";
+const BANNER_SUCCESS: &str = "成功！白色牵牛花 -> 黄色牵牛花";
 const RULER_NUMBERS: [&str; 6] = ["5", "10", "15", "20", "25", "30"];
 
 fn ease(t: f32) -> f32 {
@@ -452,7 +452,7 @@ impl DnaCutSim {
                 });
             }
         }
-        // 花心（漏斗喉部）：白/奶油色 → 橙黄色。
+        // 花心（漏斗喉部）：白/奶油色 -> 橙黄色。
         let throat = lerp_color(Rgba::rgb(254, 243, 199), Rgba::rgb(249, 115, 22), progress);
         let mut disc = Vec::with_capacity(12);
         let segments = 12usize;
@@ -771,7 +771,7 @@ impl DnaCutSim {
                     dashed: false,
                 });
             }
-            // 尝试结果：错 → 红叉；找到 → 金色对勾。
+            // 尝试结果：错 -> 红叉；找到 -> 金色对勾。
             if let Some((k, t_in)) = self.attempt_stage()
                 && t_in >= T_PROBE_END
             {

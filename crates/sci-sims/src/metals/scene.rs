@@ -28,13 +28,17 @@ pub const COLOR_NI: Rgba = Rgba::rgb(205, 210, 218);
 pub const COLOR_O: Rgba = Rgba::rgb(239, 68, 68);
 /// 氢（漂浮分子与图例）：白。
 pub const COLOR_H: Rgba = Rgba::rgb(241, 245, 249);
+/// 氯（盐酸 HCl、FeCl₃ 里的 Cl）：绿。
+pub const COLOR_CL: Rgba = Rgba::rgb(34, 197, 94);
+/// FeCl₃（氯化铁，黄褐色溶液）里的 Fe。
+pub const COLOR_FECL3: Rgba = Rgba::rgb(202, 138, 4);
 /// 不锈钢钝化膜（Cr₂O₃）：淡蓝绿。
 pub const COLOR_FILM: Rgba = Rgba::rgb(110, 190, 180);
 /// 晶胞线框：很淡的石板灰（alpha 30，不喧宾夺主）。
 pub const COLOR_LATTICE_LINE: Rgba = Rgba::with_alpha(100, 116, 139, 30);
 /// 图例文字。
 pub const COLOR_LABEL: Rgba = Rgba::rgb(30, 41, 59);
-/// 柠檬酸酸滴：钉死 RGB + 半透明（plan 要求「半透明小滴」）。
+/// 盐酸小滴：钉死 RGB + 半透明（plan 要求「半透明小滴」）。
 pub const COLOR_ACID_DROPLET: Rgba = Rgba::with_alpha(190, 242, 100, 170);
 
 // ---- 钉死尺寸 ----
@@ -46,6 +50,8 @@ pub const RADIUS_CARBON: f32 = 0.28;
 pub const RADIUS_O: f32 = 0.30;
 /// 漂浮分子里的氢。
 pub const RADIUS_H: f32 = 0.18;
+/// 盐酸 / FeCl₃ 里的氯。
+pub const RADIUS_CL: f32 = 0.30;
 /// 表面生成的 Fe₂O₃ 分子里的氧原子半径（与漂浮 O₂/H₂O 的 O 区分）。
 pub const RADIUS_RUST_O: f32 = 0.24;
 /// Fe₂O₃ 分子中 Fe–O 键的线宽与颜色。
@@ -65,13 +71,14 @@ pub const LEGEND_LABEL_X: f32 = -24.0;
 /// 图例文字字号。
 pub const LEGEND_SIZE: f32 = 13.0;
 /// 图例六行（颜色、钉死文案、钉死 z 行高）；按 plan 不画分隔线。
-const LEGEND_ROWS: [(Rgba, &str, f32); 6] = [
+const LEGEND_ROWS: [(Rgba, &str, f32); 7] = [
     (COLOR_FE, "Fe 铁", 24.0),
     (COLOR_C, "C 碳", 21.8),
     (COLOR_CR, "Cr 铬", 19.6),
     (COLOR_NI, "Ni 镍", 17.4),
     (COLOR_O, "O 氧", 15.2),
     (COLOR_H, "H 氢", 13.0),
+    (COLOR_CL, "Cl 氯", 10.8),
 ];
 
 // ---- 漂浮分子 ----
@@ -183,7 +190,7 @@ fn push_lattice(sim: &MetalRustSim, scene: &mut Scene3D) {
 
 /// 每两个已氧化的表面 Fe 原子组成一个 Fe₂O₃ 分子：在它们周围画出 3 个红 O
 /// 原子与 Fe–O 键（Fe 原子本身已是红棕色锈球），直观展示「铁 + 氧气 + 水
-/// → 三氧化二铁」的分子产物，而不只是把一个铁原子染红。
+/// -> 三氧化二铁」的分子产物，而不只是把一个铁原子染红。
 fn push_fe2o3_products(sim: &MetalRustSim, scene: &mut Scene3D) {
     let oxidized: Vec<Vec3> = sim
         .surface_order
@@ -259,7 +266,7 @@ fn push_cell_wireframes(sim: &MetalRustSim, scene: &mut Scene3D) {
     }
 }
 
-/// 左侧六原子图例（球与文字分开 4.0；按 plan 不画分隔线）。
+/// 左侧七原子图例（球与文字分开 4.0；按 plan 不画分隔线）。
 fn push_legend(scene: &mut Scene3D) {
     for (color, text, z) in LEGEND_ROWS {
         scene.spheres.push(Sphere {
@@ -282,7 +289,7 @@ fn hash01(seed: u64) -> f64 {
     (mixed >> 11) as f64 / (1u64 << 53) as f64
 }
 
-/// 第 `slot` 个分子第 `cycle` 次重生的出生点：块顶上方 x/y ∈ ±6、z ∈ [9, 13]。
+/// 第 `slot` 个分子第 `cycle` 次重生的出生点：块顶上方 x/y  in  ±6、z  in  [9, 13]。
 fn drift_spawn(slot: usize, cycle: u64) -> Vec3 {
     let base = (slot as u64)
         .wrapping_mul(7)
@@ -351,7 +358,7 @@ fn generic_drift(sim: &MetalRustSim, slot: usize, t: f64) -> (Vec3, f32) {
 /// 处停住并轻微盘旋（不再淡出消失）。
 ///
 /// 成膜后的轨迹以 `sim.time - PASSIVATION_SECS` 为基准，且起点就是成膜瞬间
-/// 的位置 → 成膜那一帧不会跳变（旧实现用绝对 `sim.time` 判「是否已过成膜
+/// 的位置 -> 成膜那一帧不会跳变（旧实现用绝对 `sim.time` 判「是否已过成膜
 /// 时刻」，切到悬停分支时分子会跳 0.4–1.6 u）。
 fn film_drift(sim: &MetalRustSim, slot: usize) -> (Vec3, f32) {
     let t_rel = sim.time - PASSIVATION_SECS;
@@ -369,12 +376,12 @@ fn film_drift(sim: &MetalRustSim, slot: usize) -> (Vec3, f32) {
     let grow = (t_rel / FADE_SECS).clamp(0.0, 1.0) as f32;
     let scale = film_scale + (1.0 - film_scale) * grow;
     if t_rel < travel {
-        // 匀速飘向膜面上方（从成膜瞬间的位置出发 → 位置连续）
+        // 匀速飘向膜面上方（从成膜瞬间的位置出发 -> 位置连续）
         let f = (DRIFT_SPEED * t_rel / d.max(1e-6)) as f32;
         let pos = at_film + (center - at_film) * f;
         (pos, scale)
     } else {
-        // 已到位：轻微盘旋（盘旋半径从 0 渐入 → 到位那一帧位置也不跳变）
+        // 已到位：轻微盘旋（盘旋半径从 0 渐入 -> 到位那一帧位置也不跳变）
         let ramp = ((t_rel - travel) / ORBIT_RAMP).clamp(0.0, 1.0) as f32;
         let theta = ((t_rel - travel) * HOVER_RATE + slot as f64 * 1.3) as f32;
         let offset = Vec3::new(
@@ -415,7 +422,7 @@ fn push_drift_molecules(sim: &MetalRustSim, scene: &mut Scene3D) {
     }
 }
 
-/// 酸窗口内：3 颗半透明柠檬酸小滴从块顶上方循环落下（z 随 time·3.0 + i 循环）。
+/// 酸窗口内：3 颗半透明盐酸小滴从块顶上方循环落下（z 随 time·3.0 + i 循环）。
 fn push_acid_droplets(sim: &MetalRustSim, scene: &mut Scene3D) {
     let (_, _, top) = block_bounds(sim.material);
     for i in 0..ACID_DROPLET_COUNT {
@@ -724,14 +731,14 @@ mod tests {
             .iter()
             .filter(|s| s.radius == RADIUS_LEGEND)
             .collect();
-        assert_eq!(balls.len(), 6, "六个图例球");
+        assert_eq!(balls.len(), 7, "七个图例球");
         let labels: Vec<&Label> = scene
             .labels
             .iter()
             .filter(|l| (l.size - LEGEND_SIZE).abs() < 1e-6)
             .collect();
-        assert_eq!(labels.len(), 6, "六条图例标签");
-        assert_eq!(scene.labels.len(), 6, "场景只有图例标签");
+        assert_eq!(labels.len(), 7, "七条图例标签");
+        assert_eq!(scene.labels.len(), 7, "场景只有图例标签");
         for (color, text, z) in LEGEND_ROWS {
             let ball = balls
                 .iter()
@@ -774,7 +781,7 @@ mod tests {
         }
         assert!(reds.iter().all(|s| s.radius == RADIUS_O));
         assert!(whites.iter().all(|s| s.radius == RADIUS_H));
-        // 出生点在块顶上方：x/y ∈ ±6、z ∈ [9, 13]
+        // 出生点在块顶上方：x/y  in  ±6、z  in  [9, 13]
         for sphere in reds.iter().chain(whites.iter()) {
             assert!(sphere.center.x.abs() <= 6.3, "出生 x {}", sphere.center.x);
             assert!(sphere.center.y.abs() <= 6.3, "出生 y {}", sphere.center.y);
@@ -789,7 +796,7 @@ mod tests {
         let (o2_midpoints, water_o) = split_o2_and_water(&centers);
         assert_eq!(o2_midpoints.len(), DRIFT_O2_COUNT, "六个 O₂");
         assert_eq!(water_o.len(), DRIFT_WATER_COUNT, "四个水分子 O");
-        // 0.5 s 内每个分子的位置都移动了（1.5 u/s → 约 0.75 u）
+        // 0.5 s 内每个分子的位置都移动了（1.5 u/s -> 约 0.75 u）
         let mut later = sim_of(Material::Iron);
         steps(&mut later, 10); // 0.5 s
         let moved = scene_of(&later);
@@ -871,7 +878,7 @@ mod tests {
         for (a, b) in first.iter().zip(second.iter()) {
             assert!(
                 (a.z - b.z).abs() < 1e-4,
-                "成膜后分子不再下降：{} → {}",
+                "成膜后分子不再下降：{} -> {}",
                 a.z,
                 b.z
             );
@@ -880,8 +887,8 @@ mod tests {
 
     #[test]
     fn drift_speed_is_pinned_at_1_5_units_per_second() {
-        // (1) 常规下漂：铁，0.2 s → 0.4 s（既不悬停也不淡出）
-        // 铁的分子到达表面至少要 1.2 s，淡出更在其后 → 这一段是纯匀速下漂。
+        // (1) 常规下漂：铁，0.2 s -> 0.4 s（既不悬停也不淡出）
+        // 铁的分子到达表面至少要 1.2 s，淡出更在其后 -> 这一段是纯匀速下漂。
         let mut early = sim_of(Material::Iron);
         steps(&mut early, 4); // 0.2 s
         let before = drift_red_centers(&scene_of(&early));
@@ -896,8 +903,8 @@ mod tests {
             );
         }
 
-        // (2) 跨成膜时刻：不锈钢，2.95 s → 3.05 s，速度仍是 ≈ 1.5 u/s
-        // （旧实现在这里会把分子甩到悬停点，一帧跳 0.4–1.6 u → 速度变成 4–16 u/s）
+        // (2) 跨成膜时刻：不锈钢，2.95 s -> 3.05 s，速度仍是 ≈ 1.5 u/s
+        // （旧实现在这里会把分子甩到悬停点，一帧跳 0.4–1.6 u -> 速度变成 4–16 u/s）
         let mut pre = sim_of(Material::Stainless);
         steps(&mut pre, 59); // 2.95 s
         let before = drift_red_centers(&scene_of(&pre));
@@ -992,7 +999,7 @@ mod tests {
             );
             assert!(
                 (scale_after - scale_before).abs() < 1e-3,
-                "slot {slot} 到位半径缩放 {} → {} 跳变（到位分支绕过了 grow）",
+                "slot {slot} 到位半径缩放 {} -> {} 跳变（到位分支绕过了 grow）",
                 scale_before,
                 scale_after
             );
@@ -1042,7 +1049,7 @@ mod tests {
                     after.abs() < 1e-4,
                     "slot {slot} cycle {cycle} 重生未从 0 淡入：{after}"
                 );
-                // 位置确实瞬移了，但两侧都不可见 → 无可见跳变
+                // 位置确实瞬移了，但两侧都不可见 -> 无可见跳变
                 assert!(
                     (spawned - stop_before).length() > 0.5,
                     "slot {slot} cycle {cycle} 应发生重生瞬移"
@@ -1060,7 +1067,7 @@ mod tests {
     #[test]
     fn acid_droplets_appear_in_window() {
         let mut sim = sim_of(Material::CarbonSteel);
-        // 倒酸（pour_acid）→ 恰 3 颗半透明酸滴，都落在块顶上方
+        // 倒酸（pour_acid）-> 恰 3 颗半透明酸滴，都落在块顶上方
         sim.trigger_action("pour_acid").expect("pour");
         let scene = scene_of(&sim);
         let drops: Vec<&Sphere> = scene
@@ -1074,7 +1081,7 @@ mod tests {
             assert!((drop.radius - RADIUS_DROPLET).abs() < 1e-6);
             assert!(drop.center.z > top, "酸滴在块顶上方：{}", drop.center.z);
         }
-        // 窗口（8 s）结束 → 酸滴消失
+        // 窗口（8 s）结束 -> 酸滴消失
         steps(&mut sim, 170); // 8.5 s
         assert_eq!(sim.acid_left, 0.0);
         let scene = scene_of(&sim);

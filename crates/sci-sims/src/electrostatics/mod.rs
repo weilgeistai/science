@@ -25,8 +25,8 @@ pub(crate) const METADATA: SimMetadata = SimMetadata {
         "静电 (static electricity)",
     ],
     summary: "用丝绸摩擦玻璃棒，或用毛皮摩擦橡胶棒，摩擦时电子从一个物体转移到另一个物体：失去电子的物体带正电，得到电子的物体带负电。带电的棒能吸引桌上的轻小纸屑；同种电荷互相排斥，异种电荷互相吸引。",
-    hint: "点「摩擦 (rub)」让两个物体摩擦（最多 3 次，每次转移 4 个单位的电子），看蓝色电子（e⁻）从失去电子的物体飞向得到电子的物体；点「换一组材料 (switch materials)」在「丝绸 + 玻璃棒」和「毛皮 + 橡胶棒」之间切换，电荷清零且正负电反转；点「靠近纸屑 (test paper scraps)」把带电的棒靠近桌上的纸屑，纸屑会被吸引上来，不带电时纸屑不动。",
-    note: "小知识：摩擦起电 (triboelectric charging) 不是创造了电荷，而是电子 (e⁻) 从一个物体转移到另一个物体。失去电子的物体带正电，得到电子的物体带负电：丝绸摩擦玻璃棒时，玻璃棒失去电子带正电、丝绸得到电子带负电；毛皮摩擦橡胶棒时，毛皮失去电子带正电、橡胶棒得到电子带负电。两个物体带的是等量异种电荷。带电的物体能吸引轻小物体，比如塑料梳子梳头发会吸起头发、气球摩擦后能吸在墙上、冬天脱毛衣会噼啪响。同种电荷互相排斥，异种电荷互相吸引。教学简化：电荷量用「单位」示意（每摩擦一次转移 4 个单位），不计算库仑力与电场，材料得失电子的难易按理想化处理，也忽略空气放电。",
+    hint: "点「摩擦 (rub)」让两个物体摩擦（最多 3 次，每次转移 4 个单位的电子），看蓝色电子（e-）从失去电子的物体飞向得到电子的物体；点「换一组材料 (switch materials)」在「丝绸 + 玻璃棒」和「毛皮 + 橡胶棒」之间切换，电荷清零且正负电反转；点「靠近纸屑 (test paper scraps)」把带电的棒靠近桌上的纸屑，纸屑会被吸引上来，不带电时纸屑不动。",
+    note: "小知识：摩擦起电 (triboelectric charging) 不是创造了电荷，而是电子 (e-) 从一个物体转移到另一个物体。失去电子的物体带正电，得到电子的物体带负电：丝绸摩擦玻璃棒时，玻璃棒失去电子带正电、丝绸得到电子带负电；毛皮摩擦橡胶棒时，毛皮失去电子带正电、橡胶棒得到电子带负电。两个物体带的是等量异种电荷。带电的物体能吸引轻小物体，比如塑料梳子梳头发会吸起头发、气球摩擦后能吸在墙上、冬天脱毛衣会噼啪响。同种电荷互相排斥，异种电荷互相吸引。教学简化：电荷量用「单位」示意（每摩擦一次转移 4 个单位），不计算库仑力与电场，材料得失电子的难易按理想化处理，也忽略空气放电。",
     canvas_hint: "点「摩擦 / 换一组材料 / 靠近纸屑」按钮操作 · Shift/右键拖拽旋转视角 · 滚轮缩放 · 双击复位",
 };
 
@@ -56,10 +56,10 @@ const HINT_MAX_RUBS: &str = "已经摩擦 3 次了 (3 rubs max)";
 /// The two material pairs and their electron-transfer directions.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub(crate) enum Pair {
-    /// Silk rubs a glass rod: glass loses electrons → rod +, silk −.
+    /// Silk rubs a glass rod: glass loses electrons -> rod +, silk −.
     #[default]
     GlassSilk,
-    /// Fur rubs a rubber rod: fur loses electrons → fur +, rod −.
+    /// Fur rubs a rubber rod: fur loses electrons -> fur +, rod −.
     RubberFur,
 }
 
@@ -271,9 +271,9 @@ impl Simulation for StaticElectricitySim {
             "还没测试 (not tested)"
         };
         let transfer_text = if self.electron_flow_rod_to_cloth() {
-            "玻璃棒 → 丝绸 (glass → silk)"
+            "玻璃棒 -> 丝绸 (glass -> silk)"
         } else {
-            "毛皮 → 橡胶棒 (fur → rubber)"
+            "毛皮 -> 橡胶棒 (fur -> rubber)"
         };
         let readouts = vec![
             Readout {
@@ -413,7 +413,7 @@ mod tests {
         assert_eq!(readout(&sim, "棒的电荷"), "不带电 (neutral)");
         assert_eq!(readout(&sim, "织物的电荷"), "不带电 (neutral)");
         assert_eq!(readout(&sim, "纸屑"), "还没测试 (not tested)");
-        assert_eq!(readout(&sim, "电子转移"), "玻璃棒 → 丝绸 (glass → silk)");
+        assert_eq!(readout(&sim, "电子转移"), "玻璃棒 -> 丝绸 (glass -> silk)");
 
         sim.trigger_action("rub").unwrap();
         assert_eq!(sim.rubs, 1);
@@ -456,13 +456,13 @@ mod tests {
         assert_eq!(readout(&sim, "织物的电荷"), "不带电 (neutral)");
         let chart = sim.output().chart.expect("chart");
         assert_eq!(chart.series[0].points, vec![[0.0, 0.0]]);
-        assert_eq!(readout(&sim, "电子转移"), "毛皮 → 橡胶棒 (fur → rubber)");
+        assert_eq!(readout(&sim, "电子转移"), "毛皮 -> 橡胶棒 (fur -> rubber)");
 
         sim.trigger_action("rub").unwrap();
         assert_eq!(sim.charge_units(), 4);
         assert_eq!(readout(&sim, "棒的电荷"), "负电 −4 个单位 (negative)");
         assert_eq!(readout(&sim, "织物的电荷"), "正电 +4 个单位 (positive)");
-        assert_eq!(readout(&sim, "电子转移"), "毛皮 → 橡胶棒 (fur → rubber)");
+        assert_eq!(readout(&sim, "电子转移"), "毛皮 -> 橡胶棒 (fur -> rubber)");
     }
 
     #[test]
@@ -635,7 +635,7 @@ mod tests {
         assert_eq!(readout(&sim, "棒的电荷"), "不带电 (neutral)");
         assert_eq!(readout(&sim, "织物的电荷"), "不带电 (neutral)");
         assert_eq!(readout(&sim, "纸屑"), "还没测试 (not tested)");
-        assert_eq!(readout(&sim, "电子转移"), "玻璃棒 → 丝绸 (glass → silk)");
+        assert_eq!(readout(&sim, "电子转移"), "玻璃棒 -> 丝绸 (glass -> silk)");
         let chart = sim.output().chart.expect("chart");
         assert_eq!(chart.series[0].points, vec![[0.0, 0.0]]);
 

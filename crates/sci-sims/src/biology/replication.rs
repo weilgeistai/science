@@ -2,9 +2,10 @@
 //!
 //! Used by both the mitosis simulation (interphase inset) and the DNA base
 //! pairing simulation's "play replication" button. One 10-second story runs
-//! through the five stages: double helix → unzipping into a flat ladder →
-//! free bases pairing one by one → one duplex becomes two → X-shaped
-//! chromosome silhouette.
+//! through the five stages: double helix -> unzipping into a flat ladder ->
+//! free bases pairing one by one -> one duplex becomes two -> X-shaped
+//! chromosome silhouette (the two daughter DNAs sit on opposite sides of the
+//! X and never cross each other).
 
 use sci_core::{InsetScene, Label, Line, Rgba, Scene3D, Sphere, Vec3};
 
@@ -48,7 +49,7 @@ const REPL_ROW_Z: f32 = 3.6;
 /// 拉远、字母又叠在一起；2.4 Å 让碱基球（直径 1.9 Å）刚好留出一点空隙。
 const REPL_SLOT_SPACING: f32 = 2.4;
 /// X 形剪影里同一个染色单体的两条链横向错开的距离（两条链不能画在同一个点上）。
-const REPL_X_STRAND_OFFSET: f32 = 1.6;
+const REPL_X_STRAND_OFFSET: f32 = 2.0;
 /// 阶段文字标签的字号（像素）。
 const REPL_PHASE_LABEL_SIZE: f32 = 8.0;
 /// 配对 / 分链 / X 段的阶段标签中心在内容上沿之上多少（Å）。
@@ -177,17 +178,19 @@ fn repl_helix(i: usize, strand: usize, spin: f32) -> (Vec3, Vec3) {
 
 /// X 形染色体剪影里，子分子 `d` 的链 `s` 第 `i` 位落在哪里。
 ///
+/// 两条子代 DNA 各占 X 的一侧（左：左上+左下两条臂；右：右上+右下两条臂），
+/// 在中心附近留出空隙——两条新的 DNA 不会互相交叉。
 /// 同一个子分子的两条链横向错开一点，读起来才是一条双链的染色单体。
 fn repl_x_target(d: usize, s: usize, i: usize) -> Vec3 {
     let (tip_a, tip_b) = if d == 0 {
         (
             Vec3::new(-REPL_X_ARM, 0.0, REPL_X_ARM),
-            Vec3::new(REPL_X_ARM, 0.0, -REPL_X_ARM),
+            Vec3::new(-REPL_X_ARM, 0.0, -REPL_X_ARM),
         )
     } else {
         (
-            Vec3::new(-REPL_X_ARM, 0.0, -REPL_X_ARM),
             Vec3::new(REPL_X_ARM, 0.0, REPL_X_ARM),
+            Vec3::new(REPL_X_ARM, 0.0, -REPL_X_ARM),
         )
     };
     let half = REPLICATION_PAIRS / 2;
@@ -390,8 +393,8 @@ fn push_repl_anchors(scene: &mut Scene3D, q: f32, content_z: Option<(f32, f32)>)
 
 /// 复制期特写小窗：DNA 半保留复制完整演一遍。
 ///
-/// `q` 是特写故事进度（0..1）：双螺旋 → 解开摊平 → 游离碱基逐个配对 →
-/// 两条新链分开 → 缩成 X 形染色体剪影。
+/// `q` 是特写故事进度（0..1）：双螺旋 -> 解开摊平 -> 游离碱基逐个配对 ->
+/// 两条新链分开 -> 缩成 X 形染色体剪影。
 fn emit_replication_inset(q: f32, template: &[&'static str; REPLICATION_PAIRS]) -> InsetScene {
     let mut scene = Scene3D::default();
 

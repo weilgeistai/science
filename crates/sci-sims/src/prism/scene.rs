@@ -231,7 +231,7 @@ fn add_dispersion(scene: &mut Scene3D, trace: &SpectrumTrace) {
         return;
     }
     // Red lands highest (largest z), violet lowest: fill the span with seven
-    // equal bands ordered red → violet from top to bottom.
+    // equal bands ordered red -> violet from top to bottom.
     let band_height = span / SPECTRUM.len() as f32;
     for (index, (color, _)) in SPECTRUM.iter().enumerate() {
         let top = z_max - index as f32 * band_height;
@@ -467,7 +467,7 @@ mod tests {
         assert!(approx(beam.to.x, trace.rays[0].entry.x));
         assert!(approx(beam.to.z, trace.rays[0].entry.z));
 
-        // Seven coloured exterior rays exit → screen, one per colour.
+        // Seven coloured exterior rays exit -> screen, one per colour.
         for (index, ray) in trace.rays.iter().enumerate() {
             let color = SPECTRUM[index].0;
             let rays: Vec<&Line> = scene
@@ -553,7 +553,7 @@ mod tests {
                 .any(|poly| poly.color == COLOR_PRISM_FILL)
         );
 
-        // White polyline: source → entry → exit → screen.
+        // White polyline: source -> entry -> exit -> screen.
         let trace = trace_spectrum(0.0);
         let ray = &trace.rays[0];
         let white: Vec<&Line> = scene
@@ -574,7 +574,7 @@ mod tests {
                     && approx(line.from.z, pair[0].1)
                     && approx(line.to.x, pair[1].0)
                     && approx(line.to.z, pair[1].1)),
-                "missing white segment {:?} → {:?}",
+                "missing white segment {:?} -> {:?}",
                 pair[0],
                 pair[1]
             );

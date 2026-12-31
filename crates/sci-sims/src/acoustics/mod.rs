@@ -25,9 +25,9 @@ pub(crate) const METADATA: SimMetadata = SimMetadata {
     subject: Subject::Physics,
     branch: "声学 (Acoustics)",
     tags: &["声波 (sound wave)", "频率 (frequency)", "和弦 (chord)"],
-    summary: "一架 3 个八度（C3–B5）的钢琴键盘，21 个白键 + 15 个黑键直接画在主画面上：按住白键或黑键就发出对应音高的纯音，松开即停，底部示波器同步画出它的声波波形 (waveform)。按住拖到别的键可以换音；黑键（C♯ D♯ F♯ G♯ A♯）按真实钢琴的 2-3 分组排列在白键之间。点「播放歌曲」听《We Wish You a Merry Christmas》的旋律（G4–F5）和低八度和弦伴奏（C3–B3），琴键会按真实八度亮起来；几个音同时响就是和弦 (chord)，看看几条正弦波怎样叠加。",
+    summary: "一架 3 个八度（C3–B5）的钢琴键盘，21 个白键 + 15 个黑键直接画在主画面上：按住白键或黑键就发出对应音高的纯音，松开即停，底部示波器同步画出它的声波波形 (waveform)。按住拖到别的键可以换音；黑键（C# D# F# G# A#）按真实钢琴的 2-3 分组排列在白键之间。点「播放歌曲」听《We Wish You a Merry Christmas》的旋律（G4–F5）和低八度和弦伴奏（C3–B3），琴键会按真实八度亮起来；几个音同时响就是和弦 (chord)，看看几条正弦波怎样叠加。",
     hint: "直接在主画面上点按琴键（按住响、松开停）：3 个八度 C3–B5 共 36 个键，白键 21 个、黑键 15 个，每个键发出一个固定音高 (pitch) 的纯音 (pure tone)；按住琴键不松，拖到相邻的键可以滑过去换音。底部示波器始终用固定 10 ms 窗口画慢放的行波：窗口一样宽，音越高波长越短、周期数越多（C3 约 1.3 个周期、C4 约 2.6、C5 约 5.2、B5 约 9.9），按住不同的键一眼就能看出波长/频率的差别；几个音同时响（比如播放歌曲的和弦伴奏 + 旋律）时，叠加的总波形用白色虚线画在几条彩色分量曲线上！按「播放歌曲」听《We Wish You a Merry Christmas》的旋律 + 低八度和弦伴奏，键盘上的琴键会按真实八度跟着亮；再点一次「停止播放」停止。",
-    note: "小知识：声音是物体振动产生的波。音高 (pitch) 由频率 (frequency) 决定——C4 约 261.6 Hz、A4 = 440 Hz（每高一个八度频率翻倍）；空气中声速约 340 m/s，波长 λ = 340 ÷ f：频率越高，波长越短（所以高音的音符在音阶里「挤得越近」）。真实钢琴有 88 个键，这里做了 3 个八度 C3–B5（MIDI 48–83）：白键唱 C D E F G A B，黑键是升高的半音 C♯ D♯ F♯ G♯ A♯，按 2-3 分组夹在相邻白键之间（E–F、B–C 之间没有黑键）。几个音同时响时，波形就是它们的正弦波相加（叠加原理）——这就是和弦 (chord) 的波形看起来更复杂的原因：图上把叠加的总波形画成白色虚线，几条分量画成彩色实线；和弦读数按所有正在响的音的音级（同音名跨八度算一个）恰好组成 C / Dm / Em / F / G / Am 三和弦时给出名称，其余显示「未识别」。歌曲《We Wish You a Merry Christmas》的旋律在 G4–F5，和弦伴奏在低八度的 C3–B3：播放时用真实音高，3 个八度的键盘按实际八度点亮对应的琴键。教学简化：真实钢琴的每个音还带有许多泛音 (overtones)，听起来更饱满；这里一律用纯正弦 (pure sine) 示意。图上的波都放慢了才看得清：示波器用固定 10 ms 窗口（所有键共用同一时间尺度），空间频率用真实音高，所以按住不同键时波长/疏密明显不同（音越高周期越多）；按住琴键时也仍是行波；画面上连音的起止（包络）也放慢了，方便看清楚。",
+    note: "小知识：声音是物体振动产生的波。音高 (pitch) 由频率 (frequency) 决定——C4 约 261.6 Hz、A4 = 440 Hz（每高一个八度频率翻倍）；空气中声速约 340 m/s，波长 λ = 340 ÷ f：频率越高，波长越短（所以高音的音符在音阶里「挤得越近」）。真实钢琴有 88 个键，这里做了 3 个八度 C3–B5（MIDI 48–83）：白键唱 C D E F G A B，黑键是升高的半音 C# D# F# G# A#，按 2-3 分组夹在相邻白键之间（E–F、B–C 之间没有黑键）。几个音同时响时，波形就是它们的正弦波相加（叠加原理）——这就是和弦 (chord) 的波形看起来更复杂的原因：图上把叠加的总波形画成白色虚线，几条分量画成彩色实线；和弦读数按所有正在响的音的音级（同音名跨八度算一个）恰好组成 C / Dm / Em / F / G / Am 三和弦时给出名称，其余显示「未识别」。歌曲《We Wish You a Merry Christmas》的旋律在 G4–F5，和弦伴奏在低八度的 C3–B3：播放时用真实音高，3 个八度的键盘按实际八度点亮对应的琴键。教学简化：真实钢琴的每个音还带有许多泛音 (overtones)，听起来更饱满；这里一律用纯正弦 (pure sine) 示意。图上的波都放慢了才看得清：示波器用固定 10 ms 窗口（所有键共用同一时间尺度），空间频率用真实音高，所以按住不同键时波长/疏密明显不同（音越高周期越多）；按住琴键时也仍是行波；画面上连音的起止（包络）也放慢了，方便看清楚。",
     canvas_hint: "左键按琴键（按住响 · 松开停） · Shift/右键拖拽旋转视角 · 滚轮缩放 · 双击复位",
 };
 
@@ -51,7 +51,7 @@ const NOTE_GAP: f64 = 0.06;
 const MIN_GATE: f64 = 0.1;
 const ATTACK_SECS: f64 = 0.015;
 const RELEASE_SECS: f64 = 0.025;
-/// 显示包络的慢放倍数：起音 15 ms → 画面上约 300 ms、释放 25 ms → 约 500 ms
+/// 显示包络的慢放倍数：起音 15 ms -> 画面上约 300 ms、释放 25 ms -> 约 500 ms
 /// （音频侧不受影响，真实发声时间不变）。
 const ENVELOPE_SLOWMO: f64 = 20.0;
 const KEY_GAIN: f64 = 0.30;
@@ -94,11 +94,11 @@ const BLACK_W: f32 = 3.4;
 const BLACK_LEN: f32 = 18.0;
 const BLACK_Y0: f32 = WHITE_LEN - BLACK_LEN; // 12.0
 const BLACK_TOP: f32 = 2.6;
-/// 黑键中心相对白键缝的偏移（真实钢琴：C♯/F♯ 略靠左、D♯/A♯ 略靠右、G♯ 居中）。
+/// 黑键中心相对白键缝的偏移（真实钢琴：C#/F# 略靠左、D#/A# 略靠右、G# 居中）。
 const BLACK_SHIFT: f32 = 0.35;
 const KEYBOARD_WIDTH: f32 = WHITE_COUNT as f32 * WHITE_STEP - WHITE_GAP; // 120.6
 const X_LEFT: f32 = -KEYBOARD_WIDTH / 2.0; // -60.3
-/// 手动按下的键顶面下沉量（白键 1.2 → 0.75，黑键 2.6 → 2.15）。
+/// 手动按下的键顶面下沉量（白键 1.2 -> 0.75，黑键 2.6 -> 2.15）。
 const PRESS_DIP: f32 = 0.45;
 const SPRING_SECS: f64 = 0.18;
 /// 描边细线宽度（世界单位；渲染时至少约 0.5 px）。
@@ -123,11 +123,11 @@ const COLOR_KEY_TEXT_LIT: Rgba = Rgba::rgb(255, 255, 255);
 /// 白键音名字母（每八度 7 个）。
 const KEY_LETTERS: [&str; 7] = ["C", "D", "E", "F", "G", "A", "B"];
 
-/// 36 个键的名字：C3 C♯3 D3 … B5（下标 = midi − 48）。
+/// 36 个键的名字：C3 C#3 D3 … B5（下标 = midi − 48）。
 pub(crate) const KEY_NAMES: [&str; KEY_COUNT] = [
-    "C3", "C♯3", "D3", "D♯3", "E3", "F3", "F♯3", "G3", "G♯3", "A3", "A♯3", "B3", "C4", "C♯4", "D4",
-    "D♯4", "E4", "F4", "F♯4", "G4", "G♯4", "A4", "A♯4", "B4", "C5", "C♯5", "D5", "D♯5", "E5", "F5",
-    "F♯5", "G5", "G♯5", "A5", "A♯5", "B5",
+    "C3", "C#3", "D3", "D#3", "E3", "F3", "F#3", "G3", "G#3", "A3", "A#3", "B3", "C4", "C#4", "D4",
+    "D#4", "E4", "F4", "F#4", "G4", "G#4", "A4", "A#4", "B4", "C5", "C#5", "D5", "D#5", "E5", "F5",
+    "F#5", "G5", "G#5", "A5", "A#5", "B5",
 ];
 
 /// 一个键的轴对齐包围盒（静止姿态，世界坐标；用于射线拾取）。
@@ -150,7 +150,7 @@ fn key_pitch_class(key: usize) -> u8 {
     key_midi(key) % 12
 }
 
-/// 键是否黑键：音级为 1/3/6/8/10（C♯ D♯ F♯ G♯ A♯）。
+/// 键是否黑键：音级为 1/3/6/8/10（C# D# F# G# A#）。
 fn is_black_key(key: usize) -> bool {
     matches!(key_pitch_class(key), 1 | 3 | 6 | 8 | 10)
 }
@@ -160,7 +160,7 @@ fn white_ordinal(key: usize) -> usize {
     (0..key).filter(|&k| !is_black_key(k)).count()
 }
 
-/// 黑键中心相对白键缝的横向偏移：C♯/F♯ 靠左、D♯/A♯ 靠右、G♯ 居中。
+/// 黑键中心相对白键缝的横向偏移：C#/F# 靠左、D#/A# 靠右、G# 居中。
 fn black_shift(pc: u8) -> f32 {
     match pc {
         1 | 6 => -BLACK_SHIFT,
@@ -570,7 +570,7 @@ fn note_frequency(midi: u8) -> f64 {
     440.0 * 2.0_f64.powf((f64::from(midi) - 69.0) / 12.0)
 }
 
-/// midi 音号 → 键名（覆盖 C3–B5；范围外 "?"）。
+/// midi 音号 -> 键名（覆盖 C3–B5；范围外 "?"）。
 fn note_name(midi: u8) -> &'static str {
     if (FIRST_MIDI..=LAST_MIDI).contains(&midi) {
         KEY_NAMES[(midi - FIRST_MIDI) as usize]
@@ -579,7 +579,7 @@ fn note_name(midi: u8) -> &'static str {
     }
 }
 
-/// MIDI 音号 → 键下标（0..36）。歌曲音高全部在 C3–B5 内。
+/// MIDI 音号 -> 键下标（0..36）。歌曲音高全部在 C3–B5 内。
 fn key_index_for_midi(midi: u8) -> usize {
     (midi - FIRST_MIDI) as usize
 }
@@ -592,7 +592,7 @@ fn gate_len(dur_beats: f64) -> f64 {
 /// 单条音在时刻 `t` 的**显示**包络因子（起音 × 释放 × 增益）。
 ///
 /// 起音/释放段按 [`ENVELOPE_SLOWMO`] 拉长（等价于把时间按 `time / 20` 求值：
-/// 起音 15 ms → 画面上 300 ms，释放 25 ms → 500 ms），音的开始/停止时刻仍按真实时间；
+/// 起音 15 ms -> 画面上 300 ms，释放 25 ms -> 500 ms），音的开始/停止时刻仍按真实时间；
 /// 音频侧只看 [`Simulation::sound`]，不受影响。
 fn tone_envelope(record: &ToneRecord, t: f64) -> f64 {
     if t < record.start {
@@ -626,9 +626,9 @@ fn tone_envelope(record: &ToneRecord, t: f64) -> f64 {
 /// value(x) = gain · env(time) · sin(TAU · f · (x_ms / 1000) − TAU · SLOW_PHASE_HZ · time)
 /// ```
 ///
-/// - **空间频率用真实频率 f** → 波长在屏幕上 ∝ 1/f，音高差异依然看得见；
-/// - **相位随时间单调推进** → 波峰单向缓慢横移（每 4 秒走过一个波长）；
-/// - **幅度取显示包络**（起音/释放按 [`ENVELOPE_SLOWMO`] 放慢）→ 起音与释放在图上看得见。
+/// - **空间频率用真实频率 f** -> 波长在屏幕上 正比于 1/f，音高差异依然看得见；
+/// - **相位随时间单调推进** -> 波峰单向缓慢横移（每 4 秒走过一个波长）；
+/// - **幅度取显示包络**（起音/释放按 [`ENVELOPE_SLOWMO`] 放慢）-> 起音与释放在图上看得见。
 fn traveling_value(record: &ToneRecord, x_ms: f64, time: f64) -> f64 {
     let phase = TAU * SLOW_PHASE_HZ * time;
     tone_envelope(record, time) * (TAU * record.frequency * (x_ms / 1000.0) - phase).sin()
@@ -644,7 +644,7 @@ fn series_points(window: f64, sample: impl Fn(f64) -> f64) -> Vec<[f64; 2]> {
         .collect()
 }
 
-/// 松开琴键后的回弹曲线 u(r)，r 为松开后经过的时间占 [`SPRING_SECS`] 的比例（∈ [0,1]）：
+/// 松开琴键后的回弹曲线 u(r)，r 为松开后经过的时间占 [`SPRING_SECS`] 的比例（ in  [0,1]）：
 /// u(0) = 0（键顶仍在按下位置）、u(0.5) = 1.2（轻微过冲）、u(1) = 1（停在静止高度）；
 /// 峰值 ≈1.2008 @ r ≈ 0.516。u 在 [0,1] 上连续，从 0 连续上升（无跳变）。
 fn spring_u(r: f64) -> f64 {
@@ -1322,8 +1322,8 @@ impl Simulation for PianoWaveSim {
         Err(SimError::UnknownAction(id.to_owned()))
     }
 
-    /// 主画布主键指针：按下命中琴键 → 按下该键；按住拖到别的键 → 旧键松开、
-    /// 新键按下（离开键盘 → 松开）；松开 → 松开手动键。
+    /// 主画布主键指针：按下命中琴键 -> 按下该键；按住拖到别的键 -> 旧键松开、
+    /// 新键按下（离开键盘 -> 松开）；松开 -> 松开手动键。
     fn scene_pointer(&mut self, phase: PointerPhase, ray_origin: Vec3, ray_dir: Vec3) {
         let hit = pick_key(ray_origin, ray_dir);
         match phase {
@@ -1366,7 +1366,7 @@ impl Simulation for PianoWaveSim {
     }
 
     /// 从键盘前上方俯视：yaw 0，pitch ≈ 0.85，看向键盘中心 (0, 15, 0)，
-    /// 距离按 120.6 宽自动留白（230 → 800×600 视口里约占一半宽）。
+    /// 距离按 120.6 宽自动留白（230 -> 800×600 视口里约占一半宽）。
     fn initial_view(&self) -> Option<CameraPreset> {
         Some(CameraPreset {
             yaw: 0.0,
@@ -1616,7 +1616,7 @@ mod tests {
             }
             assert_eq!(readout(&sim, "和弦"), expected, "t={t}");
         }
-        // 旋律非和弦音叠上去 → 未识别（C 和弦 + B4 = C E G B）
+        // 旋律非和弦音叠上去 -> 未识别（C 和弦 + B4 = C E G B）
         let mut clash = PianoWaveSim::new();
         clash.trigger_action("play_song").unwrap();
         for _ in 0..215 {
@@ -1693,7 +1693,7 @@ mod tests {
         assert!(ys.iter().all(|y| y.is_finite() && y.abs() <= 0.30 + 1e-9));
         assert!(ys.iter().any(|y| y.abs() > 0.25));
         let crossings = crossing_count(&ys);
-        // 固定 10 ms 窗口：392 Hz × 10 ms = 3.92 个周期 → 过零 7–9 次
+        // 固定 10 ms 窗口：392 Hz × 10 ms = 3.92 个周期 -> 过零 7–9 次
         assert!(
             (7..=9).contains(&crossings),
             "392 Hz × 10 ms = 3.92 周期，过零 {crossings}"
@@ -2236,7 +2236,7 @@ mod tests {
         assert_eq!(sim.metadata(), catalog[index].metadata);
     }
 
-    /// 相邻过零点的平均间距（ms）：行波的半周期，∝ 1/f（驻波看不出这个）。
+    /// 相邻过零点的平均间距（ms）：行波的半周期，正比于 1/f（驻波看不出这个）。
     fn half_period_ms(points: &[[f64; 2]]) -> f64 {
         let xs: Vec<f64> = points
             .windows(2)
@@ -2339,7 +2339,7 @@ mod tests {
         assert!((c3_cycles - 1.31).abs() < 0.05, "C3 周期数 {c3_cycles}");
         assert!(c3_cycles < c4_cycles * 0.6);
         // 按住所有 36 个键（白/黑、低/高八度）：都是 Waveform 单条实线，同一 10 ms 窗口，
-        // 半周期（波长）各不相同且与 1/(2f) 相符 → 没有两个键画出相同的波长/疏密。
+        // 半周期（波长）各不相同且与 1/(2f) 相符 -> 没有两个键画出相同的波长/疏密。
         let mut measured = Vec::with_capacity(KEY_COUNT);
         for (key, name) in KEY_NAMES.iter().enumerate() {
             let mut one = PianoWaveSim::new();
@@ -2571,7 +2571,7 @@ mod tests {
             }
         }
         sim.step(0.05);
-        sim.step(0.05); // 累计 ≥ SPRING_SECS → 静止
+        sim.step(0.05); // 累计 ≥ SPRING_SECS -> 静止
         assert_eq!(scene_top_z(&sim, c4), WHITE_TOP);
         // 黑键同理：下沉、回弹、过冲、静止
         let cs4 = key_index_for_midi(61);
@@ -2715,7 +2715,7 @@ mod tests {
 
     #[test]
     fn held_wave_wavelength_scales_with_pitch() {
-        // 按住时行波的空间频率是真实 f：半周期（相邻过零间距）∝ 1/f。
+        // 按住时行波的空间频率是真实 f：半周期（相邻过零间距）正比于 1/f。
         let half_period = |midi: u8| -> f64 {
             let mut sim = PianoWaveSim::new();
             pointer_press(&mut sim, key_index_for_midi(midi));
@@ -2766,12 +2766,12 @@ mod tests {
             "x 跨度应恒为固定窗口 {expected_ms} ms，实际 {span_ms} ms"
         );
         let crossings = crossing_count(&points.iter().map(|p| p[1]).collect::<Vec<_>>());
-        // C4 261.6 Hz × 10 ms ≈ 2.62 个周期 → 5（或 6）次过零
+        // C4 261.6 Hz × 10 ms ≈ 2.62 个周期 -> 5（或 6）次过零
         assert!(
             (4..=6).contains(&crossings),
             "C4 × 10 ms ≈ 2.62 周期，过零 {crossings}"
         );
-        // A4 的周期更短 → 同样的固定窗口里周期更多（440 Hz × 10 ms = 4.4 个周期 → 8–9 次过零）
+        // A4 的周期更短 -> 同样的固定窗口里周期更多（440 Hz × 10 ms = 4.4 个周期 -> 8–9 次过零）
         let mut a = PianoWaveSim::new();
         pointer_press(&mut a, key_index_for_midi(69));
         for _ in 0..4 {
@@ -2889,7 +2889,7 @@ mod tests {
     fn oscilloscope_shows_attack_envelope() {
         let mut sim = PianoWaveSim::new();
         pointer_press(&mut sim, key_index_for_midi(60));
-        // 画面上的起音被 ENVELOPE_SLOWMO = 20 放慢：15 ms → 300 ms。
+        // 画面上的起音被 ENVELOPE_SLOWMO = 20 放慢：15 ms -> 300 ms。
         // 每 15 ms 采一格，共 20 格走完慢放起音。
         let mut amps = Vec::new();
         for _ in 0..20 {
@@ -2900,7 +2900,7 @@ mod tests {
         for w in amps.windows(2) {
             assert!(w[1] > w[0], "起音幅度应递增：{amps:?}");
         }
-        // 真实 15 ms 时慢放起音只走完 1/20 → 幅度仍接近 0（旧行为这里已是满幅）
+        // 真实 15 ms 时慢放起音只走完 1/20 -> 幅度仍接近 0（旧行为这里已是满幅）
         assert!(
             amps[0] < 0.05,
             "慢放起音：真实 15 ms 时幅度仍应接近 0：{}",
@@ -2918,7 +2918,7 @@ mod tests {
             "300 ms 应接近满幅 {KEY_GAIN}：{}",
             amps[19]
         );
-        // 松开：释放段同样放慢 20 倍（25 ms → 500 ms）；音频侧立刻停。
+        // 松开：释放段同样放慢 20 倍（25 ms -> 500 ms）；音频侧立刻停。
         pointer_release(&mut sim); // 松开（t = 300 ms）
         assert!(
             sim.sound().unwrap().tones.is_empty(),
@@ -2938,7 +2938,7 @@ mod tests {
         for w in decay.windows(2) {
             assert!(w[1] < w[0], "释放段幅度应衰减：{decay:?}");
         }
-        sim.step(0.03); // 松开后 505 ms ≥ 25 ms × 20 → 完全衰减
+        sim.step(0.03); // 松开后 505 ms ≥ 25 ms × 20 -> 完全衰减
         assert_eq!(
             wave_amplitude(&sim.wave_series()),
             0.0,
@@ -3077,7 +3077,7 @@ mod tests {
         let blacks: Vec<usize> = (0..KEY_COUNT).filter(|&k| is_black_key(k)).collect();
         assert_eq!(whites.len(), 21);
         assert_eq!(blacks.len(), 15);
-        // 键 → MIDI 与音级分类：白键 C D E F G A B，黑键 C♯ D♯ F♯ G♯ A♯
+        // 键 -> MIDI 与音级分类：白键 C D E F G A B，黑键 C# D# F# G# A#
         for (key, name) in KEY_NAMES.iter().enumerate() {
             let midi = key_midi(key);
             assert_eq!(midi, FIRST_MIDI + key as u8);
@@ -3085,9 +3085,9 @@ mod tests {
             let pc = midi % 12;
             assert_eq!(is_black_key(key), matches!(pc, 1 | 3 | 6 | 8 | 10));
             if is_black_key(key) {
-                assert!(name.contains('♯'), "{name}");
+                assert!(name.contains('#'), "{name}");
             } else {
-                assert!(!name.contains('♯'), "{name}");
+                assert!(!name.contains('#'), "{name}");
                 assert!(matches!(pc, 0 | 2 | 4 | 5 | 7 | 9 | 11));
             }
         }
@@ -3095,24 +3095,24 @@ mod tests {
         assert!((note_frequency(48) - 130.81).abs() < 0.01);
         assert!((note_frequency(83) - 987.77).abs() < 0.01);
         assert_eq!(note_frequency(69), 440.0);
-        // 名称 C3..B5 / C♯3..A♯5
+        // 名称 C3..B5 / C#3..A#5
         assert_eq!(KEY_NAMES[0], "C3");
         assert_eq!(KEY_NAMES[12], "C4");
         assert_eq!(KEY_NAMES[24], "C5");
         assert_eq!(KEY_NAMES[35], "B5");
-        assert_eq!(KEY_NAMES[1], "C♯3");
-        assert_eq!(KEY_NAMES[3], "D♯3");
-        assert_eq!(KEY_NAMES[6], "F♯3");
-        assert_eq!(KEY_NAMES[8], "G♯3");
-        assert_eq!(KEY_NAMES[10], "A♯3");
-        assert_eq!(KEY_NAMES[13], "C♯4");
-        assert_eq!(KEY_NAMES[15], "D♯4");
-        assert_eq!(KEY_NAMES[18], "F♯4");
-        assert_eq!(KEY_NAMES[20], "G♯4");
-        assert_eq!(KEY_NAMES[22], "A♯4");
-        assert_eq!(KEY_NAMES[25], "C♯5");
-        assert_eq!(KEY_NAMES[34], "A♯5");
-        assert_eq!(note_name(61), "C♯4");
+        assert_eq!(KEY_NAMES[1], "C#3");
+        assert_eq!(KEY_NAMES[3], "D#3");
+        assert_eq!(KEY_NAMES[6], "F#3");
+        assert_eq!(KEY_NAMES[8], "G#3");
+        assert_eq!(KEY_NAMES[10], "A#3");
+        assert_eq!(KEY_NAMES[13], "C#4");
+        assert_eq!(KEY_NAMES[15], "D#4");
+        assert_eq!(KEY_NAMES[18], "F#4");
+        assert_eq!(KEY_NAMES[20], "G#4");
+        assert_eq!(KEY_NAMES[22], "A#4");
+        assert_eq!(KEY_NAMES[25], "C#5");
+        assert_eq!(KEY_NAMES[34], "A#5");
+        assert_eq!(note_name(61), "C#4");
         assert_eq!(note_name(60), "C4");
         // 键盘几何常量
         assert!((KEYBOARD_WIDTH - 120.6).abs() < 1e-4);
@@ -3215,14 +3215,14 @@ mod tests {
         assert_eq!(readout(&sim, "正在响的音"), "C4");
         assert_eq!(scene_lit_keys(&sim), vec![c4]);
         assert_eq!(sim.lit_keys().iter().filter(|&&on| on).count(), 1);
-        // 松开 → 无声、读数清空、回弹开始
+        // 松开 -> 无声、读数清空、回弹开始
         pointer_release(&mut sim);
         assert!(sim.sound().unwrap().tones.is_empty());
         assert_eq!(readout(&sim, "正在响的音"), "—");
         assert!(scene_lit_keys(&sim).is_empty());
         assert_eq!(sim.held_key, None);
         assert!(sim.key_released_at[c4].is_some(), "松开应记录回弹时刻");
-        // 命中黑键 C♯4：277.18 Hz，名字 C♯4
+        // 命中黑键 C#4：277.18 Hz，名字 C#4
         let (origin, dir) = key_top_ray(cs4);
         sim.scene_pointer(PointerPhase::Press, origin, dir);
         let tones = sim.sound().unwrap().tones;
@@ -3232,7 +3232,7 @@ mod tests {
             "{}",
             tones[0].frequency
         );
-        assert_eq!(readout(&sim, "正在响的音"), "C♯4");
+        assert_eq!(readout(&sim, "正在响的音"), "C#4");
         assert_eq!(scene_lit_keys(&sim), vec![cs4]);
         pointer_release(&mut sim);
         assert!(sim.sound().unwrap().tones.is_empty());
@@ -3274,12 +3274,12 @@ mod tests {
             "同一键重复 Drag 不应重启音"
         );
         assert_eq!(sim.sound().unwrap().tones.len(), 1);
-        // 拖到键盘外 → 松开
+        // 拖到键盘外 -> 松开
         sim.scene_pointer(PointerPhase::Drag, Vec3::new(200.0, 15.0, 100.0), down);
         assert!(sim.sound().unwrap().tones.is_empty());
         assert_eq!(sim.held_key, None);
         assert!(scene_lit_keys(&sim).is_empty());
-        // 按空白处 → 无声
+        // 按空白处 -> 无声
         sim.scene_pointer(PointerPhase::Press, Vec3::new(200.0, 15.0, 100.0), down);
         assert!(sim.sound().unwrap().tones.is_empty());
         assert_eq!(sim.held_key, None);
@@ -3333,7 +3333,7 @@ mod tests {
         let mut sim = PianoWaveSim::new();
         sim.scene_pointer(PointerPhase::Press, origin, down);
         assert_eq!(sim.held_key, Some(cs4));
-        assert_eq!(readout(&sim, "正在响的音"), "C♯4");
+        assert_eq!(readout(&sim, "正在响的音"), "C#4");
         assert_eq!(scene_lit_keys(&sim), vec![cs4]);
         pointer_release(&mut sim);
         // 同一 x 但在黑键前端之前（y < BLACK_Y0）命中下方白键
@@ -3487,16 +3487,16 @@ mod tests {
         assert_eq!(label(&[60, 65, 69]), "F 大三和弦 (F major)");
         assert_eq!(label(&[50, 55, 59]), "G 大三和弦 (G major)");
         assert_eq!(label(&[60, 64, 69]), "A 小三和弦 (A minor)");
-        // 不是恰好三和弦 → 未识别
+        // 不是恰好三和弦 -> 未识别
         assert_eq!(label(&[48, 52, 55, 59]), "未识别"); // C E G B
-        assert_eq!(label(&[48, 52, 56]), "未识别"); // C E G♯
+        assert_eq!(label(&[48, 52, 56]), "未识别"); // C E G#
         assert_eq!(label(&[60]), "未识别"); // 单音
         assert_eq!(label(&[48, 52]), "未识别"); // 两音
         assert_eq!(label(&[60, 62, 64]), "未识别"); // C D E
-        // 没有声音 → —
+        // 没有声音 -> —
         let empty = PianoWaveSim::new();
         assert_eq!(readout(&empty, "和弦"), "—");
-        // 手动按住单键 → 未识别；松开 → —
+        // 手动按住单键 -> 未识别；松开 -> —
         let mut manual = PianoWaveSim::new();
         pointer_press(&mut manual, key_index_for_midi(60));
         assert_eq!(readout(&manual, "和弦"), "未识别");

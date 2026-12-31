@@ -45,7 +45,7 @@ const ACTIONS_MIX: [ActionSpec; 1] = [ActionSpec {
     description: "切回棱镜分光：一束白光射进三棱镜，被分解成七色彩带",
 }];
 
-/// Seven spectral colours ordered red → violet.
+/// Seven spectral colours ordered red -> violet.
 pub(crate) const SPECTRUM: [(Rgba, &str); 7] = [
     (Rgba::rgb(239, 68, 68), "红 (red)"),
     (Rgba::rgb(249, 115, 22), "橙 (orange)"),
@@ -109,7 +109,7 @@ fn refractive_index(index: usize, dispersion: f64) -> f64 {
     N_BASE + N_SPREAD * dispersion * (index as f64 / 6.0)
 }
 
-/// Unit normal of the face `from → to` pointing into the prism.
+/// Unit normal of the face `from -> to` pointing into the prism.
 fn inward_normal(from: (f64, f64), to: (f64, f64)) -> (f64, f64) {
     let edge = sub(to, from);
     let normal = normalize((edge.1, -edge.0));
@@ -130,7 +130,7 @@ fn inward_normal(from: (f64, f64), to: (f64, f64)) -> (f64, f64) {
 /// `normal · direction < 0`) and `eta` is the ratio `n_from / n_to`. Total
 /// internal reflection is clamped to the grazing direction (`k = 0`) so the
 /// trace always stays finite; at the pinned geometry the critical angle is
-/// reached for n ≳ 1.527 (yellow → violet at dispersion 1.0).
+/// reached for n >= 1.527 (yellow -> violet at dispersion 1.0).
 fn refract(direction: (f64, f64), normal: (f64, f64), eta: f64) -> (f64, f64) {
     let cos_i = -dot(direction, normal);
     let k = 1.0 - eta * eta * (1.0 - cos_i * cos_i);
@@ -143,7 +143,7 @@ fn refract(direction: (f64, f64), normal: (f64, f64), eta: f64) -> (f64, f64) {
 }
 
 /// Intersection of the ray `entry + t · dir` with the right face segment
-/// A → C, clamped defensively so degenerate input still yields a finite point
+/// A -> C, clamped defensively so degenerate input still yields a finite point
 /// on the face.
 fn intersect_right_face(
     entry: (f64, f64),
@@ -210,7 +210,7 @@ pub(crate) struct SpectrumRay {
 pub(crate) struct SpectrumTrace {
     /// Effective dispersion (finite, clamped to 0..=2).
     pub(crate) dispersion: f64,
-    /// Seven rays ordered red → violet.
+    /// Seven rays ordered red -> violet.
     pub(crate) rays: Vec<SpectrumRay>,
     /// Deviation angle of the red ray in degrees.
     pub(crate) red_deviation_deg: f64,
@@ -225,8 +225,8 @@ pub(crate) struct SpectrumTrace {
 /// The incident white ray starts at `RAY_START` and travels up-right at
 /// `RAY_ANGLE_DEG` into the left face of the prism (near the minimum-deviation
 /// arrangement, so no colour suffers total internal reflection); each colour
-/// refracts into the glass (n = 1 → n_i), crosses to the right face, refracts
-/// out (n_i → 1) and lands on the screen at `x = SCREEN_X`.
+/// refracts into the glass (n = 1 -> n_i), crosses to the right face, refracts
+/// out (n_i -> 1) and lands on the screen at `x = SCREEN_X`.
 pub(crate) fn trace_spectrum(dispersion: f64) -> SpectrumTrace {
     let dispersion = if dispersion.is_finite() {
         dispersion.clamp(DISPERSION_MIN, DISPERSION_MAX)
@@ -256,11 +256,11 @@ pub(crate) fn trace_spectrum(dispersion: f64) -> SpectrumTrace {
     let mut deviations = Vec::with_capacity(SPECTRUM.len());
     for (index, (color, _)) in SPECTRUM.iter().enumerate() {
         let n = refractive_index(index, dispersion);
-        // Air → glass at the left face.
+        // Air -> glass at the left face.
         let d_inside = refract(d_in, left_normal, 1.0 / n);
-        // Straight through the glass to the right face A → C.
+        // Straight through the glass to the right face A -> C.
         let exit = intersect_right_face(entry, d_inside, right_edge, right_len_sq);
-        // Glass → air at the right face.
+        // Glass -> air at the right face.
         let right_normal = if dot(right_inward, d_inside) < 0.0 {
             right_inward
         } else {
@@ -298,9 +298,9 @@ pub(crate) fn trace_spectrum(dispersion: f64) -> SpectrumTrace {
 /// coloured beams back into white light.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Mode {
-    /// White light through the prism → seven colours on the screen.
+    /// White light through the prism -> seven colours on the screen.
     Split,
-    /// Seven coloured beams converging through a lens → white light.
+    /// Seven coloured beams converging through a lens -> white light.
     Mix,
 }
 
@@ -387,7 +387,7 @@ impl Simulation for PrismSim {
             .collect();
         let chart = Chart {
             title: "七色光的折射率（色散）".to_owned(),
-            x_label: "颜色（红 0 → 紫 6，顺序）".to_owned(),
+            x_label: "颜色（红 0 -> 紫 6，顺序）".to_owned(),
             y_label: "折射率 n".to_owned(),
             series: vec![Series {
                 name: "折射率 n".to_owned(),
@@ -517,12 +517,12 @@ mod tests {
         assert!(trace.violet_deviation_deg > trace.red_deviation_deg);
         assert!((trace.screen_z[6] - trace.screen_z[0]).abs() >= 1.5);
 
-        // Red → violet bends further, so the screen hits move strictly down
+        // Red -> violet bends further, so the screen hits move strictly down
         // (decreasing z) in the fixed geometry.
         for pair in trace.screen_z.windows(2) {
             assert!(
                 pair[1] < pair[0] - 1e-4,
-                "screen z must decrease strictly red→violet: {:?}",
+                "screen z must decrease strictly red->violet: {:?}",
                 trace.screen_z
             );
         }
@@ -605,7 +605,7 @@ mod tests {
         let out = sim.output();
         let chart = out.chart.expect("chart");
         assert_eq!(chart.title, "七色光的折射率（色散）");
-        assert_eq!(chart.x_label, "颜色（红 0 → 紫 6，顺序）");
+        assert_eq!(chart.x_label, "颜色（红 0 -> 紫 6，顺序）");
         assert_eq!(chart.y_label, "折射率 n");
         assert_eq!(chart.y_range, Some((1.45, 1.65)));
         assert!(chart.reference_lines.is_empty());
@@ -623,7 +623,7 @@ mod tests {
         assert!((series.points[0][1] - 1.50).abs() < 1e-12);
         assert!((series.points[6][1] - 1.60).abs() < 1e-12);
 
-        // dispersion = 2.0 → endpoints 1.50 and 1.70.
+        // dispersion = 2.0 -> endpoints 1.50 and 1.70.
         assert_eq!(sim.param_set_mut().set(PARAM_DISPERSION, 2.0).unwrap(), 2.0);
         let chart = sim.output().chart.expect("chart");
         let points = &chart.series[0].points;
@@ -733,7 +733,7 @@ mod tests {
                 );
                 assert!((ray.entry.x - (-2.327)).abs() < 0.01);
                 assert!((ray.entry.z - 10.976).abs() < 0.01);
-                // Exit point lies on the right face A(0,15) → C(5.5,5.5).
+                // Exit point lies on the right face A(0,15) -> C(5.5,5.5).
                 let s = ray.exit.x / 5.5;
                 assert!(
                     (0.0..=1.0).contains(&s),

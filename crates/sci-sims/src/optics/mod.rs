@@ -23,7 +23,7 @@ pub(crate) const METADATA: SimMetadata = SimMetadata {
     ],
     summary: "左边的物体发出水平光线，被潜望镜的上镜反射 90° 竖直向下，再被下镜反射 90° 水平向右，从目镜射进右边的眼睛；两面镜子都与水平面成 45° 时入射角 = 反射角 = 45°。",
     hint: "拖动「镜子角度 (mirror angle)」滑块改变两面平行平面镜的倾角：只有接近 45° 时，光线经上镜、下镜两次反射才能恰好从目镜射入眼睛；角度偏离后光线会打在管壁上被挡住。也可以点「对准 45° (align)」按钮一键恢复。",
-    note: "小知识：光的反射定律 (law of reflection) 指出，反射光线、入射光线和法线在同一平面内，反射光线与入射光线分居法线两侧，而且反射角等于入射角 (reflection angle = incidence angle)。光在同种均匀介质中沿直线传播，所以本模拟用直线段追踪光线：物体 → 上镜 → 下镜 → 眼睛。潜望镜利用两面互相平行的 45° 平面镜，让光线经过两次 90° 转折后回到原来的水平方向，这样人在低处就能看到高墙或障碍物后面的物体——潜艇、坦克和战壕里的观察镜都用到这个原理。教学简化：镜面是理想平面镜，不模拟折射、像差和光在玻璃里的微小偏折，也不演示像的倒正与左右变换。",
+    note: "小知识：光的反射定律 (law of reflection) 指出，反射光线、入射光线和法线在同一平面内，反射光线与入射光线分居法线两侧，而且反射角等于入射角 (reflection angle = incidence angle)。光在同种均匀介质中沿直线传播，所以本模拟用直线段追踪光线：物体 -> 上镜 -> 下镜 -> 眼睛。潜望镜利用两面互相平行的 45° 平面镜，让光线经过两次 90° 转折后回到原来的水平方向，这样人在低处就能看到高墙或障碍物后面的物体——潜艇、坦克和战壕里的观察镜都用到这个原理。教学简化：镜面是理想平面镜，不模拟折射、像差和光在玻璃里的微小偏折，也不演示像的倒正与左右变换。",
     canvas_hint: "拖动「镜子角度」滑块改变两面镜子角度 · Shift/右键拖拽旋转视角 · 滚轮缩放 · 双击复位",
 };
 
@@ -144,7 +144,7 @@ fn to_vec3(x: f64, z: f64) -> Vec3 {
     Vec3::new(x as f32, 0.0, z as f32)
 }
 
-/// Traces the main ray (object → top mirror → lower mirror → eye) for the
+/// Traces the main ray (object -> top mirror -> lower mirror -> eye) for the
 /// given mirror angle θ in degrees.
 pub(crate) fn ray_trace(theta_deg: f64) -> RayTrace {
     let theta = theta_deg.to_radians();

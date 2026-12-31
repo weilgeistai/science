@@ -77,7 +77,7 @@ const BIRTH_GLOW_GAIN: f32 = 0.35;
 const LINK_WIDTH: f32 = 0.12;
 /// Color of the proton-transfer link.
 const COLOR_LINK: Rgba = Rgba::rgb(253, 224, 71);
-// Drift amplitudes of the free Na⁺ ions and water molecules around their
+// Drift amplitudes of the free Na+ ions and water molecules around their
 // birth spot.
 const ION_DRIFT_XY: f32 = 0.25;
 const ION_DRIFT_Z: f32 = 0.2;
@@ -114,8 +114,12 @@ const COLOR_LIQUID_SURFACE: Rgba = Rgba::rgb(148, 197, 231);
 
 const GROUND_WIDTH: f32 = 0.12;
 const RULER_TICK_WIDTH: f32 = 0.12;
-const RULER_LABEL_SIZE: f32 = 10.0;
-const RULER_MAJOR_LABEL_SIZE: f32 = 11.0;
+const RULER_LABEL_SIZE: f32 = 8.0;
+const RULER_MAJOR_LABEL_SIZE: f32 = 10.0;
+/// 标尺数字交错排成上下两行（偶数米在上、奇数米在下），相邻 1 m 的数字
+/// 不会互相重叠。
+const RULER_LABEL_Z_EVEN: f32 = -2.0;
+const RULER_LABEL_Z_ODD: f32 = -2.9;
 const BARRIER_LABEL_SIZE: f32 = 12.0;
 const STRUT_WIDTH: f32 = 0.18;
 const SPOKE_WIDTH: f32 = 0.12;
@@ -167,8 +171,13 @@ fn add_ruler(scene: &mut Scene3D, distance: f32) {
             width: RULER_TICK_WIDTH,
             dashed: false,
         });
+        let label_z = if meter.is_multiple_of(2) {
+            RULER_LABEL_Z_EVEN
+        } else {
+            RULER_LABEL_Z_ODD
+        };
         scene.labels.push(Label {
-            at: Vec3::new(x, 0.0, -2.0),
+            at: Vec3::new(x, 0.0, label_z),
             text,
             color: COLOR_RULER_LABEL,
             size: if major {
@@ -327,7 +336,7 @@ fn add_liquid(scene: &mut Scene3D) {
 }
 
 /// Molecular world inside the bottle: intact baking soda, citric acid losing
-/// its acidic hydrogens, drifting Na⁺ ions and water molecules, and the fresh
+/// its acidic hydrogens, drifting Na+ ions and water molecules, and the fresh
 /// proton-transfer links.
 fn add_bottle_molecules(sim: &CartSim, scene: &mut Scene3D) {
     for molecule in sim.soda_molecules.iter().filter(|m| m.intact) {
@@ -420,7 +429,7 @@ fn add_jet_cone(scene: &mut Scene3D) {
     }
 }
 
-/// Position of a Na⁺ ion drifting around its birth spot.
+/// Position of a Na+ ion drifting around its birth spot.
 fn sodium_ion_position(ion: &SodiumIon, time: f64) -> Vec3 {
     let t = time as f32;
     let phase = ion.phase;
@@ -585,6 +594,47 @@ mod tests {
                 (label_at(&at0, text).at.x - x).abs() < 1e-4,
                 "{text} should start at x={x}"
             );
+        }
+        // Ruler number labels alternate between two rows so adjacent 1 m
+        // labels never overlap: even meters on the upper row, odd on the lower.
+        let number_labels: Vec<&Label> = at0
+            .labels
+            .iter()
+            .filter(|l| {
+                l.text.ends_with(" m")
+                    && l.text.chars().next().is_some_and(|ch| ch.is_ascii_digit())
+            })
+            .collect();
+        assert_eq!(number_labels.len(), 13);
+        for label in &number_labels {
+            let meter: usize = label
+                .text
+                .trim_end_matches(" m")
+                .parse()
+                .expect("meter number");
+            let expected_z = if meter.is_multiple_of(2) {
+                RULER_LABEL_Z_EVEN
+            } else {
+                RULER_LABEL_Z_ODD
+            };
+            assert!(
+                (label.at.z - expected_z).abs() < 1e-4,
+                "{} should sit on its alternating row: z={}",
+                label.text,
+                label.at.z
+            );
+        }
+        for a in &number_labels {
+            for b in &number_labels {
+                if a.text != b.text && (a.at.z - b.at.z).abs() < 0.5 {
+                    assert!(
+                        (a.at.x - b.at.x).abs() >= 1.9,
+                        "same-row ruler labels overlap: {} vs {}",
+                        a.text,
+                        b.text
+                    );
+                }
+            }
         }
         // distance 0: marks 0..=12 m are inside the 12 m window -> 13 ticks.
         assert_eq!(ruler_ticks(&at0).len(), 13);
@@ -885,7 +935,7 @@ mod tests {
             );
         }
 
-        // After pouring acid and reacting for 0.3 s, soda, acid, Na⁺, water
+        // After pouring acid and reacting for 0.3 s, soda, acid, Na+, water
         // and the in-bottle CO₂ are all present and inside the bottle.
         sim.trigger_action("pour_acid").unwrap();
         for _ in 0..36 {
@@ -1045,7 +1095,7 @@ mod tests {
     fn legend_equation_and_cards_are_always_drawn() {
         let pinned = [
             "C 碳 (carbon)",
-            "反应式：柠檬酸 + 3 小苏打 →",
+            "反应式：柠檬酸 + 3 小苏打 ->",
             "柠檬酸 C₆H₈O₇",
             "小苏打 NaHCO₃",
             "二氧化碳 CO₂",
@@ -1130,21 +1180,21 @@ mod tests {
             }
         }
 
-        // Every reaction leaves one purple Na⁺ sphere drifting in the bottle.
+        // Every reaction leaves one purple Na+ sphere drifting in the bottle.
         for ion in &sim.na_ions {
             let pos = sodium_ion_position(ion, sim.time);
-            assert!(in_bottle(pos), "Na⁺ at {pos:?}");
+            assert!(in_bottle(pos), "Na+ at {pos:?}");
             assert!(
                 scene.spheres.iter().any(|s| {
                     s.color == COLOR_SODIUM
                         && (s.center - pos).length() < 1e-3
                         && (s.radius - RADIUS_NA * MOLECULE_SCALE).abs() < 1e-4
                 }),
-                "Na⁺ sphere at {pos:?}"
+                "Na+ sphere at {pos:?}"
             );
         }
 
-        // Sodium is conserved: bottle purple spheres = intact soda + free Na⁺.
+        // Sodium is conserved: bottle purple spheres = intact soda + free Na+.
         let purple = scene
             .spheres
             .iter()
@@ -1161,7 +1211,7 @@ mod tests {
             "reaction link dashed line"
         );
 
-        // Water and Na⁺ keep drifting but stay inside the bottle.
+        // Water and Na+ keep drifting but stay inside the bottle.
         let before_water: Vec<Vec3> = sim
             .water
             .iter()
@@ -1197,7 +1247,7 @@ mod tests {
                 .iter()
                 .zip(&after_ions)
                 .any(|(b, a)| (*a - *b).length() > 1e-3),
-            "Na⁺ does not drift"
+            "Na+ does not drift"
         );
         for pos in after_water.iter().chain(after_ions.iter()) {
             assert!(in_bottle(*pos), "drifted molecule left the bottle: {pos:?}");

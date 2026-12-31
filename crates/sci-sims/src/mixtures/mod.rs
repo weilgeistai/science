@@ -6,7 +6,7 @@
 //! difference, water cohesion and water–oil repulsion make them separate again
 //! with oil floating on top.
 //!
-//! Right bottle: a small NaCl crystal (alternating Na⁺ violet and Cl⁻ green
+//! Right bottle: a small NaCl crystal (alternating Na+ violet and Cl- green
 //! ions) in water. Polar water molecules are attracted to the ions and pull
 //! them off the crystal; hydration screening weakens the ionic bonds so the
 //! salt dissolves and the ions become surrounded by water.
@@ -70,9 +70,9 @@ pub const OIL_BOND_WIDTH: f32 = 0.22;
 pub const COLOR_NA: Rgba = Rgba::rgb(253, 224, 71);
 /// Chloride ion colour (green).
 pub const COLOR_CL: Rgba = Rgba::rgb(74, 222, 128);
-/// Sodium ion display radius: ionic radius Na⁺ ≈ 102 pm, about 0.57 of Cl⁻ (181 pm).
+/// Sodium ion display radius: ionic radius Na+ ≈ 102 pm, about 0.57 of Cl- (181 pm).
 pub const NA_RADIUS: f32 = 0.92;
-/// Chloride ion display radius: clearly larger than Na⁺ (0.92 / 1.62 = 0.57, matching real ionic radii).
+/// Chloride ion display radius: clearly larger than Na+ (0.92 / 1.62 = 0.57, matching real ionic radii).
 pub const CL_RADIUS: f32 = 1.62;
 /// Glass bottle line colour.
 pub const COLOR_BOTTLE: Rgba = Rgba::with_alpha(148, 197, 255, 150);

@@ -496,7 +496,7 @@ const POLYGON_POINT_EPSILON: f32 = 1e-3;
 /// magnitude is `|n| / |n|² = 1 / cos(θ/2) = sec(θ/2)` and the feather
 /// vertices sit `0.5 · feather · sec(θ/2)` away from the corner. At `θ = 120°`
 /// `sec(θ/2) = 2` (`|n|² = 0.25`); sharper corners grow without bound, and
-/// needle-like corners (`θ → 180°`, `|n|² → 0`) shoot vertices thousands of
+/// needle-like corners (`θ -> 180°`, `|n|² -> 0`) shoot vertices thousands of
 /// pixels away. Requiring `cos θ ≥ -0.5` bounds the join.
 const MIN_MITER_CORNER_DOT: f32 = -0.5;
 
@@ -1209,7 +1209,7 @@ mod tests {
             3,
             "degenerate / behind-camera polygons are skipped"
         );
-        // 远 → 近排序：最远的多边形排在最前。
+        // 远 -> 近排序：最远的多边形排在最前。
         let depths: Vec<f32> = items.iter().map(|i| i.depth).collect();
         assert!(depths[0] > depths[1] && depths[1] > depths[2]);
         let ItemKind::Polygon { points, .. } = &items[2].kind else {
@@ -1772,7 +1772,7 @@ mod tests {
         let egui::Shape::Mesh(mesh) = &shapes[0] else {
             panic!("a large sphere must use the mesh path");
         };
-        // 12 × 8 segments → 13 × 9 vertices and 12 × 8 × 2 triangles.
+        // 12 × 8 segments -> 13 × 9 vertices and 12 × 8 × 2 triangles.
         assert_eq!(mesh.vertices.len(), 13 * 9);
         assert_eq!(mesh.indices.len(), 12 * 8 * 2 * 3);
 

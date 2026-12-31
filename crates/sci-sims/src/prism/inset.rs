@@ -201,7 +201,7 @@ mod tests {
             vec![(-4.0, -2.5), (-4.0, 2.5), (4.0, -2.5), (4.0, 2.5)]
         );
 
-        // Seven coloured beams (−3.2, −1.8 + i*0.6) → origin, plus seven
+        // Seven coloured beams (−3.2, −1.8 + i*0.6) -> origin, plus seven
         // coloured dots in a row at z = −2.1.
         for (index, (color, _)) in SPECTRUM.iter().enumerate() {
             let line = inset
@@ -225,7 +225,7 @@ mod tests {
             assert!(approx(dot.center.y, 0.0));
         }
 
-        // White block on the right x∈[1.2, 3.2], z∈[−0.9, 0.9].
+        // White block on the right x in [1.2, 3.2], z in [−0.9, 0.9].
         let square = inset
             .scene
             .polygons

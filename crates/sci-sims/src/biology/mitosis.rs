@@ -45,7 +45,7 @@ pub(crate) const METADATA: SimMetadata = SimMetadata {
 
 const MAX_ROUNDS: usize = 8;
 const TARGET_CELLS: usize = 1 << MAX_ROUNDS;
-/// 分裂期（中期 → 后期 → 末期）时长：每轮在复制期结束后的 3.2 s 内完成分裂。
+/// 分裂期（中期 -> 后期 -> 末期）时长：每轮在复制期结束后的 3.2 s 内完成分裂。
 const DIVISION_SECONDS: f64 = 3.2;
 /// 一轮细胞周期总时长：复制期（`INSET_STORY_SECONDS`，10 s，子窗口完整演一遍 DNA 复制）
 /// + 分裂期（3.2 s）。主画面要等复制故事演完才进入中期并拉开姐妹染色单体。
@@ -82,7 +82,7 @@ const INSET_STORY_SECONDS: f64 = replication::REPLICATION_STORY_SECONDS;
 /// 小窗只有 180–230 px 宽，对数太多的话一对碱基的两个字母会糊成一个球；
 /// 6 对（3 个 A–T + 3 个 C–G）刚好排得开，氢键化学仍然等比例。
 const REPL_PAIRS: usize = replication::REPLICATION_PAIRS;
-/// 固定的模板链：6 个碱基 → 3 个 A–T 对 + 3 个 C–G 对（一条子分子满配 15 条氢键）。
+/// 固定的模板链：6 个碱基 -> 3 个 A–T 对 + 3 个 C–G 对（一条子分子满配 15 条氢键）。
 const REPL_TEMPLATE: [&str; REPL_PAIRS] = ["A", "T", "G", "C", "A", "C"];
 
 fn grid_dims(round: usize) -> (usize, usize) {
@@ -194,8 +194,8 @@ impl MitosisSim {
 
     /// Phase fraction within the current round (0..1).
     ///
-    /// 复制期 10 s 线性走完 p 0→0.5（间期→前期），分裂期 3.2 s 线性走完
-    /// p 0.5→1.0（中期→后期→末期）；故事恰好在 p=0.5 演完。
+    /// 复制期 10 s 线性走完 p 0->0.5（间期->前期），分裂期 3.2 s 线性走完
+    /// p 0.5->1.0（中期->后期->末期）；故事恰好在 p=0.5 演完。
     fn phase_progress(&self) -> f32 {
         let p = if self.cycle_time < INSET_STORY_SECONDS {
             0.5 * (self.cycle_time / INSET_STORY_SECONDS)
@@ -773,8 +773,8 @@ mod tests {
     #[test]
     fn stages_appear_in_order_within_a_cycle() {
         let mut sim = make_sim(1);
-        // 一轮两段：复制期 10 s（p = 0.5·t/10 → 0..0.5，间期 <0.35、前期 <0.50），
-        // 分裂期 3.2 s（p = 0.5 + 0.5·(t−10)/3.2 → 0.5..1.0，中期 <0.62、后期 <0.80、其余是末期）。
+        // 一轮两段：复制期 10 s（p = 0.5·t/10 -> 0..0.5，间期 <0.35、前期 <0.50），
+        // 分裂期 3.2 s（p = 0.5 + 0.5·(t−10)/3.2 -> 0.5..1.0，中期 <0.62、后期 <0.80、其余是末期）。
         // 取每段相位中段对应的时刻（复制期 t = 20·p；分裂期 t = 10 + 6.4·(p−0.5)）。
         let stages = [
             (3.0_f64, "间期"), // p = 0.15
@@ -855,17 +855,6 @@ mod tests {
                 }
             }
         }
-    }
-
-    /// 线段到原点的最短距离。
-    fn distance_to_origin(from: Vec3, to: Vec3) -> f32 {
-        let d = to - from;
-        let len2 = d.length_squared();
-        if len2 <= 1e-9 {
-            return from.length();
-        }
-        let t = (-from.dot(d) / len2).clamp(0.0, 1.0);
-        (from + d * t).length()
     }
 
     /// 把模拟停在特写故事的进度 q（0..1）上：故事时钟就是复制期内的 cycle_time。
@@ -1015,7 +1004,7 @@ mod tests {
 
     // ---- 小窗投影模型（复刻 sci-viz 与 sci-app，用户看到的就是这个） ----
 
-    /// 小窗窗口 → 里面 3D 场景区的像素大小。
+    /// 小窗窗口 -> 里面 3D 场景区的像素大小。
     ///
     /// `sci-app/src/simulation.rs` 的 `inset_rect` 给出 180×120 ~ 230×190 的窗口，
     /// `sci-viz/src/inset.rs` 的 `paint_inset` 再从窗口里扣掉标题（30 px）、
@@ -1076,7 +1065,7 @@ mod tests {
         (center, distance)
     }
 
-    /// 世界坐标 → 屏幕像素（复刻 `sci-viz::Camera3D::project`），返回 (x, y, 深度)。
+    /// 世界坐标 -> 屏幕像素（复刻 `sci-viz::Camera3D::project`），返回 (x, y, 深度)。
     fn project(point: Vec3, viewport: (f32, f32), target: Vec3, distance: f32) -> (f32, f32, f32) {
         let (sin_yaw, cos_yaw) = CAM_YAW.sin_cos();
         let (sin_pitch, cos_pitch) = CAM_PITCH.sin_cos();
@@ -1149,15 +1138,19 @@ mod tests {
         let sim = sim_at_inset_q(5, 0.8);
         let done = sim.output().inset.expect("inset").scene;
         assert_eq!(done.lines.iter().filter(|l| l.dashed).count(), full);
-        // 循环末端：缩成 X 形染色体剪影——四条臂在中心交叉，四个尖端落在四个对角。
+        // 循环末端：缩成 X 形染色体剪影——四条臂指向中心但两条子代 DNA 不交叉，
+        // 四个尖端落在四个对角。
         let sim = sim_at_inset_q(5, 0.999);
         let x_scene = sim.output().inset.expect("inset").scene;
         let crossing = x_scene
             .lines
             .iter()
-            .filter(|l| distance_to_origin(l.from, l.to) < 2.5)
+            .filter(|l| l.from.x * l.to.x < 0.0)
             .count();
-        assert!(crossing >= 4, "X 的四条臂应该在中心交叉：{crossing}");
+        assert_eq!(
+            crossing, 0,
+            "两条子代 DNA 不应在中心交叉：{crossing} 条线横跨左右两侧"
+        );
         let mut quadrants = std::collections::HashSet::new();
         for sphere in &x_scene.spheres {
             if sphere.radius < 0.2 {
@@ -1226,13 +1219,34 @@ mod tests {
             let (_, o) = repl_point(REPL_STRAND_O, 0, q);
             assert!((t - o).length() > 10.0, "q={q}: 两个子分子离得太近");
         }
-        // X 形阶段：两条姐妹染色单体交叉但不重合，同一条染色单体里的两条链也不重合。
+        // X 形阶段：两条子代 DNA 分居 X 的左右两侧、互不交叉（左：老链 T + 新链 N1；
+        // 右：老链 O + 新链 N2），同一条染色单体里的两条链也不重合。
         for &q in &[0.9_f32, 0.95, 0.999] {
             let (_, t) = repl_point(REPL_STRAND_T, 0, q);
             let (_, o) = repl_point(REPL_STRAND_O, 0, q);
             let (_, n1) = repl_point(REPL_STRAND_N1, 0, q);
             assert!((t - o).length() > 1.0, "q={q}: 两条姐妹染色单体重合了");
             assert!((t - n1).length() > 1.0, "q={q}: 染色单体里的两条链重合了");
+            for i in 0..REPL_PAIRS {
+                let (_, t_i) = repl_point(REPL_STRAND_T, i, q);
+                let (_, n1_i) = repl_point(REPL_STRAND_N1, i, q);
+                let (_, o_i) = repl_point(REPL_STRAND_O, i, q);
+                let (_, n2_i) = repl_point(REPL_STRAND_N2, i, q);
+                if q >= 0.999 {
+                    assert!(
+                        t_i.x < 0.0 && n1_i.x < 0.0,
+                        "q={q} i={i}: 左侧子代 DNA 越过中心"
+                    );
+                    assert!(
+                        o_i.x > 0.0 && n2_i.x > 0.0,
+                        "q={q} i={i}: 右侧子代 DNA 越过中心"
+                    );
+                }
+                assert!(
+                    (n1_i - n2_i).length() > 2.0,
+                    "q={q} i={i}: 两条新 DNA 靠得太近/交叉"
+                );
+            }
         }
     }
 
@@ -1353,7 +1367,7 @@ mod tests {
                     repl_phase_text(q)
                 );
                 if let Some(prev) = last_q {
-                    assert!(q >= prev, "同一轮复制期内故事相位倒退了：{prev} → {q}");
+                    assert!(q >= prev, "同一轮复制期内故事相位倒退了：{prev} -> {q}");
                 }
                 // 故事在复制期内单调走向 q=1（不会像旧版那样 10 s 就循环）。
                 assert!(q < 1.0, "复制期内故事还没走完：q={q}");
@@ -1642,8 +1656,8 @@ mod tests {
 
     #[test]
     fn replication_inset_phase_label_never_touches_molecules() {
-        // 阶段标签必须始终落在分子投影之外（三档窗口、整段故事 q∈[0,1)，
-        // 含 helix→摊平、摊平→配对、配对→分链、分链→X 的过渡时刻），
+        // 阶段标签必须始终落在分子投影之外（三档窗口、整段故事 q in [0,1)，
+        // 含 helix->摊平、摊平->配对、配对->分链、分链->X 的过渡时刻），
         // 并在画面内留出余量。比标签更靠近相机的球/线按深度会排在标签之后
         // 绘制，所以它们也必须和文字框保持间隙，不能盖住文字。
         let windows = [(230.0_f32, 190.0_f32), (199.0, 157.0), (180.0, 120.0)];
@@ -1731,7 +1745,7 @@ mod tests {
 
     #[test]
     fn replication_inset_is_deterministic() {
-        // 两个独立的模拟实例走一样的步数 → 输出（包含特写小窗）完全一致。
+        // 两个独立的模拟实例走一样的步数 -> 输出（包含特写小窗）完全一致。
         let mut a = make_sim(11);
         let mut b = make_sim(11);
         for _ in 0..20 {

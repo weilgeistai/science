@@ -240,7 +240,7 @@ impl WindTunnelSim {
         self.wind_speed() / SOUND_SPEED
     }
 
-    /// 世界坐标风速：滑块 25 m/s → 7.5 世界长度/秒；高速时对画面流速做上限压缩
+    /// 世界坐标风速：滑块 25 m/s -> 7.5 世界长度/秒；高速时对画面流速做上限压缩
     /// （超过 WIND_VISUAL_MAX 后不再加快画面，马赫数/阻力仍按真实滑块风速计算）。
     fn sync_wind(&mut self) {
         let speed = self.wind_speed();
@@ -267,7 +267,7 @@ impl WindTunnelSim {
             circulation: self.shed_sign as f64 * g0 as f64,
             age: 0.0,
         });
-        // 交替脱涡给试验件一个交替方向的侧向力冲量 → 物体上下震动（涡激振动）。
+        // 交替脱涡给试验件一个交替方向的侧向力冲量 -> 物体上下震动（涡激振动）。
         self.shake_vz += self.shed_sign * SHAKE_IMPULSE * wake.max(0.03);
         self.shed_sign = -self.shed_sign;
     }
@@ -1508,7 +1508,7 @@ mod tests {
             0.0,
             5.0,
         );
-        assert!(vx2 > vx * 3.0, "wind doubled → speed up");
+        assert!(vx2 > vx * 3.0, "wind doubled -> speed up");
         assert!(readout(&sim.output(), "空气阻力 (drag)").ends_with('N'));
     }
 
@@ -1806,7 +1806,7 @@ mod tests {
                 .iter()
                 .all(|l| l.from.is_finite() && l.to.is_finite())
         );
-        // 高超声速时马赫锥半角很小（M=10 → arcsin(0.1) ≈ 5.7°）。
+        // 高超声速时马赫锥半角很小（M=10 -> arcsin(0.1) ≈ 5.7°）。
         let angle = shock_angle_deg(10.0).expect("Mach 10 angle");
         assert!(angle > 5.0 && angle < 6.0, "Mach 10 angle {angle}");
         // 回到亚音速黑障消失。
