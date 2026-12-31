@@ -38,8 +38,12 @@ pub const COLOR_FILM: Rgba = Rgba::rgb(110, 190, 180);
 pub const COLOR_LATTICE_LINE: Rgba = Rgba::with_alpha(100, 116, 139, 30);
 /// 图例文字。
 pub const COLOR_LABEL: Rgba = Rgba::rgb(30, 41, 59);
-/// 盐酸小滴：钉死 RGB + 半透明（plan 要求「半透明小滴」）。
-pub const COLOR_ACID_DROPLET: Rgba = Rgba::with_alpha(190, 242, 100, 170);
+/// 主画面里 HCl 分子球的半径与 H–Cl 键长。
+const ACID_CL_RADIUS: f32 = 0.42;
+const ACID_H_RADIUS: f32 = 0.26;
+const ACID_HCL_BOND: f32 = 0.72;
+const ACID_HCL_BOND_WIDTH: f32 = 0.09;
+const COLOR_ACID_HCL_BOND: Rgba = Rgba::rgb(148, 163, 184);
 
 // ---- 钉死尺寸 ----
 /// 金属原子（Fe/Cr/Ni，锈也只变色不改半径）。
@@ -123,7 +127,6 @@ const ACID_FALL_RANGE: f64 = 4.0;
 /// 起落点在块顶上方的高度。
 const ACID_TOP_GAP: f64 = 4.3;
 /// 酸滴半径。
-const RADIUS_DROPLET: f32 = 0.35;
 /// 三颗酸滴的横向间距。
 const ACID_X_SPACING: f64 = 2.5;
 
@@ -422,7 +425,8 @@ fn push_drift_molecules(sim: &MetalRustSim, scene: &mut Scene3D) {
     }
 }
 
-/// 酸窗口内：3 颗半透明盐酸小滴从块顶上方循环落下（z 随 time·3.0 + i 循环）。
+/// 酸窗口内：3 个 HCl 分子（绿 Cl + 白 H + H–Cl 键）从块顶上方循环落下
+/// （z 随 time·3.0 + i 循环）——盐酸的分子结构在主画面里也能看见。
 fn push_acid_droplets(sim: &MetalRustSim, scene: &mut Scene3D) {
     let (_, _, top) = block_bounds(sim.material);
     for i in 0..ACID_DROPLET_COUNT {
@@ -432,10 +436,28 @@ fn push_acid_droplets(sim: &MetalRustSim, scene: &mut Scene3D) {
             0.0,
             top as f64 + ACID_TOP_GAP - phase,
         );
+        let h_offset = if i % 2 == 0 {
+            Vec3::new(ACID_HCL_BOND, 0.0, 0.28)
+        } else {
+            Vec3::new(-ACID_HCL_BOND, 0.0, 0.28)
+        };
+        let hydrogen = center + h_offset;
         scene.spheres.push(Sphere {
             center,
-            radius: RADIUS_DROPLET,
-            color: COLOR_ACID_DROPLET,
+            radius: ACID_CL_RADIUS,
+            color: COLOR_CL,
+        });
+        scene.spheres.push(Sphere {
+            center: hydrogen,
+            radius: ACID_H_RADIUS,
+            color: COLOR_H,
+        });
+        scene.lines.push(Line {
+            from: center,
+            to: hydrogen,
+            color: COLOR_ACID_HCL_BOND,
+            width: ACID_HCL_BOND_WIDTH,
+            dashed: false,
         });
     }
 }
@@ -520,10 +542,6 @@ mod tests {
         let mut scene = Scene3D::default();
         add_scene(sim, &mut scene);
         scene
-    }
-
-    fn count_color(scene: &Scene3D, color: Rgba) -> usize {
-        scene.spheres.iter().filter(|s| s.color == color).count()
     }
 
     fn count_color_radius(scene: &Scene3D, color: Rgba, radius: f32) -> usize {
@@ -1067,25 +1085,59 @@ mod tests {
     #[test]
     fn acid_droplets_appear_in_window() {
         let mut sim = sim_of(Material::CarbonSteel);
-        // 倒酸（pour_acid）-> 恰 3 颗半透明酸滴，都落在块顶上方
+        // 倒酸（pour_acid）-> 恰 3 个 HCl 分子（绿 Cl + 白 H + 键），都落在块顶上方
         sim.trigger_action("pour_acid").expect("pour");
         let scene = scene_of(&sim);
-        let drops: Vec<&Sphere> = scene
+        let tops = block_top(Material::CarbonSteel);
+        let acid_cl: Vec<&Sphere> = scene
             .spheres
             .iter()
-            .filter(|s| s.color == COLOR_ACID_DROPLET)
+            .filter(|s| s.color == COLOR_CL && (s.radius - ACID_CL_RADIUS).abs() < 1e-6)
             .collect();
-        assert_eq!(drops.len(), ACID_DROPLET_COUNT);
-        let top = block_top(Material::CarbonSteel);
-        for drop in &drops {
-            assert!((drop.radius - RADIUS_DROPLET).abs() < 1e-6);
-            assert!(drop.center.z > top, "酸滴在块顶上方：{}", drop.center.z);
+        let acid_h: Vec<&Sphere> = scene
+            .spheres
+            .iter()
+            .filter(|s| s.color == COLOR_H && (s.radius - ACID_H_RADIUS).abs() < 1e-6)
+            .collect();
+        assert_eq!(acid_cl.len(), ACID_DROPLET_COUNT, "3 个 HCl 的 Cl");
+        assert_eq!(acid_h.len(), ACID_DROPLET_COUNT, "3 个 HCl 的 H");
+        let bonds: Vec<&Line> = scene
+            .lines
+            .iter()
+            .filter(|l| {
+                l.color == COLOR_ACID_HCL_BOND && (l.width - ACID_HCL_BOND_WIDTH).abs() < 1e-6
+            })
+            .collect();
+        assert_eq!(bonds.len(), ACID_DROPLET_COUNT, "每个 HCl 一条 H–Cl 键");
+        for cl in &acid_cl {
+            assert!(cl.center.z > tops, "酸分子在块顶上方：{}", cl.center.z);
+            assert!(
+                acid_h
+                    .iter()
+                    .any(|h| (h.center - cl.center).length() < ACID_HCL_BOND + 0.3),
+                "每个 Cl 旁边都有一个 H 组成 HCl"
+            );
         }
-        // 窗口（8 s）结束 -> 酸滴消失
+        // 窗口（8 s）结束 -> 酸分子消失（场景里不再有图例之外的 Cl / H）
         steps(&mut sim, 170); // 8.5 s
         assert_eq!(sim.acid_left, 0.0);
         let scene = scene_of(&sim);
-        assert_eq!(count_color(&scene, COLOR_ACID_DROPLET), 0);
+        assert_eq!(
+            scene
+                .spheres
+                .iter()
+                .filter(|s| s.color == COLOR_CL && s.radius == ACID_CL_RADIUS)
+                .count(),
+            0
+        );
+        assert_eq!(
+            scene
+                .spheres
+                .iter()
+                .filter(|s| s.color == COLOR_H && s.radius == ACID_H_RADIUS)
+                .count(),
+            0
+        );
     }
 
     #[test]

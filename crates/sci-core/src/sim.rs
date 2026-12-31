@@ -80,6 +80,11 @@ pub trait Simulation {
         &[]
     }
 
+    /// Relative size multiplier of the auxiliary inset window (default 1.0).
+    fn inset_scale(&self) -> f32 {
+        1.0
+    }
+
     /// Executes a declared action button; the default rejects unknown ids.
     fn trigger_action(&mut self, id: &str) -> Result<(), SimError> {
         Err(SimError::UnknownAction(id.to_owned()))

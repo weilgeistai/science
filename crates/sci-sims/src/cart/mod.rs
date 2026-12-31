@@ -597,6 +597,12 @@ impl Simulation for CartSim {
         &ACTIONS
     }
 
+    /// The gas-jet inset has a wide scene (mouth ring + arrows + jet), so it
+    /// is shown in a window twice as large as the default inset.
+    fn inset_scale(&self) -> f32 {
+        2.0
+    }
+
     fn trigger_action(&mut self, id: &str) -> Result<(), SimError> {
         match id {
             ACTION_ADD_SODA => {
@@ -1060,5 +1066,11 @@ mod tests {
         let descriptor = descriptor();
         assert_eq!(descriptor.metadata.id, "co2_cart");
         assert_eq!((descriptor.factory)().metadata(), METADATA);
+    }
+
+    #[test]
+    fn cart_inset_window_is_twice_as_large() {
+        let sim = CartSim::new();
+        assert_eq!(sim.inset_scale(), 2.0, "co2_cart inset should be 2x");
     }
 }

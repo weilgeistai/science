@@ -41,6 +41,7 @@ pub fn show(ui: &mut Ui, session: &mut SimSession, dt: f64) -> bool {
     let mut speed = runner.speed();
     let mut back_clicked = false;
     let actions: Vec<ActionSpec> = runner.sim().actions().to_vec();
+    let inset_scale = runner.sim().inset_scale();
 
     egui::Panel::top("top_bar").show(ui, |ui| {
         ui.add_space(4.0);
@@ -184,7 +185,7 @@ pub fn show(ui: &mut Ui, session: &mut SimSession, dt: f64) -> bool {
             }
             deliver_scene_pointer(view, runner, input.pointer);
             if let Some(inset) = &output.inset
-                && let Some(rect) = inset_rect(canvas_rect)
+                && let Some(rect) = inset_rect(canvas_rect, inset_scale)
             {
                 inset_view.show_at(ui.ctx(), rect, inset);
             }
@@ -211,7 +212,7 @@ pub fn show(ui: &mut Ui, session: &mut SimSession, dt: f64) -> bool {
                         }
                         deliver_scene_pointer(view, runner, input.pointer);
                         if let Some(inset) = &output.inset
-                            && let Some(rect) = inset_rect(canvas_rect)
+                            && let Some(rect) = inset_rect(canvas_rect, inset_scale)
                         {
                             inset_view.show_at(ui.ctx(), rect, inset);
                         }
@@ -278,20 +279,21 @@ fn section_title(ui: &mut Ui, text: &str) {
 }
 
 /// Rect of the auxiliary inset window in the upper-right corner of the canvas.
-fn inset_rect(canvas_rect: egui::Rect) -> Option<egui::Rect> {
+fn inset_rect(canvas_rect: egui::Rect, scale: f32) -> Option<egui::Rect> {
     if !canvas_rect.width().is_finite() || !canvas_rect.height().is_finite() {
         return None;
     }
+    let scale = if scale.is_finite() && scale > 0.0 {
+        scale.clamp(0.5, 2.5)
+    } else {
+        1.0
+    };
     let margin = 14.0;
     let max_width = (canvas_rect.width() - 2.0 * margin).max(0.0);
     let max_height = (canvas_rect.height() - 2.0 * margin).max(0.0);
     // Compact window: about 1/3 smaller than before, since the crystal is framed tightly.
-    let width = (canvas_rect.width() * 0.226)
-        .clamp(180.0, 230.0)
-        .min(max_width);
-    let height = (canvas_rect.height() * 0.32)
-        .clamp(120.0, 190.0)
-        .min(max_height);
+    let width = ((canvas_rect.width() * 0.226).clamp(180.0, 230.0) * scale).min(max_width);
+    let height = ((canvas_rect.height() * 0.32).clamp(120.0, 190.0) * scale).min(max_height);
     if width < 70.0 || height < 70.0 {
         return None;
     }
@@ -2060,5 +2062,26 @@ mod tests {
             session.runner.sim().metadata().subject,
             sci_core::Subject::Chemistry
         );
+    }
+
+    #[test]
+    fn cart_inset_is_twice_the_default_window_size() {
+        let canvas = egui::Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(1200.0, 900.0));
+        let normal = inset_rect(canvas, 1.0).expect("default inset rect");
+        let doubled = inset_rect(canvas, 2.0).expect("double inset rect");
+        assert!((doubled.width() - 2.0 * normal.width()).abs() < 1e-3);
+        assert!((doubled.height() - 2.0 * normal.height()).abs() < 1e-3);
+        let catalog = sci_sims::catalog();
+        let cart = catalog
+            .iter()
+            .find(|d| d.metadata.id == "co2_cart")
+            .expect("co2_cart in catalog");
+        let sim = (cart.factory)();
+        assert_eq!(sim.inset_scale(), 2.0);
+        let other = catalog
+            .iter()
+            .find(|d| d.metadata.id == "co2_balloon")
+            .expect("co2_balloon in catalog");
+        assert_eq!((other.factory)().inset_scale(), 1.0);
     }
 }
