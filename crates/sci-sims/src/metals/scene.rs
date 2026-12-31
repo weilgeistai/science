@@ -24,8 +24,8 @@ pub const COLOR_C: Rgba = Rgba::rgb(33, 37, 41);
 pub const COLOR_CR: Rgba = Rgba::rgb(120, 170, 220);
 /// 不锈钢的镍：银白。
 pub const COLOR_NI: Rgba = Rgba::rgb(205, 210, 218);
-/// 氧（漂浮分子与图例）：红。
-pub const COLOR_O: Rgba = Rgba::rgb(239, 68, 68);
+/// 氧（漂浮分子与图例）：蓝（与水的三态一致）。
+pub const COLOR_O: Rgba = Rgba::rgb(96, 165, 250);
 /// 氢（漂浮分子与图例）：白。
 pub const COLOR_H: Rgba = Rgba::rgb(241, 245, 249);
 /// 氯（盐酸 HCl、FeCl₃ 里的 Cl）：绿。
@@ -188,7 +188,7 @@ fn push_lattice(sim: &MetalRustSim, scene: &mut Scene3D) {
     }
 }
 
-/// 每两个已氧化的表面 Fe 原子组成一个 Fe₂O₃ 分子：在它们周围画出 3 个红 O
+/// 每两个已氧化的表面 Fe 原子组成一个 Fe₂O₃ 分子：在它们周围画出 3 个蓝 O
 /// 原子与 Fe–O 键（Fe 原子本身已是红棕色锈球），直观展示「铁 + 氧气 + 水
 /// -> 三氧化二铁」的分子产物，而不只是把一个铁原子染红。
 fn push_fe2o3_products(sim: &MetalRustSim, scene: &mut Scene3D) {
@@ -393,7 +393,7 @@ fn film_drift(sim: &MetalRustSim, slot: usize) -> (Vec3, f32) {
     }
 }
 
-/// 6 个 O₂（双红球距 0.6）+ 4 个 H₂O（一红两白）。
+/// 6 个 O₂（双蓝球距 0.6）+ 4 个 H₂O（一蓝两白）。
 fn push_drift_molecules(sim: &MetalRustSim, scene: &mut Scene3D) {
     for slot in 0..DRIFT_COUNT {
         let (pos, scale) = drift_molecule(sim, slot);
@@ -544,7 +544,7 @@ mod tests {
         (BLOCK_BASE_Z + nz as f64 * a) as f32
     }
 
-    /// 漂浮分子的红球中心（图例球在 x = -28，用 x > -10 排除）。
+    /// 漂浮分子的蓝球中心（图例球在 x = -28，用 x > -10 排除）。
     fn drift_red_centers(scene: &Scene3D) -> Vec<Vec3> {
         let mut centers: Vec<Vec3> = scene
             .spheres
@@ -763,7 +763,7 @@ mod tests {
     fn drift_molecules_exist_and_move() {
         let fresh = sim_of(Material::Iron);
         let start = scene_of(&fresh);
-        // 6 个 O₂（各两球距 0.6）+ 4 个 H₂O（一红两白）：t = 0 全部满半径、在出生区
+        // 6 个 O₂（各两球距 0.6）+ 4 个 H₂O（一蓝两白）：t = 0 全部满半径、在出生区
         let reds: Vec<&Sphere> = start
             .spheres
             .iter()
@@ -791,7 +791,7 @@ mod tests {
                 sphere.center.z
             );
         }
-        // 恰 6 对相距 0.6 的红球（O₂）；配不到对的 4 个红球就是水分子 O
+        // 恰 6 对相距 0.6 的蓝球（O₂）；配不到对的 4 个蓝球就是水分子 O
         let centers: Vec<Vec3> = reds.iter().map(|s| s.center).collect();
         let (o2_midpoints, water_o) = split_o2_and_water(&centers);
         assert_eq!(o2_midpoints.len(), DRIFT_O2_COUNT, "六个 O₂");
@@ -820,7 +820,7 @@ mod tests {
         nearest_moved(&white_centers, &moved_whites, "水分子 H");
     }
 
-    /// 把红球分成 O₂ 中点（两球恰差 (0.6, 0, 0)）与剩下的水分子 O。
+    /// 把蓝球分成 O₂ 中点（两球恰差 (0.6, 0, 0)）与剩下的水分子 O。
     fn split_o2_and_water(centers: &[Vec3]) -> (Vec<Vec3>, Vec<Vec3>) {
         let mut paired = vec![false; centers.len()];
         let mut midpoints = Vec::new();
@@ -831,7 +831,7 @@ mod tests {
                     && delta.y.abs() < 1e-4
                     && delta.z.abs() < 1e-4
                 {
-                    assert!(!paired[i] && !paired[j], "每个红球只属一对");
+                    assert!(!paired[i] && !paired[j], "每个蓝球只属一对");
                     paired[i] = true;
                     paired[j] = true;
                     midpoints.push((*a + *b) * 0.5);
@@ -1098,7 +1098,7 @@ mod tests {
             assert!(guard < 500, "生锈没到 20 个原子");
         }
         let scene = scene_of(&sim);
-        // 20 个锈色 Fe -> 10 对 -> 10 个 Fe₂O₃ 分子的 30 个红 O 球和 30 条 Fe–O 键。
+        // 20 个锈色 Fe -> 10 对 -> 10 个 Fe₂O₃ 分子的 30 个蓝 O 球和 30 条 Fe–O 键。
         assert_eq!(
             count_color_radius(&scene, COLOR_O, RADIUS_RUST_O),
             30,

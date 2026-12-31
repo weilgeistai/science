@@ -3,7 +3,7 @@
 //! Two coupled layers:
 //! - **Thermodynamics** (`thermo`): stored heat `q` maps to temperature and
 //!   phase fractions using real constants; integer counts drive phase changes.
-//! - **Molecular motion** (this module): 1600 water molecules (red O + two blue H)
+//! - **Molecular motion** (this module): 1600 water molecules (blue O + two white H)
 //!   vibrate in an ice Ih lattice, flow as a liquid, or fly as a gas. Velocities
 //!   and vibration amplitudes scale with √T. All motion is deterministic for a
 //!   given seed.
@@ -38,8 +38,8 @@ const H_DISPLAY_RADIUS: f32 = 0.35;
 const BOND_DISPLAY_WIDTH: f32 = 0.20;
 const FREEZE_GLOW_DECAY_S: f32 = 0.45;
 const BEAKER_LINE_WIDTH: f32 = 0.16;
-const COLOR_OXYGEN: Rgba = Rgba::rgb(255, 255, 255);
-const COLOR_HYDROGEN: Rgba = Rgba::rgb(96, 165, 250);
+const COLOR_OXYGEN: Rgba = Rgba::rgb(96, 165, 250);
+const COLOR_HYDROGEN: Rgba = Rgba::rgb(241, 245, 249);
 const COLOR_BOND: Rgba = Rgba::rgb(203, 213, 225);
 const COLOR_BEAKER: Rgba = Rgba::with_alpha(148, 197, 255, 150);
 const COLOR_LID: Rgba = Rgba::with_alpha(203, 213, 225, 130);

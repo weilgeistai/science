@@ -6,11 +6,11 @@
 //!
 //! * **rusting** (iron / carbon steel): two Fe atoms + one O₂ + one H₂O drift
 //!   in from the right; on contact they rearrange into an Fe₂O₃ molecule
-//!   (2 rust-coloured Fe + 3 red O) while the two H leave as an H₂ molecule.
+//!   (2 rust-coloured Fe + 3 blue O) while the two H leave as an H₂ molecule.
 //! * **passivation** (stainless steel): two Cr + three O form a Cr₂O₃ cluster
 //!   against the surface; a later O₂ hits it and bounces away.
 //! * **derusting** (iron / steel during the acid window): a Fe₂O₃ cluster
-//!   (2 rust-coloured Fe + 3 red O) + 6 HCl molecules (white H + green Cl)
+//!   (2 rust-coloured Fe + 3 blue O) + 6 HCl molecules (white H + green Cl)
 //!   come in from the right; on contact the reaction Fe₂O₃ + 6HCl →
 //!   2 FeCl₃ + 3 H₂O forms 3 water molecules and 2 FeCl₃ clusters
 //!   (amber Fe + 3 green Cl each) that flow away.
@@ -56,7 +56,7 @@ const WATER_H_X: f32 = 0.30;
 const WATER_H_Z: f32 = 0.16;
 
 /// 生锈循环：2 个 Fe 在左，O₂ / H₂O 从右侧漂来；p = [`RUST_CONTACT_P`] 接触后
-/// 重排成 Fe₂O₃（2 个锈色 Fe + 3 个红 O）并放出 H₂（两个白 H 飘走）。
+/// 重排成 Fe₂O₃（2 个锈色 Fe + 3 个蓝 O）并放出 H₂（两个白 H 飘走）。
 const RUST_FE_A: Vec3 = Vec3::new(-2.15, 0.0, -0.35);
 const RUST_FE_B: Vec3 = Vec3::new(-2.15, 0.0, 0.55);
 const RUST_O_FINAL: [Vec3; 3] = [
@@ -209,7 +209,7 @@ fn water_h(o: Vec3, sign: f32) -> Vec3 {
     o + Vec3::new(WATER_H_X * sign, 0.0, WATER_H_Z)
 }
 
-/// O₂：两个红球沿 x 轴相距 [`O2_SPACING`]。
+/// O₂：两个蓝球沿 x 轴相距 [`O2_SPACING`]。
 fn push_o2(scene: &mut Scene3D, center: Vec3) {
     for sign in [-1.0_f32, 1.0] {
         push_sphere(
@@ -413,7 +413,7 @@ mod tests {
         fe
     }
 
-    /// 一对相距 0.6 的红球（O₂）的中点。
+    /// 一对相距 0.6 的蓝球（O₂）的中点。
     fn o2_midpoint(scene: &Scene3D) -> Option<Vec3> {
         let oxygens = positions(scene, COLOR_O, RADIUS_O);
         for (i, a) in oxygens.iter().enumerate() {
@@ -562,7 +562,7 @@ mod tests {
         assert!(o2_midpoint(&late).is_none(), "接触后不再有 O₂ 分子");
         assert!(waters(&late).is_empty(), "接触后不再有 H₂O 分子");
 
-        // p = 0.99：O 到达 Fe₂O₃ 的最终位置（2 个锈色 Fe + 3 个红 O）。
+        // p = 0.99：O 到达 Fe₂O₃ 的最终位置（2 个锈色 Fe + 3 个蓝 O）。
         let done = scene_at(&sim, 0.99);
         let oxygens = positions(&done, COLOR_O, RADIUS_O);
         for target in RUST_O_FINAL {
@@ -642,7 +642,7 @@ mod tests {
     #[test]
     fn acid_cycle_shows_hcl_dissolving_rust_into_water_and_fecl3() {
         let sim = derust_sim();
-        // p = 0.1：Fe₂O₃（2 锈色 Fe + 3 红 O）在左，6 个 HCl（白 H + 绿 Cl）从右侧进入
+        // p = 0.1：Fe₂O₃（2 锈色 Fe + 3 蓝 O）在左，6 个 HCl（白 H + 绿 Cl）从右侧进入
         let early = scene_at(&sim, 0.1);
         assert_eq!(count(&early, COLOR_FE_RUST, RADIUS_ATOM), 2);
         assert_eq!(count(&early, COLOR_FE, RADIUS_ATOM), 0);

@@ -1,7 +1,7 @@
 //! Mixtures simulation: oil and water do not mix (left bottle) while salt
 //! dissolves in water (right bottle), shown side by side at molecular scale.
 //!
-//! Left bottle: polar water molecules (red O + two blue H) and nonpolar oil
+//! Left bottle: polar water molecules (blue O + two white H) and nonpolar oil
 //! molecules (amber chains). Shaking emulsifies them; afterwards the density
 //! difference, water cohesion and water–oil repulsion make them separate again
 //! with oil floating on top.
@@ -51,9 +51,9 @@ pub const HOH_ANGLE_DEG: f32 = 104.5;
 /// Covalent bond width, Å.
 pub const WATER_BOND_WIDTH: f32 = 0.18;
 /// Oxygen colour (white).
-pub const COLOR_WATER_O: Rgba = Rgba::rgb(255, 255, 255);
+pub const COLOR_WATER_O: Rgba = Rgba::rgb(96, 165, 250);
 /// Hydrogen colour (blue).
-pub const COLOR_WATER_H: Rgba = Rgba::rgb(96, 165, 250);
+pub const COLOR_WATER_H: Rgba = Rgba::rgb(241, 245, 249);
 /// O–H bond colour.
 pub const COLOR_WATER_BOND: Rgba = Rgba::rgb(203, 213, 225);
 /// Oil chain colour (amber).

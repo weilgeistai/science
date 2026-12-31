@@ -40,7 +40,7 @@ pub(crate) const METADATA: SimMetadata = SimMetadata {
     ],
     summary: "在分子的世界里看酸碱反应 (acid-base reaction)：柠檬酸分子把酸性 H+ 交给小苏打分子，小苏打里的 C 和 2 个 O 重新组合成 CO₂，一个一个飞进气球。",
     hint: "先点「加小苏打 (add baking soda)」把白色小苏打分子撒进瓶底，再点「倒入柠檬酸溶液 (pour citric acid)」倒进柠檬酸分子——分子开始交换 H+，每 0.08 秒生成一个 CO₂ 分子，CO₂ 飞进瓶口的气球，气球就鼓大一点。「小苏打量 (baking soda)」滑块控制加几勺：柠檬酸固定 66 个分子（共 198 个酸性 H+），所以加得越多气球越大；最多生成 198 个 CO₂ 分子，气球就满了。",
-    note: "看懂分子：左边图例里 C 碳是灰色、O 氧是红色、H 氢是白色、Na 钠是紫色。小苏打分子 NaHCO₃ 有 6 个原子（1 C、3 O、1 H、1 Na），柠檬酸分子 C₆H₈O₇ 有 21 个原子（6 C、7 O、8 H），其中 3 个 H 是酸性的。真实的化学计量是 3 个 NaHCO₃ 加 1 个 C₆H₈O₇ 生成 3 个 CO₂——屏幕上按示意放大：1 勺小苏打 = 66 个 NaHCO₃ 分子，柠檬酸固定 66 个分子（198 个酸性 H+），最多生成 198 个 CO₂ 分子。简化的部分：小苏打反应后 Na+ 留在溶液里漂（每次反应留下一颗紫色 Na+ 离子小球）；柠檬酸失去 3 个酸性 H 后变成柠檬酸根留在溶液里；生成的水分子（红 O 白 H 的小 V 形）留在瓶底溶液里漂。右上角小窗是放大的循环特写，示意酸性 H+ 转移和 C 与 2 个 O 变成 CO₂，不逐个对应主画面里的反应。气球随 CO₂ 分子飞抵而鼓大。",
+    note: "看懂分子：左边图例里 C 碳是灰色、O 氧是蓝色、H 氢是白色、Na 钠是紫色。小苏打分子 NaHCO₃ 有 6 个原子（1 C、3 O、1 H、1 Na），柠檬酸分子 C₆H₈O₇ 有 21 个原子（6 C、7 O、8 H），其中 3 个 H 是酸性的。真实的化学计量是 3 个 NaHCO₃ 加 1 个 C₆H₈O₇ 生成 3 个 CO₂——屏幕上按示意放大：1 勺小苏打 = 66 个 NaHCO₃ 分子，柠檬酸固定 66 个分子（198 个酸性 H+），最多生成 198 个 CO₂ 分子。简化的部分：小苏打反应后 Na+ 留在溶液里漂（每次反应留下一颗紫色 Na+ 离子小球）；柠檬酸失去 3 个酸性 H 后变成柠檬酸根留在溶液里；生成的水分子（蓝 O 白 H 的小 V 形）留在瓶底溶液里漂。右上角小窗是放大的循环特写，示意酸性 H+ 转移和 C 与 2 个 O 变成 CO₂，不逐个对应主画面里的反应。气球随 CO₂ 分子飞抵而鼓大。",
     canvas_hint: "Shift/右键拖拽旋转视角 · 滚轮缩放 · 双击复位",
 };
 
@@ -1283,7 +1283,7 @@ mod tests {
         sim.step(0.04);
         assert_eq!(sim.water.len(), 1, "第一次反应留下一颗水分子");
         let out = sim.output();
-        // 反应点处画出整颗水分子：红 O 在漂移位置上，两颗白 H 分居两侧，
+        // 反应点处画出整颗水分子：蓝 O 在漂移位置上，两颗白 H 分居两侧，
         // 三个原子都在瓶内。
         for center in water_atom_centers(&sim.water[0], sim.time) {
             let sphere = out
@@ -1294,7 +1294,7 @@ mod tests {
                 .expect("水分子原子画在漂移位置上");
             assert!(
                 sphere.color == COLOR_OXYGEN || sphere.color == COLOR_HYDROGEN,
-                "水分子原子是红 O 或白 H"
+                "水分子原子是蓝 O 或白 H"
             );
             let distance =
                 (sphere.center.x * sphere.center.x + sphere.center.y * sphere.center.y).sqrt();
@@ -1361,7 +1361,7 @@ mod tests {
         let mut sim = BalloonReactionSim::new();
         sim.param_set_mut().set("soda_amount", 5.0).unwrap();
         start_reaction(&mut sim);
-        // 逐次反应核对：每反应恰好多一颗水分子（+2 白 H、+1 红 O），而场景
+        // 逐次反应核对：每反应恰好多一颗水分子（+2 白 H、+1 蓝 O），而场景
         // 的 H/O 色球总数严格守恒——消失的小苏打（1 H、3 O）与柠檬酸的酸性
         // H（1 H）正好被新的水（2 H、1 O）和新 CO₂（2 个 O）抵消。
         let mut reactions = 0;
@@ -1381,7 +1381,7 @@ mod tests {
                 assert_eq!(
                     count_color(&out.scene, COLOR_OXYGEN),
                     expected_oxygens(&sim),
-                    "第 {} 次反应后的红 O 数",
+                    "第 {} 次反应后的蓝 O 数",
                     reactions
                 );
             }

@@ -20,6 +20,8 @@ use sci_core::{
     SimError, SimMetadata, SimOutput, SimRng, Simulation, Sphere, Subject, Vec3,
 };
 
+use super::basepair::{COLOR_BACKBONE, base_color, bond_count, complement_letter};
+
 pub(crate) const METADATA: SimMetadata = SimMetadata {
     id: "bacteria",
     title: "细菌结构与抗生素机制 (Bacteria & Antibiotics)",
@@ -80,11 +82,22 @@ const MEMBRANE_BEAD_RADIUS: f32 = 0.21;
 const CYTOPLASM_POINTS: usize = 28;
 const RIBOSOME_POINTS: usize = 20;
 const DNA_POINTS: usize = 56;
-/// Double-stranded DNA: two antiparallel-ish strands winding around the
-/// nucleoid centre line with base-pair rungs between them.
-const DNA_STRAND_SEPARATION: f32 = 0.34;
+/// Nucleoid DNA is drawn smaller relative to the cell, following the detailed
+/// base-pair style of the DNA base-pairing simulation (slate backbone beads,
+/// coloured base spheres with A/T/C/G letters and dashed hydrogen bonds).
+const DNA_LOOP_SCALE: f32 = 0.75;
+const DNA_STRAND_SEPARATION: f32 = 0.46;
 const DNA_HELIX_TURNS: f32 = 5.0;
-const DNA_RUNG_STRIDE: usize = 2;
+const DNA_RUNG_STRIDE: usize = 4;
+const DNA_BACKBONE_RADIUS: f32 = 0.11;
+const DNA_BASE_RADIUS: f32 = 0.16;
+const DNA_LETTER_SIZE: f32 = 4.0;
+/// Template-strand bases along the loop (one base per visible pair).
+const DNA_TEMPLATE: [&str; 14] = [
+    "A", "T", "G", "C", "A", "T", "G", "C", "A", "T", "G", "C", "A", "T",
+];
+const COLOR_DNA_LETTER: Rgba = Rgba::rgb(15, 23, 42);
+const COLOR_DNA_HBOND: Rgba = Rgba::with_alpha(241, 245, 249, 220);
 
 const PENICILLIN_BURST_S: f32 = 2.6;
 const POLYMYXIN_LYSIS_S: f32 = 2.0;
@@ -114,10 +127,6 @@ const COLOR_MEMBRANE: Rgba = Rgba::rgb(248, 113, 113);
 const COLOR_CYTOPLASM: Rgba = Rgba::with_alpha(125, 211, 252, 150);
 const COLOR_RIBOSOME: Rgba = Rgba::rgb(192, 132, 252);
 const COLOR_DNA: Rgba = Rgba::rgb(253, 224, 71);
-/// Second strand of the double helix (amber-gold, distinct from strand A).
-const COLOR_DNA_PARTNER: Rgba = Rgba::rgb(251, 146, 60);
-/// Base-pair rungs between the two DNA strands.
-const COLOR_DNA_RUNG: Rgba = Rgba::with_alpha(241, 245, 249, 205);
 const COLOR_FLAGELLUM: Rgba = Rgba::with_alpha(226, 232, 240, 220);
 const COLOR_PHAGE: Rgba = Rgba::rgb(249, 115, 22);
 const COLOR_PHAGE_DNA: Rgba = Rgba::rgb(244, 114, 182);
@@ -136,6 +145,17 @@ enum Mode {
     Sulfa,
 }
 
+/// One visible DNA base pair: two coloured bases on the two backbones plus
+/// the number of hydrogen bonds joining them (A–T 2, C–G 3).
+#[derive(Debug, Clone, PartialEq)]
+struct DnaPair {
+    base_a: Vec3,
+    base_b: Vec3,
+    letter_a: &'static str,
+    letter_b: &'static str,
+    bonds: usize,
+}
+
 #[derive(Debug, Clone, PartialEq)]
 struct Templates {
     wall_points: Vec<Vec3>,
@@ -145,8 +165,8 @@ struct Templates {
     dna_points: Vec<Vec3>,
     /// Second DNA strand paired with `dna_points` (the first strand).
     dna_partner: Vec<Vec3>,
-    /// Base-pair rungs joining the two DNA strands.
-    dna_rungs: Vec<(Vec3, Vec3)>,
+    /// Base pairs joining the two DNA strands.
+    dna_pairs: Vec<DnaPair>,
     flagellum: Vec<Vec3>,
     pili: Vec<(Vec3, Vec3)>,
     phage_anchor: Vec3,
@@ -227,11 +247,14 @@ fn build_templates() -> Templates {
     let mut dna_centers = Vec::with_capacity(DNA_POINTS);
     for k in 0..DNA_POINTS {
         let t = k as f32 / DNA_POINTS as f32 * std::f32::consts::TAU;
-        dna_centers.push(Vec3::new(
-            3.4 * t.cos() + 0.9 * (3.0 * t).cos(),
-            0.0,
-            1.7 * (2.0 * t).sin() + 0.55 * t.sin(),
-        ));
+        dna_centers.push(
+            DNA_LOOP_SCALE
+                * Vec3::new(
+                    3.4 * t.cos() + 0.9 * (3.0 * t).cos(),
+                    0.0,
+                    1.7 * (2.0 * t).sin() + 0.55 * t.sin(),
+                ),
+        );
     }
     // Wind two strands around the nucleoid centre line so the closed loop
     // reads as a double helix: one strand on each side of the axis, crossing
@@ -250,9 +273,23 @@ fn build_templates() -> Templates {
         dna_points.push(dna_centers[k] + offset);
         dna_partner.push(dna_centers[k] - offset);
     }
-    let dna_rungs: Vec<(Vec3, Vec3)> = (0..n_dna)
+    let dna_pairs: Vec<DnaPair> = (0..n_dna)
         .step_by(DNA_RUNG_STRIDE)
-        .map(|k| (dna_points[k], dna_partner[k]))
+        .enumerate()
+        .map(|(pair_index, k)| {
+            let a = dna_points[k];
+            let b = dna_partner[k];
+            let span = (b - a).length();
+            let dir = (b - a).normalized_or(Vec3::new(0.0, 0.0, 1.0));
+            let letter_a = DNA_TEMPLATE[pair_index % DNA_TEMPLATE.len()];
+            DnaPair {
+                base_a: a + dir * (span * 0.25),
+                base_b: b - dir * (span * 0.25),
+                letter_a,
+                letter_b: complement_letter(letter_a),
+                bonds: bond_count(letter_a),
+            }
+        })
         .collect();
     let mut flagellum = Vec::with_capacity(26);
     for k in 0..=24 {
@@ -276,7 +313,7 @@ fn build_templates() -> Templates {
         ribosome_points,
         dna_points,
         dna_partner,
-        dna_rungs,
+        dna_pairs,
         flagellum,
         pili,
         phage_anchor: capsule_anchor(WALL_HALF_LEN, WALL_RADIUS, 50.0),
@@ -720,30 +757,56 @@ impl BacteriaSim {
         } else {
             Vec3::ZERO
         };
-        for (strand, color) in [
-            (&self.templates.dna_points, COLOR_DNA),
-            (&self.templates.dna_partner, COLOR_DNA_PARTNER),
-        ] {
+        // Two backbones: slate bead-and-stick chains (same style as DNA basepair).
+        for strand in [&self.templates.dna_points, &self.templates.dna_partner] {
             for i in 0..dna_len {
                 let a = strand[i] * scale + lift;
                 let b = strand[(i + 1) % dna_len] * scale + lift;
                 scene.lines.push(Line {
                     from: a,
                     to: b,
-                    color,
-                    width: 0.22,
+                    color: COLOR_BACKBONE,
+                    width: 0.14,
                     dashed: false,
+                });
+                scene.spheres.push(Sphere {
+                    center: a,
+                    radius: DNA_BACKBONE_RADIUS,
+                    color: COLOR_BACKBONE,
                 });
             }
         }
-        for &(ra, rb) in &self.templates.dna_rungs {
-            scene.lines.push(Line {
-                from: ra * scale + lift,
-                to: rb * scale + lift,
-                color: COLOR_DNA_RUNG,
-                width: 0.11,
-                dashed: false,
-            });
+        // Coloured base spheres with A/T/C/G letters and dashed hydrogen bonds.
+        for pair in &self.templates.dna_pairs {
+            let a = pair.base_a * scale + lift;
+            let b = pair.base_b * scale + lift;
+            let dir = (b - a).normalized_or(Vec3::new(0.0, 0.0, 1.0));
+            let perp = Vec3::new(-dir.z, 0.0, dir.x);
+            let inner_a = a + dir * (DNA_BASE_RADIUS * 0.85);
+            let inner_b = b - dir * (DNA_BASE_RADIUS * 0.85);
+            for j in 0..pair.bonds {
+                let offset = perp * ((j as f32 - (pair.bonds as f32 - 1.0) * 0.5) * 0.055);
+                scene.lines.push(Line {
+                    from: inner_a + offset,
+                    to: inner_b + offset,
+                    color: COLOR_DNA_HBOND,
+                    width: 0.035,
+                    dashed: true,
+                });
+            }
+            for (base, letter) in [(a, pair.letter_a), (b, pair.letter_b)] {
+                scene.spheres.push(Sphere {
+                    center: base,
+                    radius: DNA_BASE_RADIUS,
+                    color: base_color(letter),
+                });
+                scene.labels.push(Label {
+                    at: base,
+                    text: letter,
+                    color: COLOR_DNA_LETTER,
+                    size: DNA_LETTER_SIZE,
+                });
+            }
         }
         // Flagellum.
         for pair in self.templates.flagellum.windows(2) {
@@ -1190,7 +1253,11 @@ mod tests {
             "100%"
         );
         assert_eq!(readout(&output, "作用靶点 (drug target)"), "—");
-        assert_eq!(output.scene.labels.len(), 6);
+        assert_eq!(
+            output.scene.labels.len(),
+            6 + 2 * sim.templates.dna_pairs.len(),
+            "6 structure labels + one letter per DNA base"
+        );
         let chart = output.chart.as_ref().expect("chart");
         assert_eq!(chart.series.len(), 2);
         assert_eq!(chart.y_range, Some((0.0, 110.0)));
@@ -1415,41 +1482,91 @@ mod tests {
     }
 
     #[test]
-    fn nucleoid_dna_is_a_double_strand_with_base_pair_rungs() {
+    fn nucleoid_dna_is_detailed_double_strand_with_colored_base_pairs() {
         let sim = make_sim(42);
         let out = sim.output();
         let n = sim.templates.dna_points.len();
         assert_eq!(sim.templates.dna_partner.len(), n);
-        let count_color = |color: Rgba| {
+        // Backbones: two slate bead-and-stick chains (a sphere + a link per step).
+        assert_eq!(
+            out.scene
+                .spheres
+                .iter()
+                .filter(
+                    |s| s.color == COLOR_BACKBONE && (s.radius - DNA_BACKBONE_RADIUS).abs() < 1e-5
+                )
+                .count(),
+            2 * n,
+            "two backbone bead chains"
+        );
+        assert_eq!(
             out.scene
                 .lines
                 .iter()
-                .filter(|l| l.color.r == color.r && l.color.g == color.g && l.color.b == color.b)
-                .count()
-        };
-        // Two closed strands, each with one line segment per loop step.
-        assert_eq!(count_color(COLOR_DNA), n, "strand A segments");
-        assert_eq!(count_color(COLOR_DNA_PARTNER), n, "strand B segments");
-        // Base-pair rungs joining the two strands.
-        let expected_rungs = n.div_ceil(DNA_RUNG_STRIDE);
-        assert_eq!(sim.templates.dna_rungs.len(), expected_rungs);
-        assert_eq!(count_color(COLOR_DNA_RUNG), expected_rungs, "rungs");
-        // The two strands are genuinely separate: every rung spans a gap.
-        for &(a, b) in &sim.templates.dna_rungs {
-            let gap = (a - b).length();
-            assert!(
-                (gap - 2.0 * DNA_STRAND_SEPARATION).abs() < 1e-3,
-                "rung span {gap} should equal twice the helix radius"
-            );
+                .filter(|l| l.color == COLOR_BACKBONE && !l.dashed)
+                .count(),
+            2 * n,
+            "two backbone strand links"
+        );
+        // Base pairs: 14 pairs of coloured base spheres (A/T/C/G) with letters.
+        let expected_pairs = n.div_ceil(DNA_RUNG_STRIDE);
+        assert_eq!(sim.templates.dna_pairs.len(), expected_pairs);
+        let base_spheres: Vec<&Sphere> = out
+            .scene
+            .spheres
+            .iter()
+            .filter(|s| (s.radius - DNA_BASE_RADIUS).abs() < 1e-5)
+            .collect();
+        assert_eq!(base_spheres.len(), 2 * expected_pairs);
+        for letter in ["A", "T", "C", "G"] {
+            let expected = sim
+                .templates
+                .dna_pairs
+                .iter()
+                .flat_map(|p| [p.letter_a, p.letter_b])
+                .filter(|l| *l == letter)
+                .count();
+            assert!(expected > 0, "letter {letter} present");
+            let drawn = base_spheres
+                .iter()
+                .filter(|s| s.color == base_color(letter))
+                .count();
+            assert_eq!(drawn, expected, "base colour counts for {letter}");
         }
-        // Strand B is not a duplicate of strand A.
-        let differs = sim
+        // Letters: one label per base, at 4 px.
+        let letters: Vec<&Label> = out
+            .scene
+            .labels
+            .iter()
+            .filter(|l| (l.size - DNA_LETTER_SIZE).abs() < 1e-4)
+            .collect();
+        assert_eq!(letters.len(), 2 * expected_pairs);
+        assert!(
+            letters
+                .iter()
+                .all(|l| ["A", "T", "C", "G"].contains(&l.text))
+        );
+        // Complementary bases pair (A–T, G–C) with dashed hydrogen bonds.
+        for pair in &sim.templates.dna_pairs {
+            assert_eq!(pair.letter_b, complement_letter(pair.letter_a));
+            assert_eq!(pair.bonds, bond_count(pair.letter_a));
+        }
+        let expected_bonds: usize = sim.templates.dna_pairs.iter().map(|p| p.bonds).sum();
+        assert_eq!(expected_bonds, 34, "14 pairs: 4 AT×2 + … pattern");
+        let hbonds = out.scene.lines.iter().filter(|l| l.dashed).count();
+        assert_eq!(hbonds, expected_bonds, "dashed hydrogen bonds");
+        // DNA loop is scaled down relative to the cell (smaller than before).
+        let max_dna_x = sim
             .templates
             .dna_points
             .iter()
-            .zip(&sim.templates.dna_partner)
-            .all(|(a, b)| (*a - *b).length() > 0.5);
-        assert!(differs, "the two DNA strands should be distinct");
+            .chain(&sim.templates.dna_partner)
+            .map(|p| p.x.abs())
+            .fold(0.0_f32, f32::max);
+        assert!(
+            max_dna_x < 4.0,
+            "nucleoid fits inside the cell: {max_dna_x}"
+        );
     }
 
     #[test]

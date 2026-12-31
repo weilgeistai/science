@@ -34,7 +34,7 @@ mod tests {
         // Before pouring the acid: only baking soda is shown.
         let soda = build_inset(0.3, false);
         assert_eq!(soda.title, "分子特写 (molecular close-up)");
-        assert_eq!(soda.caption, "小苏打 NaHCO₃：紫 Na 灰 C 红 O 白 H");
+        assert_eq!(soda.caption, "小苏打 NaHCO₃：紫 Na 灰 C 蓝 O 白 H");
         assert!(!soda.scene.spheres.is_empty());
         // After pouring: the H+ transfer / CO₂ cycle caption and reactive mix.
         let reacting = build_inset(1.0, true);
@@ -50,7 +50,7 @@ mod tests {
         let mut sim = LiftSim::new();
         assert_eq!(
             sim.output().inset.expect("inset").caption,
-            "小苏打 NaHCO₃：紫 Na 灰 C 红 O 白 H"
+            "小苏打 NaHCO₃：紫 Na 灰 C 蓝 O 白 H"
         );
         sim.trigger_action("add_soda").unwrap();
         sim.trigger_action("pour_acid").unwrap();

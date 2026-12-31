@@ -16,7 +16,7 @@ use sci_core::{Label, Line, Rgba, Scene3D, Sphere, Vec3};
 /// Carbon atom color (CPK gray).
 pub(crate) const COLOR_CARBON: Rgba = Rgba::rgb(107, 114, 128);
 /// Oxygen atom color (CPK red).
-pub(crate) const COLOR_OXYGEN: Rgba = Rgba::rgb(239, 68, 68);
+pub(crate) const COLOR_OXYGEN: Rgba = Rgba::rgb(96, 165, 250);
 /// Hydrogen atom color (CPK white).
 pub(crate) const COLOR_HYDROGEN: Rgba = Rgba::rgb(241, 245, 249);
 /// Sodium atom color (CPK purple).
@@ -38,7 +38,7 @@ pub(crate) const DOUBLE_BOND_GAP: f32 = 0.06;
 /// Title of the molecular close-up inset.
 pub(crate) const INSET_TITLE: &str = "分子特写 (molecular close-up)";
 /// Caption of the inset while only baking soda is present.
-pub(crate) const INSET_CAPTION_SODA: &str = "小苏打 NaHCO₃：紫 Na 灰 C 红 O 白 H";
+pub(crate) const INSET_CAPTION_SODA: &str = "小苏打 NaHCO₃：紫 Na 灰 C 蓝 O 白 H";
 /// Caption of the inset once the citric acid has been poured.
 pub(crate) const INSET_CAPTION_REACTION: &str = "H+ 转移 · C 与 2 个 O 变成 CO₂（循环）";
 /// Length of one full inset loop (three reaction cycles).
@@ -788,7 +788,7 @@ mod tests {
         let scale = 1.35;
         push_water(&mut scene, anchor, scale);
         assert_eq!(scene.spheres.len(), 3, "1 个 O + 2 个 H");
-        assert_eq!(count_color(&scene, COLOR_OXYGEN), 1, "红 O");
+        assert_eq!(count_color(&scene, COLOR_OXYGEN), 1, "蓝 O");
         assert_eq!(count_color(&scene, COLOR_HYDROGEN), 2, "白 H");
         assert_eq!(scene.lines.len(), 2, "两条 O–H 键，没有 H–H 键");
         assert!(
@@ -801,7 +801,7 @@ mod tests {
             .spheres
             .iter()
             .find(|s| s.color == COLOR_OXYGEN)
-            .expect("水分子有 1 个红 O");
+            .expect("水分子有 1 个蓝 O");
         assert_eq!(oxygen.center, anchor, "O 画在锚点上");
         assert!((oxygen.radius - RADIUS_O * scale).abs() < 1e-6);
         let hydrogens: Vec<&Sphere> = scene
