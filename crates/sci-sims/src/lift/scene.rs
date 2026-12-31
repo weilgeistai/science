@@ -6,6 +6,7 @@
 
 use sci_core::{Label, Line, Polygon, Rgba, Scene3D, Sphere, Vec3};
 
+use super::molecules::{push_bicarbonate, push_citric, push_co2 as push_co2_molecule};
 use super::{CO2_CAP, FLIGHT_SECS, LiftSim};
 
 // ---- Geometry (world units, x right, z up) ----
@@ -29,31 +30,49 @@ const LEAK_HOLE_Z_OFFSET: f32 = 0.12;
 const PLUG_ARM: f32 = 0.22;
 
 /// Bottle body inside the basket.
-const BOTTLE_HALF_WIDTH: f32 = 1.0;
+const BOTTLE_HALF_WIDTH: f32 = 1.55;
 const BOTTLE_BOTTOM_OFFSET: f32 = 0.1;
-const BOTTLE_HEIGHT: f32 = 2.2;
+const BOTTLE_HEIGHT: f32 = 2.4;
 const BOTTLE_TOP_OFFSET: f32 = BOTTLE_BOTTOM_OFFSET + BOTTLE_HEIGHT;
-const BOTTLE_NECK_HALF_WIDTH: f32 = 0.22;
+const BOTTLE_NECK_HALF_WIDTH: f32 = 0.3;
 /// The bottle mouth sits this far above the basket bottom.
 const BOTTLE_MOUTH_OFFSET: f32 = 3.4;
 /// Height of the bottle label above the basket bottom.
 const BOTTLE_LABEL_Z: f32 = 2.9;
 /// Height of the lying soda powder ellipse above the basket bottom.
 const SODA_POWDER_CENTER_OFFSET: f32 = 0.36;
-const SODA_POWDER_RX: f32 = 0.62;
+const SODA_POWDER_RX: f32 = 1.1;
 const SODA_POWDER_RZ: f32 = 0.17;
 const SODA_POWDER_SEGMENTS: usize = 10;
 /// Acid liquid column inside the bottle.
-const LIQUID_HALF_WIDTH: f32 = 0.86;
+const LIQUID_HALF_WIDTH: f32 = 1.38;
 const LIQUID_BOTTOM_OFFSET: f32 = 0.3;
-const LIQUID_TOP_OFFSET: f32 = 1.55;
+const LIQUID_TOP_OFFSET: f32 = 1.85;
 /// Bubbles rising inside the bottle while the reaction runs.
 const BUBBLE_COUNT: usize = 5;
 const BUBBLE_RADIUS: f32 = 0.09;
 const BUBBLE_BOTTOM_OFFSET: f32 = 0.55;
 const BUBBLE_RISE: f32 = 1.2;
 const BUBBLE_PERIOD: f64 = 0.8;
-const BUBBLE_SPACING: f32 = 0.275;
+const BUBBLE_SPACING: f32 = 0.42;
+/// Scaled ball-and-stick molecules drawn inside the small bottle.
+const MOL_SCALE: f32 = 0.28;
+const SODA_SLOTS: [(f32, f32); 6] = [
+    (-1.02, 0.55),
+    (-1.02, 1.05),
+    (-1.02, 1.55),
+    (-0.40, 0.55),
+    (-0.40, 1.05),
+    (-0.40, 1.55),
+];
+const ACID_SLOTS: [(f32, f32); 6] = [
+    (0.38, 0.62),
+    (0.38, 1.16),
+    (0.38, 1.70),
+    (1.00, 0.62),
+    (1.00, 1.16),
+    (1.00, 1.70),
+];
 
 /// Two parallel pipe lines from the bottle mouth to the balloon bottom.
 const PIPE_HALF_GAP: f32 = 0.12;
@@ -77,7 +96,8 @@ const ROPE_TOP_HALF_GAP: f32 = 2.6;
 const ROPE_BOTTOM_HALF_GAP: f32 = 0.6;
 /// Slight lateral spread of a fresh CO₂ flight from its spawn position.
 const CO2_FLIGHT_X_SPREAD: f32 = 0.25;
-const CO2_FLIGHT_RADIUS: f32 = 0.18;
+/// Position scale of the CO₂ ball-and-stick molecule travelling up the pipe.
+const CO2_FLIGHT_SCALE: f32 = 0.30;
 /// Leaking byproduct droplets below the basket.
 const DROP_COUNT: usize = 5;
 const DROP_RADIUS: f32 = 0.18;
@@ -88,7 +108,7 @@ const DROP_SPACING: f32 = 0.28;
 
 // ---- Styling ----
 const COLOR_GROUND: Rgba = Rgba::rgb(203, 213, 225);
-const COLOR_BASKET: Rgba = Rgba::rgb(180, 138, 90);
+const COLOR_BASKET: Rgba = Rgba::with_alpha(180, 138, 90, 85);
 const COLOR_BASKET_WEAVE: Rgba = Rgba::rgb(120, 84, 48);
 const COLOR_BASKET_RIM: Rgba = Rgba::rgb(146, 105, 62);
 const COLOR_LEAK_HOLE: Rgba = Rgba::rgb(68, 64, 60);
@@ -102,7 +122,6 @@ const COLOR_PIPE: Rgba = Rgba::rgb(191, 203, 216);
 const COLOR_BALLOON: Rgba = Rgba::with_alpha(252, 165, 165, 200);
 const COLOR_BALLOON_CO2: Rgba = Rgba::rgb(191, 219, 254);
 const COLOR_ROPE: Rgba = Rgba::rgb(148, 163, 184);
-const COLOR_CO2_FLIGHT: Rgba = Rgba::rgb(186, 230, 253);
 const COLOR_DROP: Rgba = Rgba::with_alpha(125, 211, 252, 200);
 
 const COLOR_LABEL_GROUND: Rgba = Rgba::rgb(226, 232, 240);
@@ -268,6 +287,41 @@ fn add_bottle(sim: &LiftSim, scene: &mut Scene3D, height: f32) {
         });
     }
 
+    // Scaled ball-and-stick molecules inside the bottle: intact baking soda
+    // on the left, citric acid (with its remaining acidic H) on the right.
+    let bottle_z = height + BOTTLE_BOTTOM_OFFSET;
+    for (slot, molecule) in SODA_SLOTS
+        .iter()
+        .zip(sim.soda_molecules.iter().filter(|m| m.intact))
+    {
+        let jitter = Vec3::new(
+            0.025 * (sim.time as f32 * 1.3 + molecule.phase).sin(),
+            0.0,
+            0.025 * (sim.time as f32 * 1.2 + molecule.phase * 0.7).cos(),
+        );
+        push_bicarbonate(
+            scene,
+            Vec3::new(slot.0, 0.0, bottle_z + slot.1) + jitter,
+            MOL_SCALE,
+        );
+    }
+    for (slot, molecule) in ACID_SLOTS
+        .iter()
+        .zip(sim.acid_molecules.iter().filter(|m| m.protons_left > 0))
+    {
+        let jitter = Vec3::new(
+            0.02 * (sim.time as f32 * 1.1 + molecule.phase * 0.8).sin(),
+            0.0,
+            0.02 * (sim.time as f32 * 1.4 + molecule.phase).cos(),
+        );
+        push_citric(
+            scene,
+            Vec3::new(slot.0, 0.0, bottle_z + slot.1) + jitter,
+            molecule.protons_left,
+            MOL_SCALE,
+        );
+    }
+
     if sim.acid_present && (sim.can_react() || !sim.co2_flights.is_empty()) {
         let time = sim.time;
         for i in 0..BUBBLE_COUNT {
@@ -400,11 +454,7 @@ fn add_co2_flights(sim: &LiftSim, scene: &mut Scene3D, height: f32, balloon_bott
         let u = (raw * raw * (3.0 - 2.0 * raw)) as f32;
         let x = flight.start_pos.x * CO2_FLIGHT_X_SPREAD * (1.0 - u);
         let z = mouth_z + (balloon_bottom - mouth_z) * u;
-        scene.spheres.push(Sphere {
-            center: Vec3::new(x, 0.0, z),
-            radius: CO2_FLIGHT_RADIUS,
-            color: COLOR_CO2_FLIGHT,
-        });
+        push_co2_molecule(scene, Vec3::new(x, 0.0, z), CO2_FLIGHT_SCALE);
     }
 }
 
@@ -482,6 +532,7 @@ fn add_status_labels(sim: &LiftSim, scene: &mut Scene3D, height: f32) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::reaction::molecules::{COLOR_BOND, COLOR_CARBON, COLOR_SODIUM, RADIUS_C};
     use sci_core::Simulation;
 
     /// Starts the reaction: baking soda first, then citric acid.
@@ -682,7 +733,7 @@ mod tests {
         let rope = lifted
             .lines
             .iter()
-            .find(|line| line.color == COLOR_ROPE)
+            .find(|line| line.color == COLOR_ROPE && line.width == ROPE_WIDTH)
             .expect("rope");
         assert!((rope.from.z - (height + BASKET_HEIGHT)).abs() < 1e-3);
         let basket_label = lifted
@@ -712,12 +763,16 @@ mod tests {
         let mouth_z = BOTTLE_MOUTH_OFFSET;
         let bottom_z = BALLOON_CENTER_OFFSET - radius;
         let scene = sim.output().scene;
+        let flight_c_radius = RADIUS_C * CO2_FLIGHT_SCALE * 2.0;
+        let is_flight_carbon = |sphere: &Sphere| {
+            sphere.color == COLOR_CARBON
+                && (sphere.radius - flight_c_radius).abs() < 1e-4
+                && sphere.center.z >= mouth_z - 1e-3
+        };
         let flights: Vec<&Sphere> = scene
             .spheres
             .iter()
-            .filter(|sphere| {
-                sphere.color == COLOR_CO2_FLIGHT && (sphere.radius - CO2_FLIGHT_RADIUS).abs() < 1e-5
-            })
+            .filter(|s| is_flight_carbon(s))
             .collect();
         assert_eq!(flights.len(), sim.co2_flights.len());
         assert!(!flights.is_empty());
@@ -752,7 +807,7 @@ mod tests {
         let max_after = later
             .spheres
             .iter()
-            .filter(|sphere| sphere.color == COLOR_CO2_FLIGHT)
+            .filter(|sphere| is_flight_carbon(sphere))
             .map(|sphere| sphere.center.z)
             .fold(f32::MIN, f32::max);
         assert!(
@@ -894,5 +949,62 @@ mod tests {
         run_seconds(&mut ceiling, 20.0);
         assert_eq!(ceiling.height, 8.0);
         assert_scene_finite(&ceiling.output().scene, "ceiling");
+    }
+
+    #[test]
+    fn basket_is_translucent_and_bottle_draws_molecule_structures() {
+        let mut sim = LiftSim::new();
+        sim.trigger_action("add_soda").unwrap();
+        let scene = sim.output().scene;
+        let basket = scene
+            .polygons
+            .iter()
+            .find(|polygon| polygon.color == COLOR_BASKET)
+            .expect("basket body");
+        assert!(
+            basket.color.a < 255,
+            "basket poly should be translucent: {:?}",
+            basket.color
+        );
+        // Baking-soda molecules (CPK atoms + bonds) sit inside the bottle.
+        let in_bottle = |sphere: &Sphere| {
+            sphere.center.x.abs() <= BOTTLE_HALF_WIDTH + 0.1
+                && sphere.center.z >= BOTTLE_BOTTOM_OFFSET - 0.05
+                && sphere.center.z <= BOTTLE_TOP_OFFSET + 0.5
+        };
+        assert!(
+            scene
+                .spheres
+                .iter()
+                .any(|s| in_bottle(s) && s.color == COLOR_SODIUM),
+            "soda molecule Na atoms drawn inside the bottle"
+        );
+        let bonds_a = scene
+            .lines
+            .iter()
+            .filter(|l| l.color == COLOR_BOND && l.from.z <= BOTTLE_TOP_OFFSET + 0.5)
+            .count();
+        assert!(bonds_a > 0, "ball-and-stick bonds inside the bottle");
+
+        // Pouring acid adds citric-acid molecules too.
+        sim.trigger_action("pour_acid").unwrap();
+        let mut more = LiftSim::new();
+        more.trigger_action("add_soda").unwrap();
+        let soda_only = more.output().scene;
+        let bonds_before = soda_only
+            .lines
+            .iter()
+            .filter(|l| l.color == COLOR_BOND)
+            .count();
+        let reacting = sim.output().scene;
+        let bonds_after = reacting
+            .lines
+            .iter()
+            .filter(|l| l.color == COLOR_BOND)
+            .count();
+        assert!(
+            bonds_after > bonds_before,
+            "acid molecules add bond lines: {bonds_before} -> {bonds_after}"
+        );
     }
 }

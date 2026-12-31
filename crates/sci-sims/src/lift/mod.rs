@@ -13,6 +13,7 @@ use sci_core::{
 use crate::SimDescriptor;
 
 mod inset;
+mod molecules;
 mod scene;
 
 pub(crate) const METADATA: SimMetadata = SimMetadata {
@@ -539,12 +540,7 @@ impl Simulation for LiftSim {
         ];
         let mut scene = Scene3D::default();
         scene::add_scene(self, &mut scene);
-        let inset = inset::build_inset(
-            self.buoyancy(),
-            self.weight(),
-            self.plug_closed,
-            self.drip_timer > 0.0,
-        );
+        let inset = inset::build_inset(self.time, self.acid_present);
         SimOutput {
             scene,
             inset: Some(inset),
