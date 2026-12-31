@@ -352,6 +352,11 @@ pub(crate) fn push_equation(scene: &mut Scene3D) {
 
 /// Draws the atom color legend on the left of the canvas.
 pub(crate) fn push_legend(scene: &mut Scene3D) {
+    push_legend_scaled(scene, 0.40, 13.0);
+}
+
+/// Draws the atom color legend with custom ball radius and label size.
+pub(crate) fn push_legend_scaled(scene: &mut Scene3D, radius: f32, label_size: f32) {
     const ROWS: [(Rgba, &str, f32); 4] = [
         (COLOR_CARBON, "C 碳 (carbon)", 24.0),
         (COLOR_OXYGEN, "O 氧 (oxygen)", 21.8),
@@ -361,14 +366,14 @@ pub(crate) fn push_legend(scene: &mut Scene3D) {
     for (color, text, z) in ROWS {
         scene.spheres.push(Sphere {
             center: Vec3::new(-28.0, 0.0, z),
-            radius: 0.40,
+            radius,
             color,
         });
         scene.labels.push(Label {
             at: Vec3::new(-24.0, 0.0, z),
             text,
             color: COLOR_LABEL_TEXT,
-            size: 13.0,
+            size: label_size,
         });
     }
 }

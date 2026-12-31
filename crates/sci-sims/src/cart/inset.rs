@@ -16,6 +16,12 @@ const INSET_CAPTION: &str = "喷气向左、小车向右：作用力与反作用
 pub(crate) const INSET_CYCLE_SECS: f64 = 2.4;
 
 const INSET_SCALE: f32 = 0.9;
+/// Tight asymmetric framing anchors: the gas jet shoots to the left, while
+/// the right side only holds the small reaction molecules, so squeezing the
+/// right edge removes the empty white margin inside the inset.
+const ANCHOR_X_MIN: f32 = -8.5;
+const ANCHOR_X_MAX: f32 = 3.5;
+const ANCHOR_Z: f32 = 3.7;
 const COLOR_FORCE_LEFT: Rgba = Rgba::rgb(249, 115, 22);
 const COLOR_FORCE_RIGHT: Rgba = Rgba::rgb(56, 189, 248);
 const COLOR_H_ION: Rgba = Rgba::rgb(251, 191, 36);
@@ -77,7 +83,7 @@ fn push_force_arrows(scene: &mut Scene3D) {
         at: Vec3::new(-2.4, 0.0, 2.85),
         text: "作用力：瓶推气",
         color: COLOR_FORCE_LEFT,
-        size: 9.0,
+        size: 11.0,
     });
     // Reaction: the gas pushes the bottle/cart to the right.
     push_arrow(
@@ -88,16 +94,16 @@ fn push_force_arrows(scene: &mut Scene3D) {
         0.28,
     );
     scene.labels.push(Label {
-        at: Vec3::new(2.4, 0.0, -2.85),
+        at: Vec3::new(1.7, 0.0, -2.85),
         text: "反作用力：气推车",
         color: COLOR_FORCE_RIGHT,
-        size: 9.0,
+        size: 11.0,
     });
     scene.labels.push(Label {
         at: Vec3::new(0.0, 0.0, -3.5),
         text: "作用力与反作用力：大小相等、方向相反",
         color: COLOR_TEXT,
-        size: 8.0,
+        size: 9.0,
     });
 }
 
@@ -130,8 +136,8 @@ fn push_mouth_ring(scene: &mut Scene3D) {
 pub(crate) fn build_inset(time: f64, acid_present: bool) -> InsetScene {
     let mut scene = Scene3D::default();
     // Transparent anchors keep the inset framing identical in every phase.
-    for x in [-8.0_f32, 8.0] {
-        for z in [-3.8_f32, 3.8] {
+    for x in [ANCHOR_X_MIN, ANCHOR_X_MAX] {
+        for z in [-ANCHOR_Z, ANCHOR_Z] {
             scene.spheres.push(Sphere {
                 center: Vec3::new(x, 0.0, z),
                 radius: 0.01,
@@ -296,7 +302,8 @@ mod tests {
                 for sphere in &inset.scene.spheres {
                     assert!(sphere.center.is_finite() && sphere.radius.is_finite());
                     assert!(
-                        sphere.center.x.abs() <= 8.0 && sphere.center.z.abs() <= 3.8,
+                        (ANCHOR_X_MIN..=ANCHOR_X_MAX).contains(&sphere.center.x)
+                            && sphere.center.z.abs() <= ANCHOR_Z,
                         "inset sphere escapes framing at t={t}: {:?}",
                         sphere.center
                     );

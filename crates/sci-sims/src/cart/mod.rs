@@ -597,10 +597,11 @@ impl Simulation for CartSim {
         &ACTIONS
     }
 
-    /// The gas-jet inset has a wide scene (mouth ring + arrows + jet), so it
-    /// is shown in a window twice as large as the default inset.
+    /// The gas-jet inset is framed tightly around its wide scene and shown a
+    /// bit larger than the default inset window (1.5x, not 2x, to avoid
+    /// excessive blank margins).
     fn inset_scale(&self) -> f32 {
-        2.0
+        1.5
     }
 
     fn trigger_action(&mut self, id: &str) -> Result<(), SimError> {
@@ -633,8 +634,8 @@ impl Simulation for CartSim {
         Some(CameraPreset {
             yaw: 0.0,
             pitch: 0.30,
-            distance: 48.0,
-            target: Vec3::new(0.0, 0.0, 10.0),
+            distance: 46.0,
+            target: Vec3::new(0.0, 0.0, 10.5),
         })
     }
 }
@@ -1059,8 +1060,8 @@ mod tests {
             CameraPreset {
                 yaw: 0.0,
                 pitch: 0.30,
-                distance: 48.0,
-                target: Vec3::new(0.0, 0.0, 10.0),
+                distance: 46.0,
+                target: Vec3::new(0.0, 0.0, 10.5),
             }
         );
         let descriptor = descriptor();
@@ -1069,8 +1070,8 @@ mod tests {
     }
 
     #[test]
-    fn cart_inset_window_is_twice_as_large() {
+    fn cart_inset_window_is_larger_and_tightly_framed() {
         let sim = CartSim::new();
-        assert_eq!(sim.inset_scale(), 2.0, "co2_cart inset should be 2x");
+        assert_eq!(sim.inset_scale(), 1.5, "co2_cart inset should be 1.5x");
     }
 }

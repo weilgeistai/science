@@ -1682,8 +1682,8 @@ mod tests {
         let mut session = SimSession::new(descriptor);
         assert!(session.view.camera.yaw.abs() < 1e-6);
         assert!((session.view.camera.pitch - 0.30).abs() < 1e-3);
-        assert!((session.view.camera.distance - 48.0).abs() < 1e-3);
-        assert!((session.view.camera.target.z - 10.0).abs() < 1e-3);
+        assert!((session.view.camera.distance - 46.0).abs() < 1e-3);
+        assert!((session.view.camera.target.z - 10.5).abs() < 1e-3);
         session
             .runner
             .sim_mut()
@@ -2065,7 +2065,7 @@ mod tests {
     }
 
     #[test]
-    fn cart_inset_is_twice_the_default_window_size() {
+    fn cart_inset_is_half_again_the_default_window_size() {
         let canvas = egui::Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(1200.0, 900.0));
         let normal = inset_rect(canvas, 1.0).expect("default inset rect");
         let doubled = inset_rect(canvas, 2.0).expect("double inset rect");
@@ -2077,7 +2077,7 @@ mod tests {
             .find(|d| d.metadata.id == "co2_cart")
             .expect("co2_cart in catalog");
         let sim = (cart.factory)();
-        assert_eq!(sim.inset_scale(), 2.0);
+        assert_eq!(sim.inset_scale(), 1.5);
         let other = catalog
             .iter()
             .find(|d| d.metadata.id == "co2_balloon")

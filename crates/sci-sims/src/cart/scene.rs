@@ -11,7 +11,7 @@
 use sci_core::{Label, Line, Polygon, Rgba, Scene3D, Sphere, Vec3};
 
 use crate::reaction::molecules::{
-    COLOR_SODIUM, RADIUS_NA, push_citric_acid, push_co2, push_equation, push_legend,
+    COLOR_SODIUM, RADIUS_NA, push_citric_acid, push_co2, push_equation, push_legend_scaled,
     push_molecule_cards, push_sodium_bicarbonate, push_water,
 };
 
@@ -139,7 +139,7 @@ pub(crate) fn add_scene(sim: &CartSim, scene: &mut Scene3D) {
     }
     add_bottle_molecules(sim, scene);
     add_co2_stream(sim, scene);
-    push_legend(scene);
+    push_legend_scaled(scene, 0.55, 16.0);
     push_equation(scene);
     push_molecule_cards(scene);
 }
@@ -1133,7 +1133,7 @@ mod tests {
         let legend = reacting
             .spheres
             .iter()
-            .filter(|s| (s.radius - 0.40).abs() < 1e-6)
+            .filter(|s| (s.radius - 0.55).abs() < 1e-6)
             .count();
         assert_eq!(legend, 4, "four legend atom swatches");
     }
