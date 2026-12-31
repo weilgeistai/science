@@ -1454,9 +1454,6 @@ mod tests {
 
     #[test]
     fn bacteriophage_is_orange_and_injects_a_double_stranded_dna() {
-        // Orange: high red, mid green, low blue.
-        assert!(COLOR_PHAGE.r > 220 && COLOR_PHAGE.g > 80 && COLOR_PHAGE.g < 160);
-        assert!(COLOR_PHAGE.b < 80, "phage colour must be orange");
         let mut sim = make_sim(9);
         sim.trigger_action(ACTION_PHAGE).expect("phage");
         run(&mut sim, 2.0); // inside the injection/replication phase (1.6..3.0 s)
@@ -1472,6 +1469,21 @@ mod tests {
             })
             .count();
         assert!(orange > 20, "orange phage line art: {orange}");
+        // Orange: high red, mid green, low blue (checked at runtime on the scene).
+        let orange_color = out
+            .scene
+            .lines
+            .iter()
+            .map(|l| l.color)
+            .find(|c| c.r == COLOR_PHAGE.r && c.g == COLOR_PHAGE.g && c.b == COLOR_PHAGE.b)
+            .expect("orange phage lines");
+        assert!(
+            orange_color.r > 220
+                && orange_color.g > 80
+                && orange_color.g < 160
+                && orange_color.b < 80,
+            "phage colour must be orange: {orange_color:?}"
+        );
         // Injected viral DNA is drawn as two parallel strands plus rungs.
         let pink = out
             .scene

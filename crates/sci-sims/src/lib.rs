@@ -18,6 +18,7 @@ pub mod biology;
 pub mod cart;
 pub mod circuits;
 pub mod earth;
+pub mod electrostatics;
 pub mod fire;
 pub mod flow;
 pub mod geometry;
