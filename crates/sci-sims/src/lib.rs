@@ -24,6 +24,7 @@ pub mod geometry;
 pub mod metals;
 pub mod mixtures;
 pub mod optics;
+pub mod prism;
 pub mod reaction;
 pub mod space;
 pub mod water;
