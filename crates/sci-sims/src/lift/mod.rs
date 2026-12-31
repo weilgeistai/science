@@ -12,6 +12,9 @@ use sci_core::{
 
 use crate::SimDescriptor;
 
+mod inset;
+mod scene;
+
 pub(crate) const METADATA: SimMetadata = SimMetadata {
     id: "co2_lift",
     title: "CO₂ 气球提篮 (CO₂ Balloon Lift)",
@@ -151,7 +154,6 @@ struct CitricAcid {
 #[derive(Debug, Clone, Copy)]
 struct Co2Flight {
     /// Where the molecule was created (bottle-local coordinates).
-    #[allow(dead_code)]
     start_pos: Vec3,
     /// When the molecule was created.
     spawn_time: f64,
@@ -181,7 +183,6 @@ pub struct LiftSim {
     hint_text: &'static str,
     history: VecDeque<[f64; 3]>,
     /// Seconds left on the "byproducts dripping" marker for the scene.
-    #[allow(dead_code)]
     drip_timer: f64,
 }
 
@@ -536,9 +537,17 @@ impl Simulation for LiftSim {
                 value: format!("{:.1} m", self.height),
             },
         ];
+        let mut scene = Scene3D::default();
+        scene::add_scene(self, &mut scene);
+        let inset = inset::build_inset(
+            self.buoyancy(),
+            self.weight(),
+            self.plug_closed,
+            self.drip_timer > 0.0,
+        );
         SimOutput {
-            scene: Scene3D::default(),
-            inset: None,
+            scene,
+            inset: Some(inset),
             chart: Some(chart),
             histogram: None,
             panels: Vec::new(),
@@ -761,8 +770,11 @@ mod tests {
     fn readouts_and_chart_match_spec() {
         let sim = LiftSim::new();
         let out = sim.output();
-        assert_eq!(out.scene, Scene3D::default(), "scene is wired in Task 2");
-        assert!(out.inset.is_none());
+        assert!(
+            !out.scene.spheres.is_empty() && !out.scene.labels.is_empty(),
+            "scene is wired in Task 2"
+        );
+        assert!(out.inset.is_some());
         assert!(out.histogram.is_none());
         assert!(out.panels.is_empty());
         let labels: Vec<&str> = out.readouts.iter().map(|r| r.label.as_str()).collect();
