@@ -11,6 +11,9 @@ use sci_core::{
 
 use crate::SimDescriptor;
 
+mod inset;
+mod scene;
+
 pub(crate) const METADATA: SimMetadata = SimMetadata {
     id: "static_electricity",
     title: "摩擦生电 (Static Electricity)",
@@ -37,8 +40,7 @@ pub(crate) const RUB_SECS: f64 = 0.8;
 pub(crate) const PAPER_LIFT_SECS: f64 = 0.6;
 /// Time for paper scraps to fall back to the table.
 pub(crate) const PAPER_FALL_SECS: f64 = 0.4;
-/// Period of the inset's repel / attract cycle (read by the inset in Task 2).
-#[allow(dead_code)]
+/// Period of the inset's repel / attract cycle (read by the inset).
 pub(crate) const INSET_CYCLE_SECS: f64 = 4.8;
 /// Sampling interval of the charge history chart.
 const HISTORY_SAMPLE_DT: f64 = 0.1;
@@ -97,7 +99,6 @@ pub struct StaticElectricitySim {
     hint_text: &'static str,
     rng: SimRng,
     /// Resting positions of the paper scraps on the table (read by the scene).
-    #[allow(dead_code)]
     paper_rest: Vec<Vec3>,
 }
 
@@ -296,9 +297,11 @@ impl Simulation for StaticElectricitySim {
                 value: transfer_text.to_owned(),
             },
         ];
+        let mut scene = Scene3D::default();
+        scene::add_scene(self, &mut scene);
         SimOutput {
-            scene: Scene3D::default(),
-            inset: None,
+            scene,
+            inset: Some(inset::build_inset(self.time)),
             chart: Some(chart),
             histogram: None,
             panels: Vec::new(),
@@ -698,11 +701,11 @@ mod tests {
         );
 
         let out = sim.output();
-        assert!(out.scene.lines.is_empty());
+        assert!(!out.scene.lines.is_empty());
         assert!(out.scene.spheres.is_empty());
-        assert!(out.scene.polygons.is_empty());
-        assert!(out.scene.labels.is_empty());
-        assert!(out.inset.is_none());
+        assert!(!out.scene.polygons.is_empty());
+        assert!(!out.scene.labels.is_empty());
+        assert!(out.inset.is_some());
         assert!(out.histogram.is_none());
         assert!(out.panels.is_empty());
         assert!(out.chart.is_some());
