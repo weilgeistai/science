@@ -8,6 +8,9 @@ use sci_core::{
 
 use crate::SimDescriptor;
 
+mod inset;
+mod scene;
+
 pub(crate) const METADATA: SimMetadata = SimMetadata {
     id: "periscope",
     title: "潜望镜 (Periscope)",
@@ -85,10 +88,8 @@ pub(crate) struct RayTrace {
     /// Why the ray is blocked (when it does not reach the eye).
     pub(crate) blocked_reason: Option<BlockedReason>,
     /// Polyline from the object through the top mirror to the block point or eye.
-    #[allow(dead_code)] // read by the scene renderer (Task 2) and tests
     pub(crate) path: Vec<Vec3>,
     /// Point where the ray hits the lower mirror, if it does.
-    #[allow(dead_code)] // read by the scene renderer (Task 2) and tests
     pub(crate) hit_lower: Option<Vec3>,
 }
 
@@ -386,9 +387,12 @@ impl Simulation for PeriscopeSim {
                 value: phenomenon_text(&trace).to_owned(),
             },
         ];
+        let mut scene = Scene3D::default();
+        scene::add_scene(self, &mut scene);
+        let inset = inset::build_inset(self.time, trace.reaches_eye);
         SimOutput {
-            scene: Scene3D::default(),
-            inset: None,
+            scene,
+            inset: Some(inset),
             chart: Some(chart),
             histogram: None,
             panels: Vec::new(),
@@ -480,11 +484,11 @@ mod tests {
             values,
             vec!["45°", "45°", "45°", "是 (yes)", "看到物体！(visible)"]
         );
-        assert!(out.scene.spheres.is_empty());
-        assert!(out.scene.lines.is_empty());
-        assert!(out.scene.polygons.is_empty());
-        assert!(out.scene.labels.is_empty());
-        assert!(out.inset.is_none());
+        assert!(!out.scene.spheres.is_empty());
+        assert!(!out.scene.lines.is_empty());
+        assert!(!out.scene.polygons.is_empty());
+        assert!(!out.scene.labels.is_empty());
+        assert!(out.inset.is_some());
         assert!(out.histogram.is_none());
         assert!(out.panels.is_empty());
     }
