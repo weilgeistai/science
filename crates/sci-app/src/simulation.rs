@@ -1821,4 +1821,75 @@ mod tests {
         assert!(readout(&session, "镜子角度").contains("45°"));
         assert_eq!(readout(&session, "光线到达眼睛"), "是 (yes)");
     }
+
+    #[test]
+    fn prism_screen_renders_headlessly_through_split_and_mix() {
+        let ctx = egui::Context::default();
+        let catalog = sci_sims::catalog();
+        let descriptor = catalog
+            .iter()
+            .find(|d| d.metadata.id == "prism")
+            .expect("prism in catalog");
+        let mut session = SimSession::new(descriptor);
+        assert!(session.view.camera.yaw.abs() < 1e-6);
+        assert!((session.view.camera.pitch - 0.30).abs() < 1e-3);
+        assert!((session.view.camera.distance - 46.0).abs() < 1e-3);
+        assert!((session.view.camera.target.z - 9.0).abs() < 1e-3);
+
+        let readout = |session: &SimSession, part: &str| {
+            session
+                .runner
+                .sim()
+                .output()
+                .readouts
+                .iter()
+                .find(|r| r.label.contains(part))
+                .map(|r| r.value.clone())
+                .expect("readout present")
+        };
+
+        // Default split mode at dispersion 1.0: the screen shows a rainbow.
+        for _ in 0..30 {
+            session.runner.advance(1.0 / 60.0); // 0.5 s
+        }
+        let mut frame_output = ctx.run_ui(egui::RawInput::default(), |ui| {
+            let back = show(ui, &mut session, 1.0 / 60.0);
+            assert!(!back);
+        });
+        frame_output.textures_delta.clear();
+        assert!(readout(&session, "模式").contains("棱镜分光"));
+        assert!(readout(&session, "屏幕上的光").contains("rainbow"));
+
+        // Dispersion 0.0: the seven colours coincide into a white spot.
+        let _ = session
+            .runner
+            .sim_mut()
+            .param_set_mut()
+            .set("dispersion", 0.0);
+        let mut frame_output = ctx.run_ui(egui::RawInput::default(), |ui| {
+            let back = show(ui, &mut session, 1.0 / 60.0);
+            assert!(!back);
+        });
+        frame_output.textures_delta.clear();
+        assert!(readout(&session, "屏幕上的光").contains("white spot"));
+
+        // Back to 1.0 and switch to mix mode: seven beams recombine into white.
+        let _ = session
+            .runner
+            .sim_mut()
+            .param_set_mut()
+            .set("dispersion", 1.0);
+        session
+            .runner
+            .sim_mut()
+            .trigger_action("toggle_mode")
+            .expect("toggle_mode action");
+        let mut frame_output = ctx.run_ui(egui::RawInput::default(), |ui| {
+            let back = show(ui, &mut session, 1.0 / 60.0);
+            assert!(!back);
+        });
+        frame_output.textures_delta.clear();
+        assert!(readout(&session, "模式").contains("七色光混合"));
+        assert!(readout(&session, "屏幕上的光").contains("white light"));
+    }
 }

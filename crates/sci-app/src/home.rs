@@ -284,10 +284,10 @@ mod tests {
             ]
         );
 
-        // Physics keeps its multi-card branches (热学, 电学); the singleton
-        // 流体, 声学 and 光学 branches merge into one subject-only section.
+        // Physics keeps its multi-card branches (热学, 电学, 光学); the
+        // singleton 流体 and 声学 branches merge into one subject-only section.
         let physics = branch_groups_for_subject(&catalog, Subject::Physics);
-        assert_eq!(physics.len(), 3);
+        assert_eq!(physics.len(), 4);
         assert_eq!(physics[0].0, "热学 (Thermal Physics)");
         assert_eq!(physics[0].1.len(), 2);
         assert_eq!(physics[0].1[0].1.metadata.id, "water");
@@ -301,10 +301,10 @@ mod tests {
         assert_eq!(physics[2].0, "");
         let merged_physics_ids: Vec<&str> =
             physics[2].1.iter().map(|(_, d)| d.metadata.id).collect();
-        assert_eq!(
-            merged_physics_ids,
-            vec!["wind_tunnel", "sound_waves", "periscope"]
-        );
+        assert_eq!(merged_physics_ids, vec!["wind_tunnel", "sound_waves"]);
+        assert_eq!(physics[3].0, "光学 (Optics)");
+        let optics_ids: Vec<&str> = physics[3].1.iter().map(|(_, d)| d.metadata.id).collect();
+        assert_eq!(optics_ids, vec!["periscope", "prism"]);
 
         // A subject with a single branch keeps its branch heading.
         let math = branch_groups_for_subject(&catalog, Subject::Math);
