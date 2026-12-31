@@ -64,7 +64,7 @@ const SAND_COLORS: [Rgba; 4] = [
     Rgba::rgb(248, 230, 184),
     Rgba::rgb(214, 184, 124),
 ];
-const SAND_RADIUS: f32 = 0.36;
+const SAND_RADIUS: f32 = 0.28;
 const COLOR_SOUTH_CHART: Rgba = Rgba::rgb(251, 146, 60);
 const COLOR_NORTH_CHART: Rgba = Rgba::rgb(96, 165, 250);
 
