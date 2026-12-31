@@ -9,6 +9,9 @@ use sci_core::{
 
 use crate::SimDescriptor;
 
+mod inset;
+mod scene;
+
 pub(crate) const METADATA: SimMetadata = SimMetadata {
     id: "prism",
     title: "白光与棱镜 (White Light & Prism)",
@@ -427,9 +430,11 @@ impl Simulation for PrismSim {
                 value: on_screen.to_owned(),
             },
         ];
+        let mut scene = Scene3D::default();
+        scene::add_scene(self, &mut scene);
         SimOutput {
-            scene: Scene3D::default(),
-            inset: None,
+            scene,
+            inset: Some(inset::build_inset(self.time)),
             chart: Some(chart),
             histogram: None,
             panels: Vec::new(),
@@ -831,12 +836,10 @@ mod tests {
         );
 
         let out = sim.output();
-        assert_eq!(out.scene, Scene3D::default());
-        assert!(out.scene.spheres.is_empty());
-        assert!(out.scene.lines.is_empty());
-        assert!(out.scene.polygons.is_empty());
-        assert!(out.scene.labels.is_empty());
-        assert!(out.inset.is_none());
+        assert!(!out.scene.lines.is_empty());
+        assert!(!out.scene.polygons.is_empty());
+        assert!(!out.scene.labels.is_empty());
+        assert!(out.inset.is_some());
         assert!(out.histogram.is_none());
         assert!(out.panels.is_empty());
         assert!(out.chart.is_some());
