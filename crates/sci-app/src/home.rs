@@ -296,7 +296,12 @@ mod tests {
         let electricity_ids: Vec<&str> = physics[1].1.iter().map(|(_, d)| d.metadata.id).collect();
         assert_eq!(
             electricity_ids,
-            vec!["circuits", "series_parallel", "transformer"]
+            vec![
+                "circuits",
+                "series_parallel",
+                "transformer",
+                "static_electricity"
+            ]
         );
         assert_eq!(physics[2].0, "");
         let merged_physics_ids: Vec<&str> =

@@ -1892,4 +1892,93 @@ mod tests {
         assert!(readout(&session, "模式").contains("七色光混合"));
         assert!(readout(&session, "屏幕上的光").contains("white light"));
     }
+
+    #[test]
+    fn static_electricity_screen_renders_headlessly_through_rubbing_and_paper() {
+        let ctx = egui::Context::default();
+        let catalog = sci_sims::catalog();
+        let descriptor = catalog
+            .iter()
+            .find(|d| d.metadata.id == "static_electricity")
+            .expect("static_electricity in catalog");
+        let mut session = SimSession::new(descriptor);
+        assert!(session.view.camera.yaw.abs() < 1e-6);
+        assert!((session.view.camera.pitch - 0.30).abs() < 1e-3);
+        assert!((session.view.camera.distance - 40.0).abs() < 1e-3);
+        assert!((session.view.camera.target.z - 6.0).abs() < 1e-3);
+
+        let readout = |session: &SimSession, part: &str| {
+            session
+                .runner
+                .sim()
+                .output()
+                .readouts
+                .iter()
+                .find(|r| r.label.contains(part))
+                .map(|r| r.value.clone())
+                .expect("readout present")
+        };
+
+        // Initial frame: nothing rubbed yet.
+        let mut frame_output = ctx.run_ui(egui::RawInput::default(), |ui| {
+            let back = show(ui, &mut session, 1.0 / 60.0);
+            assert!(!back);
+        });
+        frame_output.textures_delta.clear();
+        assert!(session.runner.sim().output().scene.spheres.is_empty());
+
+        // Rub: render immediately so the electron animation is on screen.
+        session
+            .runner
+            .sim_mut()
+            .trigger_action("rub")
+            .expect("rub action");
+        let mut frame_output = ctx.run_ui(egui::RawInput::default(), |ui| {
+            let back = show(ui, &mut session, 1.0 / 60.0);
+            assert!(!back);
+        });
+        frame_output.textures_delta.clear();
+        assert_eq!(
+            session.runner.sim().output().scene.spheres.len(),
+            4,
+            "four electrons fly during the rub animation"
+        );
+
+        // Advance 1 s, then bring the rod near the paper scraps and wait 1 s.
+        for _ in 0..60 {
+            session.runner.advance(1.0 / 60.0);
+        }
+        session
+            .runner
+            .sim_mut()
+            .trigger_action("test_paper")
+            .expect("test_paper action");
+        for _ in 0..60 {
+            session.runner.advance(1.0 / 60.0);
+        }
+        let mut frame_output = ctx.run_ui(egui::RawInput::default(), |ui| {
+            let back = show(ui, &mut session, 1.0 / 60.0);
+            assert!(!back);
+        });
+        frame_output.textures_delta.clear();
+        assert!(readout(&session, "棒的电荷").contains("positive"));
+        assert!(readout(&session, "纸屑").contains("attracted"));
+
+        // Switch materials: charge resets to neutral and the frame still renders.
+        session
+            .runner
+            .sim_mut()
+            .trigger_action("swap_pair")
+            .expect("swap_pair action");
+        assert!(readout(&session, "棒的电荷").contains("neutral"));
+        let mut frame_output = ctx.run_ui(egui::RawInput::default(), |ui| {
+            let back = show(ui, &mut session, 1.0 / 60.0);
+            assert!(!back);
+        });
+        frame_output.textures_delta.clear();
+        assert_eq!(
+            session.runner.sim().metadata().subject,
+            sci_core::Subject::Physics
+        );
+    }
 }

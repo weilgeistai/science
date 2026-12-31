@@ -56,6 +56,7 @@ pub fn catalog() -> Vec<SimDescriptor> {
         circuits::descriptor(),
         circuits::compare_descriptor(),
         circuits::transformer_descriptor(),
+        electrostatics::descriptor(),
         flow::descriptor(),
         acoustics::descriptor(),
         optics::descriptor(),
