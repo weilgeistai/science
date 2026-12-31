@@ -1748,4 +1748,77 @@ mod tests {
             sci_core::Subject::Chemistry
         );
     }
+
+    #[test]
+    fn periscope_screen_renders_headlessly_through_alignment_and_blockage() {
+        let ctx = egui::Context::default();
+        let catalog = sci_sims::catalog();
+        let descriptor = catalog
+            .iter()
+            .find(|d| d.metadata.id == "periscope")
+            .expect("periscope in catalog");
+        let mut session = SimSession::new(descriptor);
+        assert!(session.view.camera.yaw.abs() < 1e-6);
+        assert!((session.view.camera.pitch - 0.30).abs() < 1e-3);
+        assert!((session.view.camera.distance - 42.0).abs() < 1e-3);
+        assert!((session.view.camera.target.z - 9.0).abs() < 1e-3);
+
+        let readout = |session: &SimSession, part: &str| {
+            session
+                .runner
+                .sim()
+                .output()
+                .readouts
+                .iter()
+                .find(|r| r.label.contains(part))
+                .map(|r| r.value.clone())
+                .expect("readout present")
+        };
+
+        // 45° by default: the light reaches the eye and the frame renders.
+        for _ in 0..30 {
+            session.runner.advance(1.0 / 60.0); // 0.5 s
+        }
+        let mut frame_output = ctx.run_ui(egui::RawInput::default(), |ui| {
+            let back = show(ui, &mut session, 1.0 / 60.0);
+            assert!(!back);
+        });
+        frame_output.textures_delta.clear();
+        assert!(readout(&session, "镜子角度").contains("45°"));
+        assert_eq!(readout(&session, "光线到达眼睛"), "是 (yes)");
+
+        // 30°: the ray hits the tube wall and misses the eye.
+        let _ = session
+            .runner
+            .sim_mut()
+            .param_set_mut()
+            .set("mirror_angle", 30.0);
+        for _ in 0..30 {
+            session.runner.advance(1.0 / 60.0); // 0.5 s
+        }
+        let mut frame_output = ctx.run_ui(egui::RawInput::default(), |ui| {
+            let back = show(ui, &mut session, 1.0 / 60.0);
+            assert!(!back);
+        });
+        frame_output.textures_delta.clear();
+        assert!(readout(&session, "镜子角度").contains("30°"));
+        assert_eq!(readout(&session, "光线到达眼睛"), "否 (no)");
+
+        // Align action snaps the mirrors back to 45° and restores visibility.
+        session
+            .runner
+            .sim_mut()
+            .trigger_action("align")
+            .expect("align action");
+        for _ in 0..6 {
+            session.runner.advance(1.0 / 60.0); // 0.1 s
+        }
+        let mut frame_output = ctx.run_ui(egui::RawInput::default(), |ui| {
+            let back = show(ui, &mut session, 1.0 / 60.0);
+            assert!(!back);
+        });
+        frame_output.textures_delta.clear();
+        assert!(readout(&session, "镜子角度").contains("45°"));
+        assert_eq!(readout(&session, "光线到达眼睛"), "是 (yes)");
+    }
 }
