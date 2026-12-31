@@ -327,7 +327,7 @@ mod tests {
         assert_eq!(chemistry_ids, vec!["mixtures", "metal_rust"]);
         assert_eq!(chemistry[1].0, "化学反应 (Chemical Reactions)");
         let reaction_ids: Vec<&str> = chemistry[1].1.iter().map(|(_, d)| d.metadata.id).collect();
-        assert_eq!(reaction_ids, vec!["co2_balloon", "co2_cart"]);
+        assert_eq!(reaction_ids, vec!["co2_balloon", "co2_cart", "co2_lift"]);
         let biology = branch_groups_for_subject(&catalog, Subject::Biology);
         assert_eq!(biology.len(), 2);
         assert_eq!(biology[0].0, "");

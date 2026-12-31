@@ -1981,4 +1981,84 @@ mod tests {
             sci_core::Subject::Physics
         );
     }
+
+    #[test]
+    fn co2_lift_screen_renders_headlessly_through_lift_off() {
+        let ctx = egui::Context::default();
+        let catalog = sci_sims::catalog();
+        let descriptor = catalog
+            .iter()
+            .find(|d| d.metadata.id == "co2_lift")
+            .expect("co2_lift in catalog");
+        let mut session = SimSession::new(descriptor);
+        assert!(session.view.camera.yaw.abs() < 1e-6);
+        assert!((session.view.camera.pitch - 0.30).abs() < 1e-3);
+        assert!((session.view.camera.distance - 52.0).abs() < 1e-3);
+        assert!((session.view.camera.target.z - 10.0).abs() < 1e-3);
+        session
+            .runner
+            .sim_mut()
+            .trigger_action("add_soda")
+            .expect("add_soda action");
+        session
+            .runner
+            .sim_mut()
+            .trigger_action("pour_acid")
+            .expect("pour_acid action");
+        for _ in 0..120 {
+            session.runner.advance(1.0 / 60.0); // 2 s
+        }
+        let mut frame_output = ctx.run_ui(egui::RawInput::default(), |ui| {
+            let back = show(ui, &mut session, 1.0 / 60.0);
+            assert!(!back);
+        });
+        frame_output.textures_delta.clear();
+        let readout = |session: &SimSession, part: &str| {
+            session
+                .runner
+                .sim()
+                .output()
+                .readouts
+                .iter()
+                .find(|r| r.label.contains(part))
+                .map(|r| r.value.clone())
+                .expect("readout present")
+        };
+        assert!(readout(&session, "阶段").contains("反应推进中"));
+        assert_eq!(readout(&session, "高度"), "0.0 m");
+        // Keep stepping until the basket has lifted off (default 2 scoops
+        // with open holes takes about 9.1 s; cap simulated time at 20 s).
+        let mut elapsed = 2.0;
+        while elapsed < 20.0 {
+            session.runner.advance(1.0 / 60.0);
+            elapsed += 1.0 / 60.0;
+            let height = readout(&session, "高度");
+            if !height.starts_with("0.0") {
+                break;
+            }
+        }
+        let mut frame_output = ctx.run_ui(egui::RawInput::default(), |ui| {
+            let back = show(ui, &mut session, 1.0 / 60.0);
+            assert!(!back);
+        });
+        frame_output.textures_delta.clear();
+        let stage = readout(&session, "阶段");
+        assert!(
+            stage.contains('升') || stage.contains('顶'),
+            "默认 2 勺开漏孔应在 20 s 内升空：{stage}"
+        );
+        let weight: f64 = readout(&session, "总重")
+            .split_whitespace()
+            .next()
+            .expect("weight number")
+            .parse()
+            .expect("weight parses");
+        assert!(weight < 60.0, "漏出副产物后总重应下降：{weight}");
+        let height = readout(&session, "高度");
+        assert!(!height.starts_with("0.0"), "升空后高度应大于 0：{height}");
+        assert_eq!(
+            session.runner.sim().metadata().subject,
+            sci_core::Subject::Chemistry
+        );
+    }
 }

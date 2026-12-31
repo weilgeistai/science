@@ -54,6 +54,7 @@ pub fn catalog() -> Vec<SimDescriptor> {
         reaction::descriptor(),
         metals::descriptor(),
         cart::descriptor(),
+        lift::descriptor(),
         circuits::descriptor(),
         circuits::compare_descriptor(),
         circuits::transformer_descriptor(),
