@@ -80,6 +80,11 @@ const MEMBRANE_BEAD_RADIUS: f32 = 0.21;
 const CYTOPLASM_POINTS: usize = 28;
 const RIBOSOME_POINTS: usize = 20;
 const DNA_POINTS: usize = 56;
+/// Double-stranded DNA: two antiparallel-ish strands winding around the
+/// nucleoid centre line with base-pair rungs between them.
+const DNA_STRAND_SEPARATION: f32 = 0.34;
+const DNA_HELIX_TURNS: f32 = 5.0;
+const DNA_RUNG_STRIDE: usize = 2;
 
 const PENICILLIN_BURST_S: f32 = 2.6;
 const POLYMYXIN_LYSIS_S: f32 = 2.0;
@@ -109,8 +114,12 @@ const COLOR_MEMBRANE: Rgba = Rgba::rgb(248, 113, 113);
 const COLOR_CYTOPLASM: Rgba = Rgba::with_alpha(125, 211, 252, 150);
 const COLOR_RIBOSOME: Rgba = Rgba::rgb(192, 132, 252);
 const COLOR_DNA: Rgba = Rgba::rgb(253, 224, 71);
+/// Second strand of the double helix (amber-gold, distinct from strand A).
+const COLOR_DNA_PARTNER: Rgba = Rgba::rgb(251, 146, 60);
+/// Base-pair rungs between the two DNA strands.
+const COLOR_DNA_RUNG: Rgba = Rgba::with_alpha(241, 245, 249, 205);
 const COLOR_FLAGELLUM: Rgba = Rgba::with_alpha(226, 232, 240, 220);
-const COLOR_PHAGE: Rgba = Rgba::rgb(167, 139, 250);
+const COLOR_PHAGE: Rgba = Rgba::rgb(249, 115, 22);
 const COLOR_PHAGE_DNA: Rgba = Rgba::rgb(244, 114, 182);
 const COLOR_DYE: Rgba = Rgba::rgb(239, 68, 68);
 const COLOR_ANTIBIOTIC: Rgba = Rgba::rgb(56, 189, 248);
@@ -134,6 +143,10 @@ struct Templates {
     cytoplasm_points: Vec<Vec3>,
     ribosome_points: Vec<Vec3>,
     dna_points: Vec<Vec3>,
+    /// Second DNA strand paired with `dna_points` (the first strand).
+    dna_partner: Vec<Vec3>,
+    /// Base-pair rungs joining the two DNA strands.
+    dna_rungs: Vec<(Vec3, Vec3)>,
     flagellum: Vec<Vec3>,
     pili: Vec<(Vec3, Vec3)>,
     phage_anchor: Vec3,
@@ -211,15 +224,36 @@ fn build_templates() -> Templates {
             )
         })
         .collect();
-    let mut dna_points = Vec::with_capacity(DNA_POINTS);
+    let mut dna_centers = Vec::with_capacity(DNA_POINTS);
     for k in 0..DNA_POINTS {
         let t = k as f32 / DNA_POINTS as f32 * std::f32::consts::TAU;
-        dna_points.push(Vec3::new(
+        dna_centers.push(Vec3::new(
             3.4 * t.cos() + 0.9 * (3.0 * t).cos(),
             0.0,
             1.7 * (2.0 * t).sin() + 0.55 * t.sin(),
         ));
     }
+    // Wind two strands around the nucleoid centre line so the closed loop
+    // reads as a double helix: one strand on each side of the axis, crossing
+    // over as the twist advances, with base-pair rungs in between.
+    let n_dna = dna_centers.len();
+    let mut dna_points = Vec::with_capacity(n_dna);
+    let mut dna_partner = Vec::with_capacity(n_dna);
+    for k in 0..n_dna {
+        let prev = dna_centers[(k + n_dna - 1) % n_dna];
+        let next = dna_centers[(k + 1) % n_dna];
+        let tangent = (next - prev).normalized_or(Vec3::new(1.0, 0.0, 0.0));
+        let perp = Vec3::new(-tangent.z, 0.0, tangent.x);
+        let theta = k as f32 / n_dna as f32 * std::f32::consts::TAU * DNA_HELIX_TURNS;
+        let offset = perp * (DNA_STRAND_SEPARATION * theta.cos())
+            + Vec3::new(0.0, DNA_STRAND_SEPARATION * theta.sin(), 0.0);
+        dna_points.push(dna_centers[k] + offset);
+        dna_partner.push(dna_centers[k] - offset);
+    }
+    let dna_rungs: Vec<(Vec3, Vec3)> = (0..n_dna)
+        .step_by(DNA_RUNG_STRIDE)
+        .map(|k| (dna_points[k], dna_partner[k]))
+        .collect();
     let mut flagellum = Vec::with_capacity(26);
     for k in 0..=24 {
         let f = k as f32 / 24.0;
@@ -241,6 +275,8 @@ fn build_templates() -> Templates {
         cytoplasm_points,
         ribosome_points,
         dna_points,
+        dna_partner,
+        dna_rungs,
         flagellum,
         pili,
         phage_anchor: capsule_anchor(WALL_HALF_LEN, WALL_RADIUS, 50.0),
@@ -551,8 +587,14 @@ impl BacteriaSim {
         let wall_count = self.templates.wall_points.len();
         for (index, pos) in self.templates.wall_points.iter().enumerate() {
             let keep = ((index * 131) % wall_count.max(1)) as f32 / wall_count.max(1) as f32;
-            let visible = if self.mode == Mode::Penicillin && !lysis_mode {
-                keep <= self.wall.max(0.02)
+            let visible = if self.mode == Mode::Penicillin {
+                if lysis_mode {
+                    // The wall was already eaten away before the cell burst:
+                    // do not draw a fresh grey-blue layer of wall beads.
+                    self.wall > 0.02
+                } else {
+                    keep <= self.wall.max(0.02)
+                }
             } else {
                 true
             };
@@ -666,29 +708,40 @@ impl BacteriaSim {
                 color: COLOR_RIBOSOME,
             });
         }
-        // Nucleoid DNA tangle (yellow loop).
+        // Nucleoid DNA: double-stranded helix (two strands + base-pair rungs).
         let dna_len = self.templates.dna_points.len();
         let scale = if self.mode == Mode::Phage && self.elapsed() >= PHAGE_REPLICATE_S {
             0.2
         } else {
             content_scale
         };
-        for i in 0..dna_len {
-            let a = self.templates.dna_points[i] * scale;
-            let b = self.templates.dna_points[(i + 1) % dna_len] * scale;
-            let (pa, pb) = if lysis_mode {
-                (
-                    a + Vec3::new(0.0, 0.0, 1.5 * burst_ease),
-                    b + Vec3::new(0.0, 0.0, 1.5 * burst_ease),
-                )
-            } else {
-                (a, b)
-            };
+        let lift = if lysis_mode {
+            Vec3::new(0.0, 0.0, 1.5 * burst_ease)
+        } else {
+            Vec3::ZERO
+        };
+        for (strand, color) in [
+            (&self.templates.dna_points, COLOR_DNA),
+            (&self.templates.dna_partner, COLOR_DNA_PARTNER),
+        ] {
+            for i in 0..dna_len {
+                let a = strand[i] * scale + lift;
+                let b = strand[(i + 1) % dna_len] * scale + lift;
+                scene.lines.push(Line {
+                    from: a,
+                    to: b,
+                    color,
+                    width: 0.22,
+                    dashed: false,
+                });
+            }
+        }
+        for &(ra, rb) in &self.templates.dna_rungs {
             scene.lines.push(Line {
-                from: pa,
-                to: pb,
-                color: COLOR_DNA,
-                width: 0.27,
+                from: ra * scale + lift,
+                to: rb * scale + lift,
+                color: COLOR_DNA_RUNG,
+                width: 0.11,
                 dashed: false,
             });
         }
@@ -803,19 +856,35 @@ impl BacteriaSim {
         };
         emit_phage(scene, base, 1.0, COLOR_PHAGE, 1.0);
         if (PHAGE_INJECT_S..PHAGE_REPLICATE_S).contains(&elapsed) {
-            // Injected viral DNA strand entering the cytoplasm.
+            // Injected viral DNA: a short double-stranded ladder entering the
+            // cytoplasm (two pink strands + base-pair rungs).
             let entry = anchor + Vec3::new(0.0, 0.0, 1.4);
             let inside = Vec3::new(2.0, 0.0, 1.6);
-            scene.lines.push(Line {
-                from: entry,
-                to: inside,
-                color: COLOR_PHAGE_DNA,
-                width: 0.22,
-                dashed: false,
-            });
+            let dir = (inside - entry).normalized_or(Vec3::new(1.0, 0.0, 0.0));
+            let perp = Vec3::new(-dir.z, 0.0, dir.x) * 0.16;
+            for side in [-1.0_f32, 1.0] {
+                scene.lines.push(Line {
+                    from: entry + perp * side,
+                    to: inside + perp * side,
+                    color: COLOR_PHAGE_DNA,
+                    width: 0.18,
+                    dashed: false,
+                });
+            }
+            for k in 1..4 {
+                let t = k as f32 / 4.0;
+                let center = lerp_vec3(entry, inside, t);
+                scene.lines.push(Line {
+                    from: center - perp,
+                    to: center + perp,
+                    color: COLOR_PHAGE_DNA,
+                    width: 0.10,
+                    dashed: false,
+                });
+            }
             scene.spheres.push(Sphere {
                 center: inside,
-                radius: 0.32,
+                radius: 0.16,
                 color: COLOR_PHAGE_DNA,
             });
         }
@@ -1343,5 +1412,106 @@ mod tests {
                 .iter()
                 .all(|s| s.center.is_finite())
         );
+    }
+
+    #[test]
+    fn nucleoid_dna_is_a_double_strand_with_base_pair_rungs() {
+        let sim = make_sim(42);
+        let out = sim.output();
+        let n = sim.templates.dna_points.len();
+        assert_eq!(sim.templates.dna_partner.len(), n);
+        let count_color = |color: Rgba| {
+            out.scene
+                .lines
+                .iter()
+                .filter(|l| l.color.r == color.r && l.color.g == color.g && l.color.b == color.b)
+                .count()
+        };
+        // Two closed strands, each with one line segment per loop step.
+        assert_eq!(count_color(COLOR_DNA), n, "strand A segments");
+        assert_eq!(count_color(COLOR_DNA_PARTNER), n, "strand B segments");
+        // Base-pair rungs joining the two strands.
+        let expected_rungs = n.div_ceil(DNA_RUNG_STRIDE);
+        assert_eq!(sim.templates.dna_rungs.len(), expected_rungs);
+        assert_eq!(count_color(COLOR_DNA_RUNG), expected_rungs, "rungs");
+        // The two strands are genuinely separate: every rung spans a gap.
+        for &(a, b) in &sim.templates.dna_rungs {
+            let gap = (a - b).length();
+            assert!(
+                (gap - 2.0 * DNA_STRAND_SEPARATION).abs() < 1e-3,
+                "rung span {gap} should equal twice the helix radius"
+            );
+        }
+        // Strand B is not a duplicate of strand A.
+        let differs = sim
+            .templates
+            .dna_points
+            .iter()
+            .zip(&sim.templates.dna_partner)
+            .all(|(a, b)| (*a - *b).length() > 0.5);
+        assert!(differs, "the two DNA strands should be distinct");
+    }
+
+    #[test]
+    fn bacteriophage_is_orange_and_injects_a_double_stranded_dna() {
+        // Orange: high red, mid green, low blue.
+        assert!(COLOR_PHAGE.r > 220 && COLOR_PHAGE.g > 80 && COLOR_PHAGE.g < 160);
+        assert!(COLOR_PHAGE.b < 80, "phage colour must be orange");
+        let mut sim = make_sim(9);
+        sim.trigger_action(ACTION_PHAGE).expect("phage");
+        run(&mut sim, 2.0); // inside the injection/replication phase (1.6..3.0 s)
+        let out = sim.output();
+        let orange = out
+            .scene
+            .lines
+            .iter()
+            .filter(|l| {
+                l.color.r == COLOR_PHAGE.r
+                    && l.color.g == COLOR_PHAGE.g
+                    && l.color.b == COLOR_PHAGE.b
+            })
+            .count();
+        assert!(orange > 20, "orange phage line art: {orange}");
+        // Injected viral DNA is drawn as two parallel strands plus rungs.
+        let pink = out
+            .scene
+            .lines
+            .iter()
+            .filter(|l| {
+                l.color.r == COLOR_PHAGE_DNA.r
+                    && l.color.g == COLOR_PHAGE_DNA.g
+                    && l.color.b == COLOR_PHAGE_DNA.b
+            })
+            .count();
+        assert!(pink >= 5, "double-stranded injected DNA lines: {pink}");
+    }
+
+    #[test]
+    fn penicillin_lysis_has_no_extra_grey_blue_wall_layer() {
+        let mut sim = make_sim(7);
+        sim.trigger_action(ACTION_PENICILLIN).expect("penicillin");
+        run(&mut sim, 3.2); // wall eaten (2.6 s) + burst underway
+        let out = sim.output();
+        assert_eq!(sim.wall, 0.0);
+        assert!(sim.burst_progress() > 0.0);
+        let grey_blue_wall = out.scene.spheres.iter().filter(|s| {
+            s.color.r == COLOR_WALL_WEAK.r
+                && s.color.g == COLOR_WALL_WEAK.g
+                && s.color.b == COLOR_WALL_WEAK.b
+        });
+        assert_eq!(
+            grey_blue_wall.count(),
+            0,
+            "no pale grey-blue wall beads should appear after the wall was eaten"
+        );
+        let wall_beads = out
+            .scene
+            .spheres
+            .iter()
+            .filter(|s| {
+                s.color.r == COLOR_WALL.r && s.color.g == COLOR_WALL.g && s.color.b == COLOR_WALL.b
+            })
+            .count();
+        assert_eq!(wall_beads, 0, "no teal wall beads during penicillin lysis");
     }
 }
