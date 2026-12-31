@@ -46,6 +46,14 @@ pub const RADIUS_CARBON: f32 = 0.28;
 pub const RADIUS_O: f32 = 0.30;
 /// 漂浮分子里的氢。
 pub const RADIUS_H: f32 = 0.18;
+/// 表面生成的 Fe₂O₃ 分子里的氧原子半径（与漂浮 O₂/H₂O 的 O 区分）。
+pub const RADIUS_RUST_O: f32 = 0.24;
+/// Fe₂O₃ 分子中 Fe–O 键的线宽与颜色。
+const RUST_BOND_WIDTH: f32 = 0.05;
+pub const COLOR_RUST_BOND: Rgba = Rgba::rgb(150, 78, 62);
+/// 每对锈色 Fe 周围 3 个 O 相对两 Fe 中点的偏移。
+const RUST_O_OFFSETS: [(f32, f32, f32); 3] =
+    [(0.0, 0.0, 1.05), (-0.85, 0.0, 0.05), (0.85, 0.0, 0.05)];
 /// 晶胞线框线宽。
 pub const WIRE_WIDTH: f32 = 0.06;
 /// 图例小球。
@@ -170,6 +178,48 @@ fn push_lattice(sim: &MetalRustSim, scene: &mut Scene3D) {
             radius: radius_of(atom.kind),
             color: atom_color(sim, atom),
         });
+    }
+}
+
+/// 每两个已氧化的表面 Fe 原子组成一个 Fe₂O₃ 分子：在它们周围画出 3 个红 O
+/// 原子与 Fe–O 键（Fe 原子本身已是红棕色锈球），直观展示「铁 + 氧气 + 水
+/// → 三氧化二铁」的分子产物，而不只是把一个铁原子染红。
+fn push_fe2o3_products(sim: &MetalRustSim, scene: &mut Scene3D) {
+    let oxidized: Vec<Vec3> = sim
+        .surface_order
+        .iter()
+        .filter_map(|&index| sim.atoms.get(index))
+        .filter(|atom| atom.oxidized)
+        .map(|atom| atom.pos)
+        .collect();
+    for (pair_index, pair) in oxidized.as_chunks::<2>().0.iter().enumerate() {
+        let a = pair[0];
+        let b = pair[1];
+        let center = (a + b) * 0.5;
+        // 轻微旋转让相邻的 Fe₂O₃ 分子姿态不同。
+        let turn = pair_index as f32 * 0.55;
+        let (sin_t, cos_t) = turn.sin_cos();
+        for (ox, oy, oz) in RUST_O_OFFSETS {
+            let offset = Vec3::new(ox * cos_t - oz * sin_t, oy, ox * sin_t + oz * cos_t);
+            let oxygen = center + offset;
+            scene.spheres.push(Sphere {
+                center: oxygen,
+                radius: RADIUS_RUST_O,
+                color: COLOR_O,
+            });
+            let near_fe = if (oxygen - a).length() <= (oxygen - b).length() {
+                a
+            } else {
+                b
+            };
+            scene.lines.push(Line {
+                from: near_fe,
+                to: oxygen,
+                color: COLOR_RUST_BOND,
+                width: RUST_BOND_WIDTH,
+                dashed: false,
+            });
+        }
     }
 }
 
@@ -386,6 +436,7 @@ fn push_acid_droplets(sim: &MetalRustSim, scene: &mut Scene3D) {
 /// 填充金属与生锈的主 3D 场景（纯读 `sim`，不修改模型状态）。
 pub(crate) fn add_scene(sim: &MetalRustSim, scene: &mut Scene3D) {
     push_lattice(sim, scene);
+    push_fe2o3_products(sim, scene);
     push_cell_wireframes(sim, scene);
     push_legend(scene);
     push_drift_molecules(sim, scene);
@@ -491,7 +542,7 @@ mod tests {
         let mut centers: Vec<Vec3> = scene
             .spheres
             .iter()
-            .filter(|s| s.color == COLOR_O && s.center.x > -10.0)
+            .filter(|s| s.color == COLOR_O && s.radius == RADIUS_O && s.center.x > -10.0)
             .map(|s| s.center)
             .collect();
         centers.sort_by(|a, b| {
@@ -709,7 +760,7 @@ mod tests {
         let reds: Vec<&Sphere> = start
             .spheres
             .iter()
-            .filter(|s| s.color == COLOR_O && s.center.x > -10.0)
+            .filter(|s| s.color == COLOR_O && s.radius == RADIUS_O && s.center.x > -10.0)
             .collect();
         let whites: Vec<&Sphere> = start
             .spheres
@@ -745,7 +796,7 @@ mod tests {
         let moved_reds: Vec<Vec3> = moved
             .spheres
             .iter()
-            .filter(|s| s.color == COLOR_O && s.center.x > -10.0)
+            .filter(|s| s.color == COLOR_O && s.radius == RADIUS_O && s.center.x > -10.0)
             .map(|s| s.center)
             .collect();
         let (moved_o2, moved_water) = split_o2_and_water(&moved_reds);
@@ -886,7 +937,7 @@ mod tests {
         let reds: Vec<Vec3> = scene
             .spheres
             .iter()
-            .filter(|s| s.color == COLOR_O && s.center.x > -10.0)
+            .filter(|s| s.color == COLOR_O && s.radius == RADIUS_O && s.center.x > -10.0)
             .map(|s| s.center)
             .collect();
         let whites: Vec<Vec3> = scene
@@ -1028,5 +1079,39 @@ mod tests {
         assert_eq!(sim.acid_left, 0.0);
         let scene = scene_of(&sim);
         assert_eq!(count_color(&scene, COLOR_ACID_DROPLET), 0);
+    }
+
+    #[test]
+    fn oxidized_iron_pairs_form_fe2o3_molecules() {
+        let mut sim = sim_of(Material::CarbonSteel);
+        let mut guard = 0;
+        while sim.rusted as usize != 20 {
+            sim.step(0.05);
+            guard += 1;
+            assert!(guard < 500, "生锈没到 20 个原子");
+        }
+        let scene = scene_of(&sim);
+        // 20 个锈色 Fe -> 10 对 -> 10 个 Fe₂O₃ 分子的 30 个红 O 球和 30 条 Fe–O 键。
+        assert_eq!(
+            count_color_radius(&scene, COLOR_O, RADIUS_RUST_O),
+            30,
+            "every pair of rusted Fe carries three O atoms (Fe₂O₃)"
+        );
+        let bonds = scene
+            .lines
+            .iter()
+            .filter(|l| l.color == COLOR_RUST_BOND && (l.width - RUST_BOND_WIDTH).abs() < 1e-6)
+            .count();
+        assert_eq!(bonds, 30, "Fe–O bonds of the Fe₂O₃ molecules");
+        // Odd number of rusted atoms: only complete pairs have a product.
+        let mut odd = sim_of(Material::CarbonSteel);
+        while odd.rusted as usize != 19 {
+            odd.step(0.05);
+        }
+        let scene = scene_of(&odd);
+        assert_eq!(count_color_radius(&scene, COLOR_O, RADIUS_RUST_O), 27);
+        // No product at all before anything rusts.
+        let fresh = scene_of(&sim_of(Material::CarbonSteel));
+        assert_eq!(count_color_radius(&fresh, COLOR_O, RADIUS_RUST_O), 0);
     }
 }

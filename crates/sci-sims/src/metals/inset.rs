@@ -4,8 +4,9 @@
 //! inset time `t_inset` (one cycle = [`INSET_CYCLE_SECS`], the loop = 3
 //! cycles = [`INSET_LOOP_SECS`]):
 //!
-//! * **rusting** (iron / carbon steel): one Fe atom + one O₂ + one H₂O drift in
-//!   from the right; on contact the Fe turns red-brown rust.
+//! * **rusting** (iron / carbon steel): two Fe atoms + one O₂ + one H₂O drift
+//!   in from the right; on contact they rearrange into an Fe₂O₃ molecule
+//!   (2 rust-coloured Fe + 3 red O) while the two H leave as an H₂ molecule.
 //! * **passivation** (stainless steel): two Cr + three O form a Cr₂O₃ cluster
 //!   against the surface; a later O₂ hits it and bounces away.
 //! * **derusting** (iron / steel during the acid window): a Fe₂O₃ cluster
@@ -28,12 +29,13 @@ pub(crate) const INSET_CYCLE_SECS: f64 = 2.4;
 pub(crate) const INSET_LOOP_SECS: f64 = 7.2;
 
 /// Pinned inset titles (byte-exact).
-pub(crate) const INSET_TITLE_RUSTING: &str = "生锈特写：铁 + 氧气 + 水 → 铁锈";
+pub(crate) const INSET_TITLE_RUSTING: &str = "生锈特写：2Fe + O₂ + H₂O → Fe₂O₃ + H₂";
 pub(crate) const INSET_TITLE_PASSIVATION: &str = "钝化特写：铬 + 氧气 → Cr₂O₃ 保护膜";
 pub(crate) const INSET_TITLE_DERUSTING: &str = "除锈特写：H⁺ 溶解铁锈";
 
 /// One-line captions under the inset scene.
-const INSET_CAPTION_RUSTING: &str = "铁表面同时遇到 O₂ 和 H₂O → 铁原子变红棕（铁锈）";
+const INSET_CAPTION_RUSTING: &str =
+    "2 个 Fe + O₂ + H₂O → Fe₂O₃（红棕色铁锈）+ H₂：水和氧气一起构成铁锈";
 const INSET_CAPTION_PASSIVATION: &str = "Cr 与 O 在表面长成 Cr₂O₃ 薄膜，挡住后来的 O₂";
 const INSET_CAPTION_DERUSTING: &str = "H⁺ 把 Fe₂O₃ 的 O 变成 3 个 H₂O 带走，露出金属铁";
 
@@ -50,13 +52,22 @@ const O2_SPACING: f32 = 0.6;
 const WATER_H_X: f32 = 0.30;
 const WATER_H_Z: f32 = 0.16;
 
-/// 生锈循环：Fe 在左，O₂ / H₂O 从右侧漂来，p = [`RUST_CONTACT_P`] 接触后变锈色。
-const RUST_FE: Vec3 = Vec3::new(-2.1, 0.0, -0.45);
+/// 生锈循环：2 个 Fe 在左，O₂ / H₂O 从右侧漂来；p = [`RUST_CONTACT_P`] 接触后
+/// 重排成 Fe₂O₃（2 个锈色 Fe + 3 个红 O）并放出 H₂（两个白 H 飘走）。
+const RUST_FE_A: Vec3 = Vec3::new(-2.15, 0.0, -0.35);
+const RUST_FE_B: Vec3 = Vec3::new(-2.15, 0.0, 0.55);
+const RUST_O_FINAL: [Vec3; 3] = [
+    Vec3::new(-1.40, 0.0, -0.70),
+    Vec3::new(-1.40, 0.0, 0.85),
+    Vec3::new(-2.90, 0.0, 0.10),
+];
 const RUST_CONTACT_P: f32 = 0.55;
 const RUST_O2_FROM: (f32, f32) = (3.0, 0.35);
-const RUST_O2_TO: (f32, f32) = (-1.15, 0.15);
-const RUST_H2O_FROM: (f32, f32) = (3.05, -0.75);
-const RUST_H2O_TO: (f32, f32) = (-1.15, -1.05);
+const RUST_O2_TO: (f32, f32) = (-1.40, 0.05);
+const RUST_H2O_FROM: (f32, f32) = (3.05, -0.85);
+const RUST_H2O_TO: (f32, f32) = (-1.55, -0.95);
+/// H₂ 分子的两个白 H（接触后从水分子飘到右下方）。
+const RUST_H2_END: [Vec3; 2] = [Vec3::new(1.20, 0.0, -1.30), Vec3::new(1.55, 0.0, -1.30)];
 
 /// 钝化循环：2 Cr + 3 O 在 [0, [`PASS_FORM_P`]] 成团贴到表面；O₂ 在
 /// [`PASS_HIT_P`] 撞上小团后弹向右上。
@@ -196,15 +207,37 @@ fn push_water(scene: &mut Scene3D, oxygen: Vec3, h_radius: f32) {
     }
 }
 
-/// 生锈循环。
+/// 生锈循环：2Fe + O₂ + H₂O → Fe₂O₃ + H₂。
 fn build_rusting(scene: &mut Scene3D, p: f32) {
+    let contact = p / RUST_CONTACT_P;
     let contacted = p >= RUST_CONTACT_P;
-    let t = (p / RUST_CONTACT_P).clamp(0.0, 1.0);
+    let reaction = ((p - RUST_CONTACT_P) / (1.0 - RUST_CONTACT_P)).clamp(0.0, 1.0);
     let fe_color = if contacted { COLOR_FE_RUST } else { COLOR_FE };
-    push_sphere(scene, RUST_FE, RADIUS_ATOM, fe_color);
-    push_o2(scene, lerp_xz(RUST_O2_FROM, RUST_O2_TO, t));
-    let water = lerp_xz(RUST_H2O_FROM, RUST_H2O_TO, t);
-    push_water(scene, water, RADIUS_H);
+    push_sphere(scene, RUST_FE_A, RADIUS_ATOM, fe_color);
+    push_sphere(scene, RUST_FE_B, RADIUS_ATOM, fe_color);
+    if !contacted {
+        let t = contact.clamp(0.0, 1.0);
+        push_o2(scene, lerp_xz(RUST_O2_FROM, RUST_O2_TO, t));
+        let water = lerp_xz(RUST_H2O_FROM, RUST_H2O_TO, t);
+        push_water(scene, water, RADIUS_H);
+    } else {
+        // The three O atoms leave the O₂ / H₂O and take their places in Fe₂O₃.
+        let o2 = lerp_xz(RUST_O2_FROM, RUST_O2_TO, 1.0);
+        let water = lerp_xz(RUST_H2O_FROM, RUST_H2O_TO, 1.0);
+        let o_starts = [
+            o2 + Vec3::new(-O2_SPACING / 2.0, 0.0, 0.0),
+            o2 + Vec3::new(O2_SPACING / 2.0, 0.0, 0.0),
+            water,
+        ];
+        for (start, end) in o_starts.iter().zip(RUST_O_FINAL) {
+            push_sphere(scene, lerp(*start, end, reaction), RADIUS_O, COLOR_O);
+        }
+        // The two H atoms of water pair up into H₂ and float away.
+        let h_starts = [water_h(water, -1.0), water_h(water, 1.0)];
+        for (start, end) in h_starts.iter().zip(RUST_H2_END) {
+            push_sphere(scene, lerp(*start, end, reaction), RADIUS_H, COLOR_H);
+        }
+    }
 }
 
 /// 钝化循环。
@@ -320,8 +353,8 @@ mod tests {
         positions(scene, color, radius).len()
     }
 
-    /// 生锈循环里唯一的 Fe 原子球。
-    fn single_fe(scene: &Scene3D) -> &Sphere {
+    /// 生锈循环里的 2 个 Fe 原子球（Fe₂O₃ 需要 2 个 Fe）。
+    fn rusting_fe(scene: &Scene3D) -> Vec<&Sphere> {
         let fe: Vec<&Sphere> = scene
             .spheres
             .iter()
@@ -330,8 +363,8 @@ mod tests {
                     && (s.color == COLOR_FE || s.color == COLOR_FE_RUST)
             })
             .collect();
-        assert_eq!(fe.len(), 1, "生锈特写里恰有 1 个 Fe 原子");
-        fe[0]
+        assert_eq!(fe.len(), 2, "生锈特写里恰有 2 个 Fe 原子");
+        fe
     }
 
     /// 一对相距 0.6 的红球（O₂）的中点。
@@ -380,14 +413,14 @@ mod tests {
 
     #[test]
     fn inset_cycle_selection_follows_state() {
-        // 铁单质 / 碳素钢（无酸）→ 生锈循环：1 个 Fe、没有 Cr
+        // 铁单质 / 碳素钢（无酸）→ 生锈循环：2 个 Fe、没有 Cr
         let iron = sim_of(Material::Iron);
-        assert_eq!(inset_title(&iron), "生锈特写：铁 + 氧气 + 水 → 铁锈");
+        assert_eq!(inset_title(&iron), "生锈特写：2Fe + O₂ + H₂O → Fe₂O₃ + H₂");
         let rusting = scene_at(&iron, 0.1);
-        assert_eq!(count(&rusting, COLOR_FE, RADIUS_ATOM), 1);
+        assert_eq!(count(&rusting, COLOR_FE, RADIUS_ATOM), 2);
         assert_eq!(count(&rusting, COLOR_CR, RADIUS_ATOM), 0);
         let steel = sim_of(Material::CarbonSteel);
-        assert_eq!(inset_title(&steel), "生锈特写：铁 + 氧气 + 水 → 铁锈");
+        assert_eq!(inset_title(&steel), "生锈特写：2Fe + O₂ + H₂O → Fe₂O₃ + H₂");
         assert_eq!(scene_at(&steel, 0.1), rusting, "相同状态产出一致");
 
         // 不锈钢 → 钝化循环：2 个 Cr
@@ -428,10 +461,10 @@ mod tests {
     #[test]
     fn rusting_cycle_shows_iron_oxidizing() {
         let sim = sim_of(Material::Iron);
-        // p = 0.1：Fe 还是灰黑金属色，O₂ 与 H₂O 从右侧漂近
+        // p = 0.1：2 个 Fe 还是灰黑金属色，O₂ 与 H₂O 从右侧漂近
         let early = scene_at(&sim, 0.1);
-        let fe = single_fe(&early);
-        assert_eq!(fe.color, COLOR_FE);
+        let fe = rusting_fe(&early);
+        assert!(fe.iter().all(|s| s.color == COLOR_FE));
         assert_eq!(count(&early, COLOR_FE_RUST, RADIUS_ATOM), 0);
         assert_eq!(
             count(&early, COLOR_O, RADIUS_O),
@@ -449,21 +482,48 @@ mod tests {
             water_early[0]
         );
 
-        // p = 0.9：接触之后 Fe 变成锈色，O₂ 与 H₂O 已靠到 Fe 身边
+        // p = 0.9：接触之后 2 个 Fe 变成锈色，3 个 O 组成 Fe₂O₃ 小团，
+        // 2 个 H 合成 H₂ 飘走。
         let late = scene_at(&sim, 0.9);
-        let fe = single_fe(&late);
-        assert_eq!(fe.color, COLOR_FE_RUST);
+        let fe = rusting_fe(&late);
+        assert!(fe.iter().all(|s| s.color == COLOR_FE_RUST));
         assert_eq!(count(&late, COLOR_FE, RADIUS_ATOM), 0);
         assert_eq!(count(&late, COLOR_O, RADIUS_O), 3);
         assert_eq!(count(&late, COLOR_H, RADIUS_H), 2);
-        let o2_late = o2_midpoint(&late).expect("晚期仍有 O₂");
-        let water_late = waters(&late);
-        assert_eq!(water_late.len(), 1);
-        assert!((o2_late - fe.center).length() < 1.5, "O₂ 靠到 Fe 身边");
+        let midpoint = (fe[0].center + fe[1].center) * 0.5;
+        let oxygens = positions(&late, COLOR_O, RADIUS_O);
+        for oxygen in &oxygens {
+            assert!(
+                (*oxygen - midpoint).length() < 2.0,
+                "O 留在 Fe 身边组成 Fe₂O₃：{oxygen:?}"
+            );
+        }
+        let hydrogens = positions(&late, COLOR_H, RADIUS_H);
         assert!(
-            (water_late[0] - fe.center).length() < 1.5,
-            "H₂O 靠到 Fe 身边"
+            hydrogens
+                .iter()
+                .all(|h| h.x > 0.5 && (*h - midpoint).length() > 1.5),
+            "2 个 H 合成 H₂ 向右飘走：{hydrogens:?}"
         );
+        assert!(o2_midpoint(&late).is_none(), "接触后不再有 O₂ 分子");
+        assert!(waters(&late).is_empty(), "接触后不再有 H₂O 分子");
+
+        // p = 0.99：O 到达 Fe₂O₃ 的最终位置（2 个锈色 Fe + 3 个红 O）。
+        let done = scene_at(&sim, 0.99);
+        let oxygens = positions(&done, COLOR_O, RADIUS_O);
+        for target in RUST_O_FINAL {
+            assert!(
+                oxygens.iter().any(|o| (*o - target).length() < 0.15),
+                "final Fe₂O₃ oxygen positions: {oxygens:?}"
+            );
+        }
+        let hydrogens = positions(&done, COLOR_H, RADIUS_H);
+        for target in RUST_H2_END {
+            assert!(
+                hydrogens.iter().any(|h| (*h - target).length() < 0.15),
+                "H₂ floats away to {target:?}: {hydrogens:?}"
+            );
+        }
     }
 
     #[test]
@@ -598,7 +658,7 @@ mod tests {
     fn inset_titles_are_pinned() {
         let iron = sim_of(Material::Iron);
         let inset = iron.output().inset.expect("iron inset");
-        assert_eq!(inset.title, "生锈特写：铁 + 氧气 + 水 → 铁锈");
+        assert_eq!(inset.title, "生锈特写：2Fe + O₂ + H₂O → Fe₂O₃ + H₂");
         assert!(!inset.caption.is_empty());
 
         let stainless = sim_of(Material::Stainless);

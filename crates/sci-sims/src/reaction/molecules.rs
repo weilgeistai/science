@@ -373,14 +373,17 @@ pub(crate) fn push_legend(scene: &mut Scene3D) {
     }
 }
 
+/// Where the water molecule (the leaving O–H group plus the transferred H⁺)
+/// ends up, relative to the baking-soda anchor.
+const INSET_WATER_OFFSET: Local = (-1.25, -0.65);
+
 /// Draws the baking-soda molecule while it turns into CO₂.
 ///
 /// `q` runs from 0 (unchanged molecule) to 1 (carbon and both oxygens have
 /// slid into the linear CO₂ shape): the carbon stays in place, the upper and
-/// right oxygens slide towards the CO₂ positions and the hydrogen and the
-/// left oxygen fade away. The sodium does not fade: it slides out of the
-/// molecule as a free Na⁺ ion, keeps its full size and (from `q > 0` on) its
-/// dashed ionic bond to the right oxygen is no longer drawn.
+/// right oxygens slide towards the CO₂ positions, the sodium slides out as a
+/// free Na⁺ ion, and the leftover O–H group plus the transferred acidic H⁺
+/// slide away to form a water molecule (never fading out).
 fn push_deforming_bicarbonate(scene: &mut Scene3D, anchor: Vec3, q: f32, scale: f32) {
     const C: Local = (0.0, 0.0);
     const O_TOP: Local = (0.0, 0.42);
@@ -391,43 +394,51 @@ fn push_deforming_bicarbonate(scene: &mut Scene3D, anchor: Vec3, q: f32, scale: 
     const NA_ION: Local = (1.05, -0.55);
     const CO2_LEFT: Local = (-0.42, 0.0);
     const CO2_RIGHT: Local = (0.42, 0.0);
+    // The transferred acidic H⁺ arrives at the hydroxyl oxygen.
+    const H_INCOMING: Local = (-0.42, -0.24);
+    let water_h_left = (
+        INSET_WATER_OFFSET.0 - WATER_H_OFFSET.0 * scale,
+        INSET_WATER_OFFSET.1 + WATER_H_OFFSET.1 * scale,
+    );
+    let water_h_right = (
+        INSET_WATER_OFFSET.0 + WATER_H_OFFSET.0 * scale,
+        INSET_WATER_OFFSET.1 + WATER_H_OFFSET.1 * scale,
+    );
 
     let q = q.clamp(0.0, 1.0);
-    let fade = 1.0 - q;
     let slide = |from: Local, to: Local| -> Local {
         (from.0 + (to.0 - from.0) * q, from.1 + (to.1 - from.1) * q)
     };
     let o_top = slide(O_TOP, CO2_LEFT);
     let o_right = slide(O_RIGHT, CO2_RIGHT);
     let na = slide(NA, NA_ION);
+    let water_o = slide(O_LEFT, INSET_WATER_OFFSET);
+    let water_h1 = slide(H_LEFT, water_h_left);
+    let water_h2 = slide(H_INCOMING, water_h_right);
 
     push_atom(scene, anchor, C, RADIUS_C, COLOR_CARBON, scale);
     push_atom(scene, anchor, o_top, RADIUS_O, COLOR_OXYGEN, scale);
     push_atom(scene, anchor, o_right, RADIUS_O, COLOR_OXYGEN, scale);
     push_atom(scene, anchor, na, RADIUS_NA, COLOR_SODIUM, scale);
-    if fade > 0.0 {
-        push_atom(scene, anchor, O_LEFT, RADIUS_O * fade, COLOR_OXYGEN, scale);
-        push_atom(
-            scene,
-            anchor,
-            H_LEFT,
-            RADIUS_H * fade,
-            COLOR_HYDROGEN,
-            scale,
-        );
-    }
+    // Leaving O–H group + incoming H⁺ -> water molecule, full size (never fades).
+    push_atom(scene, anchor, water_o, RADIUS_O, COLOR_OXYGEN, scale);
+    push_atom(scene, anchor, water_h1, RADIUS_H, COLOR_HYDROGEN, scale);
+    push_atom(scene, anchor, water_h2, RADIUS_H, COLOR_HYDROGEN, scale);
 
     let width = BOND_WIDTH * scale;
-    let faded_width = width * fade;
     push_double_bond(scene, anchor, C, o_top, width);
     if q < 0.5 {
         push_bond(scene, anchor, C, o_right, width, false);
     } else {
         push_double_bond(scene, anchor, C, o_right, width);
     }
-    if fade > 0.0 {
-        push_bond(scene, anchor, C, O_LEFT, faded_width, false);
-        push_bond(scene, anchor, O_LEFT, H_LEFT, faded_width, false);
+    // The old C–O bond fades while the new water O–H bonds form.
+    if q < 1.0 {
+        push_bond(scene, anchor, C, water_o, width * (1.0 - q), false);
+    }
+    push_bond(scene, anchor, water_o, water_h1, width, false);
+    if q > 0.0 {
+        push_bond(scene, anchor, water_o, water_h2, width * q, false);
     }
     // The dashed ionic bond is only there while the sodium still sits in the
     // molecule; as soon as it slides out (q > 0) it is a free Na⁺ ion.
@@ -512,13 +523,19 @@ pub(crate) fn build_inset_scene(time: f64, acid_present: bool) -> Scene3D {
             soda_anchor + Vec3::new(0.0, 0.0, s as f32),
             scale,
         );
-        // The CO₂ rises away but the Na⁺ ion stays behind, full size.
+        // The CO₂ rises away but the Na⁺ ion and the water molecule stay
+        // behind, full size (the water never disappears).
         push_atom(
             &mut scene,
             soda_anchor,
             NA_ION,
             RADIUS_NA,
             COLOR_SODIUM,
+            INSET_SCALE,
+        );
+        push_water(
+            &mut scene,
+            world(soda_anchor, INSET_WATER_OFFSET),
             INSET_SCALE,
         );
     } else {
@@ -529,14 +546,19 @@ pub(crate) fn build_inset_scene(time: f64, acid_present: bool) -> Scene3D {
             COLOR_HYDROGEN,
             INSET_SCALE,
         );
-        // The Na⁺ ion of the last conversion stays until the next cycle
-        // restarts with a complete baking-soda molecule.
+        // The Na⁺ ion and the water molecule of the last conversion stay until
+        // the next cycle restarts with a complete baking-soda molecule.
         push_atom(
             &mut scene,
             soda_anchor,
             NA_ION,
             RADIUS_NA,
             COLOR_SODIUM,
+            INSET_SCALE,
+        );
+        push_water(
+            &mut scene,
+            world(soda_anchor, INSET_WATER_OFFSET),
             INSET_SCALE,
         );
     }
@@ -890,9 +912,14 @@ mod tests {
             "飞行的 H⁺ 已经离开酸性 H 槽位"
         );
 
-        // 变形中：钠不再淡出——半径保持满值，滑向自由 Na⁺ 的位置；H_left、O_left 仍缩小。
+        // 变形中：钠滑向自由 Na⁺；剩下的 O–H 与转移来的 H⁺ 变成水分子，
+        // 没有任何原子淡出缩小。
         let scene = build_inset_scene(1.0, true);
-        assert_eq!(inset_atoms(&scene).len(), 26, "酸 20 + 变形中的小苏打 6");
+        assert_eq!(
+            inset_atoms(&scene).len(),
+            27,
+            "酸 20 + 变形中 7 个原子（含新水分子）"
+        );
         let sodium: Vec<&Sphere> = scene
             .spheres
             .iter()
@@ -921,28 +948,39 @@ mod tests {
             !scene.lines.iter().any(|l| l.dashed),
             "钠滑出后它与 O_right 的离子键不再画"
         );
-        assert_eq!(
+        assert!(
             scene
                 .spheres
                 .iter()
-                .filter(|s| s.color == COLOR_OXYGEN && s.radius < RADIUS_O * INSET_SCALE)
-                .count(),
-            1,
-            "只有左边的 O 在淡出"
-        );
-        assert_eq!(
-            scene
-                .spheres
-                .iter()
-                .filter(|s| s.color == COLOR_HYDROGEN && s.radius < RADIUS_H * INSET_SCALE)
-                .count(),
-            1,
-            "H_left 在淡出"
+                .filter(|s| s.color.a != 0)
+                .all(|s| s.radius >= RADIUS_H * INSET_SCALE - 1e-6),
+            "no atom fades out (water molecule keeps full size)"
         );
 
-        // 升起：柠檬酸 + CO₂ + 留在小窗里的 Na⁺ 离子。
+        // 升起：柠檬酸 + CO₂ + 留在小窗里的 Na⁺ 离子 + 水分子。
         let scene = build_inset_scene(1.8, true);
-        assert_eq!(inset_atoms(&scene).len(), 24, "酸 20 + CO₂ 3 + Na⁺ 1");
+        assert_eq!(
+            inset_atoms(&scene).len(),
+            27,
+            "酸 20 + CO₂ 3 + Na⁺ 1 + H₂O 3"
+        );
+        let water_anchor = world(soda_anchor, INSET_WATER_OFFSET);
+        let water_atoms = |scene: &Scene3D| {
+            scene
+                .spheres
+                .iter()
+                .filter(|s| {
+                    s.color.a != 0
+                        && (s.color == COLOR_OXYGEN || s.color == COLOR_HYDROGEN)
+                        && (s.center - water_anchor).length() < 0.6
+                })
+                .count()
+        };
+        assert_eq!(
+            water_atoms(&scene),
+            3,
+            "water molecule (O + 2 H) stays in the inset"
+        );
         let sodium: Vec<&Sphere> = scene
             .spheres
             .iter()
@@ -967,9 +1005,14 @@ mod tests {
             "CO₂ 已经升到小苏打分子之上"
         );
 
-        // 循环末尾：柠檬酸 + 留下的 Na⁺（旧的 Na⁺ 保留到本周期结束）。
+        // 循环末尾：柠檬酸 + 留下的 Na⁺ + 水分子（水分子不消失）。
         let scene = build_inset_scene(2.3, true);
-        assert_eq!(inset_atoms(&scene).len(), 21, "酸 20 + Na⁺ 1");
+        assert_eq!(inset_atoms(&scene).len(), 24, "酸 20 + Na⁺ 1 + H₂O 3");
+        assert_eq!(
+            water_atoms(&scene),
+            3,
+            "water molecule persists until the cycle restarts"
+        );
 
         // 下一个周期：又是完整的两个分子。
         let scene = build_inset_scene(2.4 + 0.12, true);
