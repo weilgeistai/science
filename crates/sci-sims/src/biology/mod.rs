@@ -2,6 +2,7 @@
 
 pub mod bacteria;
 pub mod basepair;
+pub mod cell_structure;
 pub mod dnacut;
 pub mod mitosis;
 pub mod replication;
@@ -9,6 +10,7 @@ pub mod whalefall;
 
 pub use bacteria::BacteriaSim;
 pub use basepair::BasePairSim;
+pub use cell_structure::CellStructureSim;
 pub use dnacut::DnaCutSim;
 pub use mitosis::MitosisSim;
 pub use whalefall::WhaleFallSim;
@@ -52,5 +54,13 @@ pub fn dnacut_descriptor() -> SimDescriptor {
     SimDescriptor {
         metadata: dnacut::METADATA,
         factory: || Box::new(DnaCutSim::new()),
+    }
+}
+
+/// Catalog entry for the cell structure simulation.
+pub fn cell_structure_descriptor() -> SimDescriptor {
+    SimDescriptor {
+        metadata: cell_structure::METADATA,
+        factory: || Box::new(CellStructureSim::new()),
     }
 }
