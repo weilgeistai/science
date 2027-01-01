@@ -190,6 +190,25 @@ impl Quat {
         let t = u.cross(v) * 2.0;
         v + t * self.w + u.cross(t)
     }
+
+    /// Shortest-arc rotation taking unit vector `from` to unit vector `to`.
+    fn from_unit_vectors(from: Vec3, to: Vec3) -> Self {
+        let a = from.normalized_or(Vec3::new(0.0, 0.0, -1.0));
+        let b = to.normalized_or(Vec3::new(0.0, 0.0, -1.0));
+        let dot = a.dot(b).clamp(-1.0, 1.0);
+        if dot > 1.0 - 1e-6 {
+            return Self::IDENTITY;
+        }
+        if dot < -1.0 + 1e-6 {
+            let mut axis = a.cross(Vec3::new(1.0, 0.0, 0.0));
+            if axis.length() < 1e-3 {
+                axis = a.cross(Vec3::new(0.0, 1.0, 0.0));
+            }
+            return Self::from_axis_angle(axis, std::f32::consts::PI);
+        }
+        let axis = a.cross(b);
+        Self::from_axis_angle(axis, dot.acos())
+    }
 }
 
 /// Uniform spatial grid (cell size = interaction cutoff) for the pair search.
@@ -281,6 +300,12 @@ pub struct WaterSim {
     q: f64,
     /// Local-to-world orientation of the beaker (identity = upright).
     orientation: Quat,
+    /// Frame of the ice lattice inside the beaker: rotated so the crystal's
+    /// base lies against the beaker wall along local gravity (upright: identity;
+    /// upside down: the lattice sits against the lid, so freezing water forms
+    /// ice where it has pooled instead of jumping to the far end).
+    solid_rotation: Quat,
+    solid_translation: Vec3,
     time: f64,
     molecules: Vec<Molecule>,
     sites: Vec<LatticeSite>,
@@ -317,6 +342,8 @@ impl WaterSim {
             rng: SimRng::from_seed(0),
             q: ThermoState::q_initial(),
             orientation: Quat::IDENTITY,
+            solid_rotation: Quat::IDENTITY,
+            solid_translation: Vec3::ZERO,
             time: 0.0,
             molecules: Vec::new(),
             sites: ice_lattice_sites(),
@@ -411,10 +438,53 @@ impl WaterSim {
         counts
     }
 
+    /// Position of lattice site `site` in the current solid frame (beaker-local).
+    fn solid_site_position(&self, site: &LatticeSite) -> Vec3 {
+        self.solid_rotation.rotate_vec(site.position) + self.solid_translation
+    }
+
+    /// Places the ice lattice against the beaker wall in the current local
+    /// gravity direction. Called when freezing starts from a fully liquid
+    /// state: upright the lattice is unchanged; turned upside down the lattice
+    /// lands against the lid so ice forms where the water has pooled.
+    fn settle_lattice_frame(&mut self) {
+        let down = self
+            .gravity_local()
+            .normalized_or(Vec3::new(0.0, 0.0, -1.0));
+        self.solid_rotation = Quat::from_unit_vectors(Vec3::new(0.0, 0.0, -1.0), down);
+        let radial = (down.x * down.x + down.y * down.y).sqrt();
+        let z_term = if down.z >= 0.0 {
+            LID_Z * down.z
+        } else {
+            BASE_Z * down.z
+        };
+        let support = z_term + MOLECULE_RADIUS_LIMIT * radial;
+        let lowest = self
+            .sites
+            .iter()
+            .map(|site| -site.position.z)
+            .fold(f32::NEG_INFINITY, f32::max);
+        // Keep a small margin from the wall so thermal jitter stays inside.
+        let wall_margin = 0.5_f32;
+        let shift = if support.is_finite() && lowest.is_finite() {
+            (support - wall_margin - lowest).max(0.0)
+        } else {
+            0.0
+        };
+        self.solid_translation = down * shift;
+        if !self.solid_rotation.is_finite() || !self.solid_translation.is_finite() {
+            self.solid_rotation = Quat::IDENTITY;
+            self.solid_translation = Vec3::ZERO;
+        }
+    }
+
     fn reconcile_phases(&mut self, state: &ThermoState) {
         let t_k = temperature_kelvin(state.temperature_c);
         let total = self.molecules.len();
         let target = state.counts(total);
+        if self.phase_counts().solid == 0 && target.solid > 0 {
+            self.settle_lattice_frame();
+        }
         for _ in 0..MAX_TRANSITIONS_PER_STEP {
             let counts = self.phase_counts();
             if counts == target {
@@ -496,7 +566,8 @@ impl WaterSim {
             if occupied.get(index).copied().unwrap_or(true) {
                 continue;
             }
-            let score = (site.position - centroid).length_squared();
+            let anchor = self.solid_site_position(site);
+            let score = (anchor - centroid).length_squared();
             if site_choice.is_none_or(|(best, _)| score < best) {
                 site_choice = Some((score, index));
             }
@@ -504,7 +575,11 @@ impl WaterSim {
         let Some((_, site_index)) = site_choice else {
             return false;
         };
-        let Some(target) = self.sites.get(site_index).map(|site| site.position) else {
+        let Some(target) = self
+            .sites
+            .get(site_index)
+            .map(|site| self.solid_site_position(site))
+        else {
             return false;
         };
         let rng = &mut self.rng;
@@ -530,6 +605,10 @@ impl WaterSim {
             second = (first + 1) % 4;
         }
         let dirs = site_orientation(site, [first, second]);
+        let dirs = [
+            self.solid_rotation.rotate_vec(dirs[0]),
+            self.solid_rotation.rotate_vec(dirs[1]),
+        ];
         if let Some(mol) = self.molecules.get_mut(index) {
             mol.phase = Phase::Solid;
             mol.site = Some(site_index);
@@ -690,7 +769,9 @@ impl WaterSim {
                     let Some(site) = mol.site.and_then(|site_index| sites.get(site_index)) else {
                         continue;
                     };
-                    let offset = mol.pos - site.position;
+                    let anchor =
+                        self.solid_rotation.rotate_vec(site.position) + self.solid_translation;
+                    let offset = mol.pos - anchor;
                     let spring = offset * (-solid_k);
                     let noise =
                         Vec3::new(rng.gaussian(), rng.gaussian(), rng.gaussian()) * solid_kick;
@@ -703,6 +784,11 @@ impl WaterSim {
                     if mol.pos.z < BASE_Z {
                         mol.pos.z = BASE_Z;
                         if mol.vel.z < 0.0 {
+                            mol.vel.z = 0.0;
+                        }
+                    } else if mol.pos.z > LID_Z {
+                        mol.pos.z = LID_Z;
+                        if mol.vel.z > 0.0 {
                             mol.vel.z = 0.0;
                         }
                     }
@@ -829,7 +915,9 @@ impl WaterSim {
             mol.pos = if mol.phase == Phase::Solid {
                 mol.site
                     .and_then(|index| sites.get(index))
-                    .map_or(Vec3::new(0.0, 0.0, BASE_Z + 2.0), |site| site.position)
+                    .map_or(Vec3::new(0.0, 0.0, BASE_Z + 2.0), |site| {
+                        self.solid_rotation.rotate_vec(site.position) + self.solid_translation
+                    })
             } else {
                 let angle = rng.range(0.0, std::f64::consts::TAU) as f32;
                 let radius = rng.range(0.0, 3.0) as f32;
@@ -863,6 +951,8 @@ impl Simulation for WaterSim {
         self.rng = SimRng::from_seed(seed);
         self.q = ThermoState::q_initial();
         self.orientation = Quat::IDENTITY;
+        self.solid_rotation = Quat::IDENTITY;
+        self.solid_translation = Vec3::ZERO;
         self.time = 0.0;
         self.sample_timer = 0.0;
         self.history.clear();
@@ -2493,5 +2583,80 @@ mod tests {
         sim.step(-1.0);
         assert_eq!(sim.q, before);
         assert_eq!(sim.phase_counts().solid, NUM_MOLECULES);
+    }
+
+    #[test]
+    fn refreezing_upside_down_forms_ice_at_the_lid_not_the_far_end() {
+        let right = Vec3::new(1.0, 0.0, 0.0);
+        let forward = Vec3::new(0.0, 1.0, 0.0);
+        let mut sim = make_sim(23);
+        // Melt upright, then flip the beaker upside down and let the liquid pool on the lid.
+        set_heat(&mut sim, 1.0);
+        run(&mut sim, 10.0);
+        assert_eq!(sim.phase_counts().liquid, NUM_MOLECULES);
+        let step_px = (std::f32::consts::FRAC_PI_2 / TILT_RADIANS_PER_POINT) / 2.0;
+        for _ in 0..4 {
+            sim.drag([step_px, 0.0], right, forward);
+        }
+        let up = sim.orientation.rotate_vec(Vec3::new(0.0, 0.0, 1.0));
+        assert!(up.z < -0.98, "expected upside down: {up:?}");
+        set_heat(&mut sim, 0.0);
+        run(&mut sim, 9.0);
+        let mean_liquid_z =
+            sim.molecules.iter().map(|m| m.pos.z).sum::<f32>() / sim.molecules.len() as f32;
+        assert!(
+            mean_liquid_z > 45.0,
+            "liquid pooled at lid: {mean_liquid_z}"
+        );
+        // Now cool until everything freezes.
+        set_heat(&mut sim, -1.0);
+        let mut guard = 0;
+        while sim.phase_counts().solid < NUM_MOLECULES && guard < 4000 {
+            sim.step(FIXED_DT);
+            guard += 1;
+        }
+        assert_eq!(sim.phase_counts().solid, NUM_MOLECULES);
+        // Let the newly frozen molecules settle onto the shifted lattice.
+        set_heat(&mut sim, 0.0);
+        run(&mut sim, 4.0);
+        assert_state_valid(&sim);
+        // The ice lattice now sits against the lid (local +z), near the pooled water,
+        // instead of jumping to the original base lattice at the far end.
+        let mean_solid_z =
+            sim.molecules.iter().map(|m| m.pos.z).sum::<f32>() / sim.molecules.len() as f32;
+        let min_solid_z = sim
+            .molecules
+            .iter()
+            .map(|m| m.pos.z)
+            .fold(f32::INFINITY, f32::min);
+        assert!(
+            mean_solid_z > 45.0 && min_solid_z > 25.0,
+            "upside-down ice should form at the lid: mean z {mean_solid_z}, min z {min_solid_z}"
+        );
+        for mol in &sim.molecules {
+            let site = &sim.sites[mol.site.expect("solid site")];
+            let anchor = sim.solid_rotation.rotate_vec(site.position) + sim.solid_translation;
+            assert!(
+                (mol.pos - anchor).length() < 1.5,
+                "upside-down solid should settle on the shifted lattice: {:?} vs {:?}",
+                mol.pos,
+                anchor
+            );
+        }
+        // In world space the frozen ice is near the bottom of the inverted beaker,
+        // not floating near the top.
+        let output = sim.output();
+        let oxygens: Vec<Vec3> = output
+            .scene
+            .spheres
+            .iter()
+            .filter(|s| s.color == COLOR_OXYGEN)
+            .map(|s| s.center)
+            .collect();
+        let rendered_mean_z = oxygens.iter().map(|p| p.z).sum::<f32>() / oxygens.len() as f32;
+        assert!(
+            rendered_mean_z < 30.0,
+            "upside-down ice should render low in world space: {rendered_mean_z}"
+        );
     }
 }
