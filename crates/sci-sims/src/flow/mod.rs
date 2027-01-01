@@ -46,7 +46,7 @@ pub(crate) const METADATA: SimMetadata = SimMetadata {
     ],
     summary: "风从左往右吹过三维风洞：烟雾粒子绕着立体、F1 赛车、面包车、民航客机、F-16、歼-20、白帝（科幻概念）、雪风两代（超极希露芙 / Mave，虚构）、火箭和翼型的表面流过去，钝头后面拖出卡门涡街并把物体震得发抖，流线型翼型几乎不脱涡；超音速出现音爆激波，高超声速出现黑障。",
     hint: "用「风速」滑块调节风的大小（5–3400 m/s，超过 340 m/s 是超音速，超过 1700 m/s 是 5 倍声速的高超声速），用「旋转角度」/「俯仰角」滑块转动试验件，拖拽画面可以从各个角度看。左侧按钮能换成 F1 赛车、面包车、民航客机、F-16 战斗机、歼-20 战斗机、白帝空天战机（科幻概念）、雪风两代（超极希露芙 / Mave，虚构）、火箭，还有圆头尖尾的流线型「翼型 (airfoil)」——对比同方向的圆柱，看看翼型的尾流有多干净！试一试：钝头物体脱涡时会把试验件震得上下晃动（涡激振动），流线型几乎不震；尖头/圆头朝风时阻力小、涡旋少，把钝端转去迎风阻力变大、涡旋变多。风速超过 340 m/s 出现红色激波锥和音爆；超过 1700 m/s（5 倍声速）头部被紫色等离子体包裹、出现「黑障」，无线电通信中断。",
-    note: "小知识：风洞是研究空气动力的设备，飞机、火箭、赛车设计都要先吹风洞。空气流过物体时贴着表面绕行：迎风面被挡住（压力升高），侧面空气加速（伯努利：流速大、压强小）。钝头物体（方块、圆柱、面包车）后面空气跟不上，会交替脱落旋涡形成「卡门涡街」(Kármán vortex street)——旋涡交替脱落时会给物体一个左右/上下交替变化的力，让物体来回晃动甚至共振破坏，叫「涡激振动」(vortex-induced vibration)，桥梁和烟囱被风吹晃、悬索桥吊杆振动都是这个原因；流线型物体（翼型、尖头迎风的圆锥/客机/F-16/歼-20/火箭）表面平滑收拢成尖尾，边界层晚分离、尾流窄，几乎不脱涡、阻力小，也不会被震得晃动。空气阻力 F = ½·ρ·U²·Cd·A：与风速平方成正比，还取决于阻力系数 Cd 和迎风面积 A。风速超过空气中的声速（约 340 m/s，马赫数 M = U / 340 > 1）时，前方空气来不及「提前让开」，会在物体尖端/前方形成激波 (shock wave)，呈半角 sin μ = 1/M 的马赫锥/激波锥；真实飞行中这道激波扫过地面就是「音爆」(sonic boom)。到了 5 倍声速以上的高超声速 (hypersonic) 再入大气层时，激波与空气摩擦压缩产生极高温度，空气电离成等离子体（电离气体）包在飞行器头部形成「等离子体鞘套」，它会屏蔽电磁波，让无线电通信中断——这就是「黑障」(blackout)。教学简化：气流用「带符号距离场偏转 + 交替脱涡」的示意模型生成，不是求解 Navier–Stokes 方程，脱涡强度按形状/朝向的流线型系数减弱，涡激振动用一个小弹簧-阻尼振子受交替冲量近似；超音速只用激波锥线框、马赫数与音爆读数表示；黑障用紫色等离子体光团 + 黑障标签/读数表示（不模拟真实电离、电磁波与高温）；高速时烟雾画面流速做了上限压缩；车辆与飞机外形是精细多边形，绕流碰撞用少量凸块平面并集近似。",
+    note: "小知识：风洞是研究空气动力的设备，飞机、火箭、赛车设计都要先吹风洞。空气流过物体时贴着表面绕行：迎风面被挡住（压力升高），侧面空气加速（伯努利：流速大、压强小）。钝头物体（方块、圆柱、面包车）后面空气跟不上，会交替脱落旋涡形成「卡门涡街」(Kármán vortex street)——旋涡交替脱落时会给物体一个左右/上下交替变化的力，让物体来回晃动甚至共振破坏，叫「涡激振动」(vortex-induced vibration)，桥梁和烟囱被风吹晃、悬索桥吊杆振动都是这个原因；流线型物体（翼型、尖头迎风的圆锥/客机/F-16/歼-20/火箭）表面平滑收拢成尖尾，边界层晚分离、尾流窄，几乎不脱涡、阻力小，也不会被震得晃动。空气阻力 F = ½·ρ·U²·Cd·A：与风速平方成正比，还取决于阻力系数 Cd 和迎风面积 A。风速超过空气中的声速（约 340 m/s，马赫数 M = U / 340 > 1）时，前方空气来不及「提前让开」，会在物体尖端/前方形成激波 (shock wave)，呈半角 sin μ = 1/M 的马赫锥/激波锥；真实飞行中这道激波扫过地面就是「音爆」(sonic boom)。到了 5 倍声速以上的高超声速 (hypersonic) 再入大气层时，激波与空气摩擦压缩产生极高温度，空气电离成等离子体（电离气体）包在飞行器头部形成「等离子体鞘套」，它会屏蔽电磁波，让无线电通信中断——这就是「黑障」(blackout)。教学简化：气流用「带符号距离场偏转 + 交替脱涡」的示意模型生成，不是求解 Navier–Stokes 方程，脱涡强度按形状/朝向的流线型系数减弱，涡激振动用一个小弹簧-阻尼振子受交替冲量近似；超音速只用激波锥线框、马赫数与音爆读数表示；黑障用多层半透明紫色等离子体鞘套多边形（免光照通道）+ 发光流线 + 黑障标签/读数表示（不模拟真实电离、电磁波与高温）；高速时烟雾画面流速做了上限压缩；车辆与飞机外形是精细多边形，绕流碰撞用少量凸块平面并集近似。",
     canvas_hint: "Shift/右键拖拽旋转视角 · 滚轮缩放 · 双击复位",
 };
 
@@ -522,22 +522,28 @@ impl WindTunnelSim {
         }
     }
 
-    /// 高超声速黑障：在试验件头部周围画一圈闪烁的紫色等离子体光团（鞘套）。
+    /// 高超声速黑障：在试验件头部画出包裹头部的等离子体鞘套。
+    ///
+    /// 不用球堆：用两层半透明的曲面多边形（免光照通道 `unlit_polygons`，
+    /// 外紫内粉白）绕 x 轴放样出弓形激波后的等离子体鞘套，加 6 条发光流线；
+    /// 各环带透明度/半径随时间轻微闪烁、起伏，像流动的等离子体光鞘。
     fn emit_plasma_sheath(&self, scene: &mut Scene3D) {
         let faces = bodies::rotated_faces(&self.body_body, self.angle, self.tilt);
         let mut min_x = f32::MAX;
+        let mut max_x = f32::MIN;
         let mut min_y = f32::MAX;
         let mut max_y = f32::MIN;
         let mut min_z = f32::MAX;
         let mut max_z = f32::MIN;
         for p in faces.iter().flatten() {
             min_x = min_x.min(p.x);
+            max_x = max_x.max(p.x);
             min_y = min_y.min(p.y);
             max_y = max_y.max(p.y);
             min_z = min_z.min(p.z);
             max_z = max_z.max(p.z);
         }
-        if !min_x.is_finite() {
+        if !min_x.is_finite() || !max_x.is_finite() {
             return;
         }
         let center_y = (min_y + max_y) * 0.5;
@@ -546,37 +552,98 @@ impl WindTunnelSim {
         let half_z = ((max_z - min_z) * 0.5).max(0.4);
         let scale = half_y.max(half_z);
         let time = self.time as f32;
-        // 外圈：贴着头部轮廓的一圈等离子体。
-        let count = 12usize;
-        for i in 0..count {
-            let a = i as f32 / count as f32 * std::f32::consts::TAU;
-            let flicker = 0.9 + 0.1 * (time * 6.0 + i as f32 * 1.7).sin();
-            let jitter_x = 0.25 * (time * 4.0 + i as f32 * 2.3).cos();
-            let pos = Vec3::new(
-                min_x + 0.35 + jitter_x,
-                center_y + half_y * 1.04 * flicker * a.cos(),
-                center_z + half_z * 1.04 * flicker * a.sin(),
-            );
-            scene.spheres.push(Sphere {
-                center: pos,
-                radius: (scale * 0.26).max(0.35),
-                color: translucent(COLOR_PLASMA, 110),
-            });
-        }
-        // 内圈：更亮的头部核心。
-        let inner = 6usize;
-        for i in 0..inner {
-            let a = i as f32 / inner as f32 * std::f32::consts::TAU + time * 1.4;
-            let pos = Vec3::new(
-                min_x + 0.85,
-                center_y + half_y * 0.55 * a.cos(),
-                center_z + half_z * 0.55 * a.sin(),
-            );
-            scene.spheres.push(Sphere {
-                center: pos,
-                radius: (scale * 0.2).max(0.3),
-                color: translucent(Rgba::rgb(255, 170, 230), 90),
-            });
+        let body_len = (max_x - min_x).max(scale);
+        // Sheath stands off the nose by ~0.45 body radii and covers the nose
+        // section, fading out before the rear of the body.
+        let standoff = (scale * 0.48).max(0.45);
+        let depth = (scale * 2.2).min(body_len * 0.55).max(scale * 0.9);
+        let x_front = min_x - standoff;
+        const STATIONS: usize = 7;
+        const SEGMENTS: usize = 14;
+        let ring_point = |u: f32, theta: f32, layer_scale: f32, x_shift: f32| -> Vec3 {
+            // Parabolic bow cap from the detached tip, hugging the body after
+            // the shoulder and tapering slightly toward the rear.
+            let profile = if u < 0.48 {
+                (u / 0.48).sqrt()
+            } else {
+                1.0 - 0.16 * (u - 0.48) / 0.52
+            };
+            let shimmer = 1.0 + 0.055 * (time * 8.5 + u * 6.0 + theta * 2.5).sin();
+            let radius_y = half_y * layer_scale * profile * shimmer;
+            let radius_z = half_z * layer_scale * profile * shimmer;
+            let x = x_front
+                + depth * u
+                + x_shift
+                + 0.10 * (time * 6.0 + u * 5.0 + theta * 1.5).sin() * u;
+            Vec3::new(
+                x,
+                center_y + radius_y * theta.cos(),
+                center_z + radius_z * theta.sin(),
+            )
+        };
+        // Two nested translucent shells: violet outer sheath + brighter hot core.
+        let layers: [(Rgba, f32, f32); 2] = [
+            (COLOR_PLASMA, 1.12, 1.0),
+            (Rgba::rgb(255, 170, 230), 0.86, 0.78),
+        ];
+        for (color, layer_scale, alpha_gain) in layers {
+            let mut rings: Vec<Vec<Vec3>> = Vec::with_capacity(STATIONS);
+            for station in 0..=STATIONS {
+                let u = station as f32 / STATIONS as f32;
+                let ring: Vec<Vec3> = (0..SEGMENTS)
+                    .map(|seg| {
+                        let theta = seg as f32 / SEGMENTS as f32 * std::f32::consts::TAU;
+                        ring_point(u, theta, layer_scale, 0.0)
+                    })
+                    .collect();
+                rings.push(ring);
+            }
+            for station in 0..STATIONS {
+                let u0 = station as f32 / STATIONS as f32;
+                let u1 = (station + 1) as f32 / STATIONS as f32;
+                let fade = ((1.0 - (u0 + u1) * 0.5).max(0.0)).powf(1.2);
+                let base_alpha = (118.0 * alpha_gain * fade + 14.0 * alpha_gain).min(190.0);
+                for seg in 0..SEGMENTS {
+                    let next = (seg + 1) % SEGMENTS;
+                    let theta_mid = (seg as f32 + 0.5) / SEGMENTS as f32 * std::f32::consts::TAU;
+                    let flicker =
+                        0.82 + 0.18 * (time * 9.0 + theta_mid * 3.0 + station as f32 * 1.3).sin();
+                    let alpha = (base_alpha * flicker).clamp(0.0, 255.0) as u8;
+                    scene.unlit_polygons.push(Polygon {
+                        corners: vec![
+                            rings[station][seg],
+                            rings[station][next],
+                            rings[station + 1][next],
+                            rings[station + 1][seg],
+                        ],
+                        color: translucent(color, alpha),
+                    });
+                }
+            }
+            // Filament streaks along the outer shell (glowing plasma flow lines).
+            if layer_scale > 1.0 {
+                let filaments = 6usize;
+                for k in 0..filaments {
+                    let theta = k as f32 / filaments as f32 * std::f32::consts::TAU + time * 0.35;
+                    let mut previous: Option<Vec3> = None;
+                    for station in (0..=STATIONS).step_by(2) {
+                        let u = station as f32 / STATIONS as f32;
+                        let point = ring_point(u, theta, layer_scale * 1.02, 0.02);
+                        if let Some(prev) = previous {
+                            let pulse =
+                                0.65 + 0.35 * (time * 11.0 + k as f32 * 1.9 + station as f32).sin();
+                            scene.lines.push(Line {
+                                from: prev,
+                                to: point,
+                                color: translucent(Rgba::rgb(255, 190, 245), (120.0 * pulse) as u8),
+                                width: 0.06,
+                                dashed: false,
+                            });
+                        }
+                        previous = Some(point);
+                    }
+                }
+            }
         }
     }
 
@@ -1779,17 +1846,33 @@ mod tests {
                 .iter()
                 .any(|l| l.text.contains("sonic boom"))
         );
-        assert!(
-            out.scene.spheres.len() > PARTICLES + 10,
-            "plasma sheath spheres missing: {}",
+        // Plasma sheath is drawn as translucent unlit polygon shells + streaks,
+        // not as extra bubble spheres.
+        assert_eq!(
+            out.scene.spheres.len(),
+            PARTICLES,
+            "blackout should not add bubble spheres: {}",
             out.scene.spheres.len()
         );
         assert!(
+            out.scene.unlit_polygons.len() >= 100,
+            "plasma sheath polygon shells missing: {}",
+            out.scene.unlit_polygons.len()
+        );
+        assert!(out.scene.unlit_polygons.iter().any(|p| {
+            p.color.r == COLOR_PLASMA.r && p.color.b == COLOR_PLASMA.b && p.color.a < 255
+        }));
+        assert!(
             out.scene
-                .spheres
+                .unlit_polygons
                 .iter()
-                .any(|s| s.color.r == COLOR_PLASMA.r && s.color.b == COLOR_PLASMA.b),
-            "plasma colour missing"
+                .any(|p| { p.color.r == 255 && p.color.b == 230 && p.color.a < 255 })
+        );
+        assert!(
+            out.scene
+                .unlit_polygons
+                .iter()
+                .all(|p| { p.corners.len() == 4 && p.corners.iter().all(|c| c.is_finite()) })
         );
         assert!(out.scene.spheres.len() < 600);
         assert!(out.scene.lines.len() < 1500);
