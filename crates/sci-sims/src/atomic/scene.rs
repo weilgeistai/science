@@ -31,6 +31,8 @@ pub(crate) const COLOR_ELECTRON: Rgba = Rgba::rgb(56, 189, 248);
 pub(crate) const COLOR_ORBIT: Rgba = Rgba::with_alpha(125, 211, 252, 160);
 /// 标签文字（浅色）。
 pub(crate) const COLOR_LABEL: Rgba = Rgba::rgb(241, 245, 249);
+/// 卢瑟福模型下方的红叉（表示经典行星轨道模型不对）。
+pub(crate) const COLOR_WRONG_X: Rgba = Rgba::rgb(239, 68, 68);
 /// 动态采样电子的亮核（近白色暖光）。
 pub(crate) const COLOR_SAMPLED_CORE: Rgba = Rgba::rgb(255, 250, 200);
 /// 动态采样电子的光晕（亮黄色）。
@@ -65,6 +67,12 @@ const ORBIT_ANGULAR_SPEED: f64 = 1.5;
 const COLLAPSE_SWIRL: f32 = 18.0;
 /// 坍缩完成时核处闪球半径。
 const FLASH_RADIUS: f32 = 0.85;
+/// 红叉中心（卢瑟福模型正下方）。
+const WRONG_X_CENTER_Z: f32 = -5.4;
+/// 红叉半臂长。
+const WRONG_X_HALF: f32 = 0.62;
+/// 红叉线宽。
+const WRONG_X_WIDTH: f32 = 0.2;
 
 /// 主标题字号。
 const TITLE_SIZE: f32 = 11.0;
@@ -191,7 +199,30 @@ fn push_orbit_ring(scene: &mut Scene3D, u: Vec3, v: Vec3) {
     }
 }
 
+/// 卢瑟福模型下方的红叉（两条交叉红线），提示经典行星轨道模型不对。
+fn push_wrong_x(scene: &mut Scene3D) {
+    let center = Vec3::new(RUTHERFORD_CENTER.x, 0.0, WRONG_X_CENTER_Z);
+    let arm = Vec3::new(WRONG_X_HALF, 0.0, WRONG_X_HALF);
+    for (from, to) in [
+        (center - arm, center + arm),
+        (
+            center + Vec3::new(-WRONG_X_HALF, 0.0, WRONG_X_HALF),
+            center + Vec3::new(WRONG_X_HALF, 0.0, -WRONG_X_HALF),
+        ),
+    ] {
+        scene.lines.push(Line {
+            from,
+            to,
+            color: COLOR_WRONG_X,
+            width: WRONG_X_WIDTH,
+            dashed: false,
+        });
+    }
+}
+
 fn push_rutherford(sim: &HydrogenAtomSim, scene: &mut Scene3D, time: f64) {
+    // 卢瑟福模型下方恒有一个红叉，表示行星轨道模型不对。
+    push_wrong_x(scene);
     let progress = sim.collapse_progress();
     let theta = (time * ORBIT_ANGULAR_SPEED) as f32 + COLLAPSE_SWIRL * progress * progress;
     let (u, v, _) = orbit_basis();
@@ -405,7 +436,7 @@ mod tests {
         let scene = scene_of(&sim);
         // 卢瑟福：核 + 光晕 + 6 拖尾 + 电子 = 9；量子：核 + 560 云 = 561。
         assert_eq!(scene.spheres.len(), 9 + 1 + CLOUD_POINTS);
-        assert_eq!(scene.lines.len(), ORBIT_SEGMENTS);
+        assert_eq!(scene.lines.len(), ORBIT_SEGMENTS + 2);
         assert!(scene.polygons.is_empty());
         assert_eq!(scene.labels.len(), 8);
 
@@ -423,8 +454,13 @@ mod tests {
 
         // 轨道：36 段浅蓝线，闭合、半径 3、共面
         let (_, _, normal) = orbit_basis();
-        for line in &scene.lines {
-            assert_eq!(line.color, COLOR_ORBIT);
+        let orbit: Vec<&Line> = scene
+            .lines
+            .iter()
+            .filter(|l| l.color == COLOR_ORBIT)
+            .collect();
+        assert_eq!(orbit.len(), ORBIT_SEGMENTS);
+        for line in &orbit {
             assert!((line.width - ORBIT_LINE_WIDTH).abs() < 1e-6);
             assert!(!line.dashed);
             for point in [line.from, line.to] {
@@ -433,8 +469,8 @@ mod tests {
             }
         }
         // 3D 倾斜：轨道点同时有 y、z 变化（不是平面圆）
-        let ys: Vec<f32> = scene.lines.iter().map(|l| l.from.y).collect();
-        let zs: Vec<f32> = scene.lines.iter().map(|l| l.from.z).collect();
+        let ys: Vec<f32> = orbit.iter().map(|l| l.from.y).collect();
+        let zs: Vec<f32> = orbit.iter().map(|l| l.from.z).collect();
         assert!(ys.iter().any(|v| v.abs() > 1.0), "轨道应有 y 方向 3D 延伸");
         assert!(zs.iter().any(|v| v.abs() > 1.0), "轨道应有 z 方向 3D 延伸");
         assert!(normal.x.abs() > 0.1 && normal.y.abs() > 0.1 && normal.z.abs() > 0.1);
@@ -567,7 +603,14 @@ mod tests {
         let expected_radius = ELECTRON_RADIUS * 0.5_f32.sqrt();
         assert!((electron.radius - expected_radius).abs() < 1e-4);
         // 轨道线仍可见
-        assert_eq!(scene.lines.len(), ORBIT_SEGMENTS);
+        assert_eq!(
+            scene
+                .lines
+                .iter()
+                .filter(|l| l.color == COLOR_ORBIT)
+                .count(),
+            ORBIT_SEGMENTS
+        );
         // 标签仍在
         assert!(scene.labels.iter().any(|l| l.text == "电子 (electron)"));
 
@@ -854,5 +897,47 @@ mod tests {
             }
         }
         let _ = COLLAPSE_SECS;
+    }
+
+    #[test]
+    fn red_cross_marks_the_rutherford_model_as_wrong_below_it() {
+        for collapse in [false, true] {
+            let mut sim = sim_of(Orbital::OneS);
+            if collapse {
+                sim.trigger_action("collapse").expect("collapse on");
+                move_sim(&mut sim, COLLAPSE_SECS + 0.2);
+            }
+            let scene = scene_of(&sim);
+            let cross: Vec<&Line> = scene
+                .lines
+                .iter()
+                .filter(|l| l.color == COLOR_WRONG_X)
+                .collect();
+            assert_eq!(cross.len(), 2, "two red strokes form the cross");
+            for line in &cross {
+                assert!(!line.dashed);
+                assert!((line.width - WRONG_X_WIDTH).abs() < 1e-6);
+                assert_eq!(line.color.r, 239);
+                assert_eq!(line.color.a, 255);
+                for point in [line.from, line.to] {
+                    // Directly below the Rutherford model, in the xz plane.
+                    assert!((point.x - RUTHERFORD_CENTER.x).abs() <= WRONG_X_HALF + 1e-5);
+                    assert!(point.y.abs() < 1e-6);
+                    assert!(point.z < -4.0, "cross must sit below the atom: {point:?}");
+                }
+            }
+            // The two strokes cross at the same centre point.
+            let mid = |l: &Line| (l.from + l.to) * 0.5;
+            assert!((mid(cross[0]) - mid(cross[1])).length() < 1e-5);
+            let centre = mid(cross[0]);
+            assert_eq!(centre.x, RUTHERFORD_CENTER.x);
+            assert!((centre.z - WRONG_X_CENTER_Z).abs() < 1e-5);
+            // Strokes are diagonal (an X, not a plus).
+            for line in &cross {
+                let delta = line.to - line.from;
+                assert!((delta.x.abs() - delta.z.abs()).abs() < 1e-5);
+                assert!(delta.x.abs() > 0.0 && delta.z.abs() > 0.0);
+            }
+        }
     }
 }
