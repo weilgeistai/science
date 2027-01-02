@@ -1354,7 +1354,10 @@ impl Simulation for PianoWaveSim {
                 gain: r.gain as f32,
             })
             .collect();
-        Some(SoundState { tones })
+        Some(SoundState {
+            tones,
+            noise: Vec::new(),
+        })
     }
 
     fn active_actions(&self) -> Vec<&'static str> {

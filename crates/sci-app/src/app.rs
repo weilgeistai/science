@@ -174,7 +174,7 @@ impl eframe::App for ScienceApp {
                     // frame would stall the UI on machines without audio.
                     ensure_audio_started(audio, audio_attempted, AudioEngine::start);
                     if let Some(engine) = audio.as_ref() {
-                        engine.set_tones(&state.tones);
+                        engine.set_sound(&state);
                     }
                 } else if let Some(engine) = audio.as_ref() {
                     engine.silence();

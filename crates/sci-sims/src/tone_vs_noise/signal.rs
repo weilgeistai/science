@@ -47,9 +47,9 @@ pub(crate) const FLUTE_HZ: f64 = 440.0;
 pub(crate) const VOICE_HZ: f64 = 220.0;
 
 /// Tuning fork: pure sine at the fundamental (clearest tone).
-const TUNING_FORK_HARMONICS: &[(u32, f64)] = &[(1, 1.0)];
+pub(crate) const TUNING_FORK_HARMONICS: &[(u32, f64)] = &[(1, 1.0)];
 /// Violin: rich integer harmonics, all within 4000 Hz (9 × 440 = 3960 Hz).
-const VIOLIN_HARMONICS: &[(u32, f64)] = &[
+pub(crate) const VIOLIN_HARMONICS: &[(u32, f64)] = &[
     (1, 1.0),
     (2, 0.55),
     (3, 0.42),
@@ -61,9 +61,9 @@ const VIOLIN_HARMONICS: &[(u32, f64)] = &[
     (9, 0.08),
 ];
 /// Flute: fundamental with weak upper harmonics (smooth wave).
-const FLUTE_HARMONICS: &[(u32, f64)] = &[(1, 1.0), (2, 0.18), (3, 0.06)];
+pub(crate) const FLUTE_HARMONICS: &[(u32, f64)] = &[(1, 1.0), (2, 0.18), (3, 0.06)];
 /// Voice 「啊」: harmonics shaped by formants (12 × 220 = 2640 Hz), periodic.
-const VOICE_HARMONICS: &[(u32, f64)] = &[
+pub(crate) const VOICE_HARMONICS: &[(u32, f64)] = &[
     (1, 1.0),
     (2, 0.70),
     (3, 0.45),

@@ -17,11 +17,55 @@ pub(crate) mod signal;
 
 use crate::SimDescriptor;
 use sci_core::{
-    ActionSpec, CameraPreset, Chart, Histogram, HistogramBin, ParamSet, Readout, Rgba, Scene3D,
-    Series, SimError, SimMetadata, SimOutput, Simulation, Subject, Vec3,
+    ActionSpec, CameraPreset, Chart, Histogram, HistogramBin, Noise, NoiseKind, ParamSet, Readout,
+    Rgba, Scene3D, Series, SimError, SimMetadata, SimOutput, Simulation, SoundState, Subject, Tone,
+    Vec3,
 };
 
 use signal::{SPECTRUM_BIN_HZ, SPECTRUM_MAX_HZ, WINDOW_MS, WINDOW_SECONDS};
+
+/// Total gain budget shared by the harmonics of a musical example. It stays
+/// well below 1 so the audio engine's master soft clip remains gentle.
+const TONE_GAIN_BUDGET: f64 = 0.40;
+/// Audio gain of the white-noise example.
+const NOISE_GAIN_WHITE: f32 = 0.20;
+/// Audio gain of the thunder (low-pass rumble) example.
+const NOISE_GAIN_THUNDER: f32 = 0.28;
+/// Audio gain of the chalk (high-pass hiss) example.
+const NOISE_GAIN_CHALK: f32 = 0.18;
+/// Audio gain of the glass-breaking (sparse impulses) example.
+const NOISE_GAIN_GLASS: f32 = 0.30;
+
+/// Builds harmonic [`Tone`]s from a `(harmonic_number, amplitude)` recipe.
+///
+/// The recipe is normalized so the gains sum to [`TONE_GAIN_BUDGET`], keeping
+/// the timbre of the display waveform while leaving headroom for the mixer.
+fn harmonic_tones(f0: f64, partials: &[(u32, f64)]) -> Vec<Tone> {
+    let total: f64 = partials.iter().map(|&(_, amp)| amp).sum();
+    partials
+        .iter()
+        .map(|&(harmonic, amp)| Tone {
+            frequency: f0 * f64::from(harmonic),
+            gain: (TONE_GAIN_BUDGET * amp / total) as f32,
+        })
+        .collect()
+}
+
+/// Sound state carrying only the harmonic tones of a musical example.
+fn harmonic_sound(f0: f64, partials: &[(u32, f64)]) -> SoundState {
+    SoundState {
+        tones: harmonic_tones(f0, partials),
+        noise: Vec::new(),
+    }
+}
+
+/// Sound state carrying only one shaped noise channel for a noise example.
+fn noise_sound(kind: NoiseKind, gain: f32) -> SoundState {
+    SoundState {
+        tones: Vec::new(),
+        noise: vec![Noise { kind, gain }],
+    }
+}
 
 /// Color of musical-tone geometry (cool cyan/blue).
 pub(crate) const COLOR_TONE: Rgba = Rgba::rgb(56, 189, 248);
@@ -195,6 +239,23 @@ impl Example {
 
     fn from_action_id(id: &str) -> Option<Self> {
         Example::ALL.into_iter().find(|e| e.action_id() == id)
+    }
+
+    /// Audio recipe for this example: harmonic tones for musical examples and
+    /// one shaped noise channel for non-musical ones.
+    pub(crate) fn sound_state(self) -> SoundState {
+        match self {
+            Example::TuningFork => {
+                harmonic_sound(signal::TUNING_FORK_HZ, signal::TUNING_FORK_HARMONICS)
+            }
+            Example::Violin => harmonic_sound(signal::VIOLIN_HZ, signal::VIOLIN_HARMONICS),
+            Example::Flute => harmonic_sound(signal::FLUTE_HZ, signal::FLUTE_HARMONICS),
+            Example::Voice => harmonic_sound(signal::VOICE_HZ, signal::VOICE_HARMONICS),
+            Example::WhiteNoise => noise_sound(NoiseKind::White, NOISE_GAIN_WHITE),
+            Example::Thunder => noise_sound(NoiseKind::LowPass, NOISE_GAIN_THUNDER),
+            Example::Chalk => noise_sound(NoiseKind::HighPass, NOISE_GAIN_CHALK),
+            Example::Glass => noise_sound(NoiseKind::SparseImpulses, NOISE_GAIN_GLASS),
+        }
     }
 }
 
@@ -501,6 +562,10 @@ impl Simulation for ToneVsNoiseSim {
             target: Vec3::new(0.0, 1.5, 0.8),
         })
     }
+
+    fn sound(&self) -> Option<SoundState> {
+        Some(self.example.sound_state())
+    }
 }
 
 #[cfg(test)]
@@ -682,8 +747,8 @@ mod tests {
             let example = Example::from_action_id(spec.id).expect("example");
             assert_eq!(example.info().kind, Kind::Noise);
         }
-        // No sound output, no parameters.
-        assert!(sim.sound().is_none());
+        // The selected example always emits sound; there are no parameters.
+        assert!(sim.sound().is_some());
         assert!(sim.param_set().specs().is_empty());
         assert_eq!(sim.active_actions(), vec!["tuning_fork"]);
     }
@@ -1051,5 +1116,152 @@ mod tests {
         a.step(f64::NAN);
         a.step(-1.0);
         assert_eq!(a.time, t);
+    }
+
+    #[test]
+    fn every_example_emits_sound_with_valid_gains() {
+        for example in Example::ALL {
+            let sim = make_sim(example.action_id());
+            let sound = sim.sound().expect("every example makes sound");
+            match example.info().kind {
+                Kind::Tone => {
+                    assert!(!sound.tones.is_empty(), "{example:?} needs tones");
+                    assert!(sound.noise.is_empty(), "{example:?} must not emit noise");
+                    let total: f32 = sound.tones.iter().map(|t| t.gain).sum();
+                    assert!(
+                        total > 0.1 && total <= 0.5,
+                        "{example:?} total tone gain {total}"
+                    );
+                }
+                Kind::Noise => {
+                    assert!(sound.tones.is_empty(), "{example:?} must not emit tones");
+                    assert_eq!(sound.noise.len(), 1, "{example:?} needs one noise channel");
+                    let gain = sound.noise[0].gain;
+                    assert!(
+                        (0.15..=0.35).contains(&gain),
+                        "{example:?} noise gain {gain}"
+                    );
+                }
+            }
+            for tone in &sound.tones {
+                assert!(
+                    tone.frequency.is_finite() && tone.frequency > 0.0,
+                    "{example:?} bad frequency {}",
+                    tone.frequency
+                );
+                assert!(
+                    tone.gain.is_finite() && tone.gain > 0.0 && tone.gain <= 1.0,
+                    "{example:?} bad tone gain {}",
+                    tone.gain
+                );
+            }
+            for noise in &sound.noise {
+                assert!(
+                    noise.gain.is_finite() && noise.gain > 0.0 && noise.gain <= 1.0,
+                    "{example:?} bad noise gain {}",
+                    noise.gain
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn musical_examples_emit_their_harmonic_recipes() {
+        let fork = make_sim("tuning_fork").sound().expect("sound");
+        assert_eq!(fork.tones.len(), 1, "音叉只有一根 440 Hz 基频");
+        assert!((fork.tones[0].frequency - 440.0).abs() < 1e-9);
+        assert!(fork.tones[0].gain > 0.2);
+        assert!(fork.noise.is_empty());
+
+        let violin = make_sim("violin").sound().expect("sound");
+        let flute = make_sim("flute").sound().expect("sound");
+        assert!(
+            violin.tones.len() > flute.tones.len(),
+            "小提琴谐波应多于长笛: {} vs {}",
+            violin.tones.len(),
+            flute.tones.len()
+        );
+        for (i, tone) in violin.tones.iter().enumerate() {
+            let harmonic = (i + 1) as f64;
+            assert!(
+                (tone.frequency - 440.0 * harmonic).abs() < 1e-9,
+                "violin harmonic {harmonic}: {}",
+                tone.frequency
+            );
+        }
+        assert_eq!(flute.tones.len(), 3);
+        assert!((flute.tones[0].frequency - 440.0).abs() < 1e-9);
+        // The fundamental is the strongest partial in every 440 Hz example.
+        for sound in [&fork, &violin, &flute] {
+            let max = sound.tones.iter().map(|t| t.gain).fold(0.0_f32, f32::max);
+            assert!((sound.tones[0].gain - max).abs() < 1e-6);
+            assert!(sound.noise.is_empty());
+        }
+
+        let voice = make_sim("voice").sound().expect("sound");
+        assert!(
+            (voice.tones[0].frequency - 220.0).abs() < 1e-9,
+            "人声基频应为 220 Hz，实际 {}",
+            voice.tones[0].frequency
+        );
+        assert!(voice.tones.len() >= 8, "人声应含丰富谐波");
+        for (i, tone) in voice.tones.iter().enumerate() {
+            let harmonic = (i + 1) as f64;
+            assert!((tone.frequency - 220.0 * harmonic).abs() < 1e-9);
+        }
+        assert!(voice.noise.is_empty());
+    }
+
+    #[test]
+    fn noise_examples_emit_a_matching_noise_kind() {
+        let cases = [
+            ("white_noise", NoiseKind::White),
+            ("thunder", NoiseKind::LowPass),
+            ("chalk", NoiseKind::HighPass),
+            ("glass", NoiseKind::SparseImpulses),
+        ];
+        for (id, kind) in cases {
+            let sound = make_sim(id).sound().expect("sound");
+            assert!(sound.tones.is_empty(), "{id} must emit no tones");
+            assert_eq!(sound.noise.len(), 1, "{id} needs exactly one noise");
+            assert_eq!(sound.noise[0].kind, kind, "{id} noise kind");
+            assert!(
+                (0.15..=0.35).contains(&sound.noise[0].gain),
+                "{id} gain {}",
+                sound.noise[0].gain
+            );
+        }
+    }
+
+    #[test]
+    fn sound_tracks_the_selected_example_and_is_deterministic() {
+        let mut sim = ToneVsNoiseSim::new();
+        let fork = sim.sound().expect("default sound");
+        assert!(!fork.tones.is_empty());
+        // Time and seed do not change the pure sound recipe.
+        move_sim(&mut sim, 1.7);
+        assert_eq!(sim.sound().as_ref(), Some(&fork), "音叉发声与时间无关");
+        let mut twin = ToneVsNoiseSim::new();
+        twin.reset(4242);
+        assert_eq!(twin.sound(), Some(fork.clone()), "相同例子发声相同");
+
+        let mut seen: Vec<SoundState> = Vec::new();
+        for example in Example::ALL {
+            sim.trigger_action(example.action_id()).expect("select");
+            let sound = sim.sound().expect("sound");
+            assert!(
+                !seen.contains(&sound),
+                "{example:?} sound collides with an earlier example"
+            );
+            seen.push(sound);
+        }
+        // Switching to a noise example replaces the tones with noise.
+        sim.trigger_action("white_noise").expect("white noise");
+        let noise = sim.sound().expect("noise sound");
+        assert!(noise.tones.is_empty());
+        assert_eq!(noise.noise.len(), 1);
+        assert_eq!(noise.noise[0].kind, NoiseKind::White);
+        sim.trigger_action("tuning_fork").expect("tuning fork");
+        assert_eq!(sim.sound(), Some(fork));
     }
 }

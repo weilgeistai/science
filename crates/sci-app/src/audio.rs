@@ -8,7 +8,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use rodio::{ChannelCount, DeviceSinkBuilder, MixerDeviceSink, SampleRate, Source};
-use sci_core::Tone;
+use sci_core::{Noise, NoiseKind, SoundState, Tone};
 
 /// Attack time of a note, in seconds.
 const ATTACK_SECS: f64 = 0.015;
@@ -18,6 +18,14 @@ const RELEASE_SECS: f64 = 0.025;
 const MASTER_GAIN: f32 = 0.6;
 /// Maximum number of tones mixed at the same time.
 const MAX_TONES: usize = 32;
+/// Low-pass cutoff of the rumbling noise channel, in hertz.
+const LOWPASS_CUTOFF_HZ: f32 = 400.0;
+/// High-pass cutoff of the hissing noise channel, in hertz.
+const HIGHPASS_CUTOFF_HZ: f32 = 1_500.0;
+/// Average number of sparse impact triggers per second.
+const IMPULSE_RATE_HZ: f32 = 30.0;
+/// Exponential decay time constant of one sparse impact, in seconds.
+const IMPULSE_DECAY_SECS: f32 = 0.008;
 
 /// One sine oscillator with a smoothed amplitude.
 struct Oscillator {
@@ -31,11 +39,109 @@ struct Oscillator {
     phase: f64,
 }
 
-/// Device-independent synthesizer: an oscillator bank with attack/release
-/// envelopes and a soft-clipping master stage.
+/// Advances a deterministic splitmix64 generator and returns the next value.
+fn next_u64(state: &mut u64) -> u64 {
+    *state = state.wrapping_add(0x9E37_79B9_7F4A_7C15);
+    let mut z = *state;
+    z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+    z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+    z ^ (z >> 31)
+}
+
+/// Next uniform sample in `0.0..1.0` from the generator.
+fn next_unit(state: &mut u64) -> f32 {
+    ((next_u64(state) >> 40) as f32) * (1.0 / 16_777_216.0)
+}
+
+/// Fixed starting seed for a noise kind, so every core produces the same
+/// sequence for the same kind.
+fn noise_seed(kind: NoiseKind) -> u64 {
+    match kind {
+        NoiseKind::White => 0x5EED_0001,
+        NoiseKind::LowPass => 0x5EED_0002,
+        NoiseKind::HighPass => 0x5EED_0003,
+        NoiseKind::SparseImpulses => 0x5EED_0004,
+    }
+}
+
+/// One-pole low-pass smoothing coefficient for `cutoff_hz` at `sample_rate`.
+fn one_pole_alpha(cutoff_hz: f32, sample_rate: f32) -> f32 {
+    1.0 - (-std::f32::consts::TAU * cutoff_hz / sample_rate).exp()
+}
+
+/// One shaped-noise generator with a smoothed amplitude.
+struct NoiseChannel {
+    /// Noise character to synthesize.
+    kind: NoiseKind,
+    /// Current amplitude, ramped towards `target`.
+    gain: f32,
+    /// Amplitude the channel is ramping towards.
+    target: f32,
+    /// Deterministic generator state for this channel.
+    rng: u64,
+    /// One-pole filter state used by the low-pass and high-pass kinds.
+    lowpass: f32,
+    /// Current decaying impulse amplitude for `SparseImpulses`.
+    impulse: f32,
+}
+
+impl NoiseChannel {
+    fn new(kind: NoiseKind, target: f32) -> Self {
+        Self {
+            kind,
+            gain: 0.0,
+            target,
+            rng: noise_seed(kind),
+            lowpass: 0.0,
+            impulse: 0.0,
+        }
+    }
+
+    /// Produces the next unit-amplitude sample of this noise kind.
+    fn next_value(&mut self, sample_rate: f32) -> f32 {
+        match self.kind {
+            NoiseKind::White => next_unit(&mut self.rng) * 2.0 - 1.0,
+            NoiseKind::LowPass => {
+                let white = next_unit(&mut self.rng) * 2.0 - 1.0;
+                let alpha = one_pole_alpha(LOWPASS_CUTOFF_HZ, sample_rate);
+                self.lowpass += alpha * (white - self.lowpass);
+                // Restore roughly the RMS of white noise so the rumble is heard.
+                let norm = ((2.0 - alpha) / alpha).max(1.0).sqrt();
+                self.lowpass * norm
+            }
+            NoiseKind::HighPass => {
+                let white = next_unit(&mut self.rng) * 2.0 - 1.0;
+                let alpha = one_pole_alpha(HIGHPASS_CUTOFF_HZ, sample_rate);
+                self.lowpass += alpha * (white - self.lowpass);
+                let high = white - self.lowpass;
+                // Compensate the variance removed by the low-pass stage.
+                let ratio = (1.0 - 2.0 * alpha + alpha / (2.0 - alpha)).max(0.05);
+                high / ratio.sqrt()
+            }
+            NoiseKind::SparseImpulses => {
+                if next_unit(&mut self.rng) < IMPULSE_RATE_HZ / sample_rate {
+                    let amplitude = 0.55 + 0.45 * next_unit(&mut self.rng);
+                    let sign = if next_u64(&mut self.rng) & 1 == 0 {
+                        1.0
+                    } else {
+                        -1.0
+                    };
+                    self.impulse = sign * amplitude;
+                }
+                let value = self.impulse;
+                self.impulse *= (-1.0 / (IMPULSE_DECAY_SECS * sample_rate)).exp();
+                value
+            }
+        }
+    }
+}
+
+/// Device-independent synthesizer: an oscillator bank plus shaped-noise
+/// channels, with attack/release envelopes and a soft-clipping master stage.
 pub(crate) struct SynthCore {
     sample_rate: f64,
     oscillators: Vec<Oscillator>,
+    noises: Vec<NoiseChannel>,
 }
 
 impl SynthCore {
@@ -44,6 +150,7 @@ impl SynthCore {
         Self {
             sample_rate,
             oscillators: Vec::new(),
+            noises: Vec::new(),
         }
     }
 
@@ -106,6 +213,43 @@ impl SynthCore {
         }
     }
 
+    /// Sets the noise channels the core should sound.
+    ///
+    /// Invalid noises (non-finite or non-positive gain) are dropped, gains are
+    /// clamped to `0..=1` and there is at most one channel per [`NoiseKind`].
+    /// Several noises of the same kind are folded into that channel with
+    /// their gains summed and clamped to 1. Channels that are no longer
+    /// requested fade out and are removed once they are inaudible.
+    pub(crate) fn set_noises(&mut self, noises: &[Noise]) {
+        // Fold the requested noises into one target per kind.
+        let mut targets: Vec<(NoiseKind, f32)> = Vec::new();
+        for noise in noises
+            .iter()
+            .filter(|noise| noise.gain.is_finite() && noise.gain > 0.0)
+        {
+            let gain = noise.gain.clamp(0.0, 1.0);
+            match targets.iter_mut().find(|(kind, _)| *kind == noise.kind) {
+                Some((_, sum)) => *sum = (*sum + gain).min(1.0),
+                None => targets.push((noise.kind, gain)),
+            }
+        }
+
+        // Aim the existing channels at their (new) targets.
+        for channel in &mut self.noises {
+            channel.target = targets
+                .iter()
+                .find(|(kind, _)| *kind == channel.kind)
+                .map(|(_, gain)| *gain)
+                .unwrap_or(0.0);
+        }
+        // Add channels for kinds that were not sounding before.
+        for (kind, gain) in targets {
+            if !self.noises.iter().any(|channel| channel.kind == kind) {
+                self.noises.push(NoiseChannel::new(kind, gain));
+            }
+        }
+    }
+
     /// Produces the next sample of the mix.
     pub(crate) fn next_sample(&mut self) -> f32 {
         let attack = 1.0_f32 / (ATTACK_SECS * self.sample_rate) as f32;
@@ -133,16 +277,36 @@ impl SynthCore {
         }
         self.oscillators
             .retain(|oscillator| !(oscillator.target == 0.0 && oscillator.gain <= 1e-6));
+
+        for channel in &mut self.noises {
+            let step = if channel.target > channel.gain {
+                attack
+            } else {
+                release
+            };
+            if channel.gain < channel.target {
+                channel.gain = (channel.gain + step).min(channel.target);
+            } else if channel.gain > channel.target {
+                channel.gain = (channel.gain - step).max(channel.target);
+            }
+            if channel.target == 0.0 && channel.gain <= 1e-6 {
+                continue;
+            }
+            let value = channel.next_value(self.sample_rate as f32);
+            sum += channel.gain * value;
+        }
+        self.noises
+            .retain(|channel| !(channel.target == 0.0 && channel.gain <= 1e-6));
         (sum * MASTER_GAIN).tanh()
     }
 
-    /// Whether the core currently has no oscillators at all.
+    /// Whether the core currently has no oscillators or noise channels at all.
     ///
     /// Not called by the app shell yet; it is part of the synthesizer
     /// interface the sound simulations are built against.
     #[cfg_attr(not(test), allow(dead_code))]
     pub(crate) fn is_silent(&self) -> bool {
-        self.oscillators.is_empty()
+        self.oscillators.is_empty() && self.noises.is_empty()
     }
 }
 
@@ -208,16 +372,17 @@ impl AudioEngine {
         Some(Self { _sink: sink, core })
     }
 
-    /// Requests the given tones; an empty list fades everything out.
-    pub(crate) fn set_tones(&self, tones: &[Tone]) {
+    /// Requests the full sound state: tones and noise channels.
+    pub(crate) fn set_sound(&self, state: &SoundState) {
         if let Ok(mut core) = self.core.lock() {
-            core.set_targets(tones);
+            core.set_targets(&state.tones);
+            core.set_noises(&state.noise);
         }
     }
 
     /// Fades out everything that is currently sounding.
     pub(crate) fn silence(&self) {
-        self.set_tones(&[]);
+        self.set_sound(&SoundState::default());
     }
 }
 
@@ -225,6 +390,50 @@ impl AudioEngine {
 mod tests {
     use super::*;
     use sci_core::Tone;
+
+    /// Samples skipped after starting a noise channel so analyses only see
+    /// the steady state (the attack takes 15 ms = 720 samples at 48 kHz).
+    const STEADY_START: usize = 960;
+
+    fn render(core: &mut SynthCore, samples: usize) -> Vec<f32> {
+        (0..samples).map(|_| core.next_sample()).collect()
+    }
+
+    fn render_noise(kind: NoiseKind, gain: f32, samples: usize) -> Vec<f32> {
+        let mut core = SynthCore::new(48_000.0);
+        core.set_noises(&[Noise { kind, gain }]);
+        render(&mut core, samples)
+    }
+
+    fn rms(samples: &[f32]) -> f32 {
+        let sum: f64 = samples.iter().map(|&s| f64::from(s) * f64::from(s)).sum();
+        (sum / samples.len() as f64).sqrt() as f32
+    }
+
+    fn mean_abs(samples: &[f32]) -> f32 {
+        samples.iter().map(|s| s.abs()).sum::<f32>() / samples.len() as f32
+    }
+
+    fn mean_abs_diff(samples: &[f32]) -> f32 {
+        let jumps: f32 = samples.windows(2).map(|w| (w[1] - w[0]).abs()).sum();
+        jumps / (samples.len() - 1) as f32
+    }
+
+    /// Moving-average (32 samples) low-frequency energy as a fraction of the
+    /// total RMS: high for rumble, low for hiss.
+    fn low_frequency_ratio(samples: &[f32]) -> f32 {
+        let window = 32;
+        let mut sum = 0.0_f32;
+        let mut smoothed = Vec::with_capacity(samples.len());
+        for (i, &sample) in samples.iter().enumerate() {
+            sum += sample;
+            if i >= window {
+                sum -= samples[i - window];
+            }
+            smoothed.push(sum / (i + 1).min(window) as f32);
+        }
+        rms(&smoothed) / rms(samples)
+    }
 
     #[test]
     fn synth_starts_silent() {
@@ -532,5 +741,386 @@ mod tests {
         }
         // tanh(0.6 * 0.5) ≈ 0.29, and the two tones never peak together.
         assert!((0.10..=0.35).contains(&peak), "实际 {peak}");
+    }
+
+    #[test]
+    fn white_noise_is_audible_bounded_and_broadband() {
+        let mut core = SynthCore::new(48_000.0);
+        core.set_noises(&[Noise {
+            kind: NoiseKind::White,
+            gain: 0.3,
+        }]);
+        let first = core.next_sample().abs();
+        assert!(first < 0.01, "噪声应淡入，首样本很小: {first}");
+        let raw = render(&mut core, 9_600);
+        assert!(
+            raw.iter()
+                .all(|s| s.is_finite() && (-1.0..=1.0).contains(s)),
+            "白噪声输出必须有限且有界"
+        );
+        let steady = &raw[STEADY_START..];
+        let level = rms(steady);
+        assert!(level > 0.03, "白噪声应可听见，rms={level}");
+        assert!(level < 0.3, "白噪声电平应适中，rms={level}");
+
+        // Broadband: consecutive samples jump around instead of following a smooth wave.
+        let jump = mean_abs_diff(steady) / mean_abs(steady);
+        assert!(jump > 0.9, "白噪声应粗糙，跳变比={jump}");
+
+        // Aperiodic: correlation at a 440 Hz period lag is near zero.
+        let lag = 48_000 / 440;
+        let n = steady.len() - lag;
+        let mut xy = 0.0_f64;
+        let mut xx = 0.0_f64;
+        let mut yy = 0.0_f64;
+        for i in 0..n {
+            let a = f64::from(steady[i]);
+            let b = f64::from(steady[i + lag]);
+            xy += a * b;
+            xx += a * a;
+            yy += b * b;
+        }
+        let corr = xy / (xx * yy).sqrt();
+        assert!(
+            corr.abs() < 0.2,
+            "白噪声不得在 440 Hz 周期上重复：corr={corr}"
+        );
+        assert!(!core.is_silent());
+    }
+
+    #[test]
+    fn noise_is_deterministic_across_cores_and_kinds_differ() {
+        let noises = [
+            Noise {
+                kind: NoiseKind::White,
+                gain: 0.3,
+            },
+            Noise {
+                kind: NoiseKind::LowPass,
+                gain: 0.3,
+            },
+            Noise {
+                kind: NoiseKind::HighPass,
+                gain: 0.3,
+            },
+            Noise {
+                kind: NoiseKind::SparseImpulses,
+                gain: 0.3,
+            },
+        ];
+        let mut a = SynthCore::new(48_000.0);
+        let mut b = SynthCore::new(48_000.0);
+        a.set_noises(&noises);
+        b.set_noises(&noises);
+        for i in 0..4_800 {
+            assert_eq!(a.next_sample(), b.next_sample(), "第 {i} 个样本应完全一致");
+        }
+        let rendered: Vec<Vec<f32>> = noises
+            .iter()
+            .map(|noise| render_noise(noise.kind, noise.gain, 4_800))
+            .collect();
+        for (i, first) in rendered.iter().enumerate() {
+            for (j, second) in rendered.iter().enumerate().skip(i + 1) {
+                assert_ne!(first, second, "不同噪声类型应产生不同波形：{i} vs {j}");
+            }
+        }
+    }
+
+    #[test]
+    fn low_pass_noise_is_smoother_and_more_low_frequency_than_white() {
+        let white = render_noise(NoiseKind::White, 0.3, 19_200);
+        let low = render_noise(NoiseKind::LowPass, 0.3, 19_200);
+        assert!(
+            low.iter()
+                .all(|s| s.is_finite() && (-1.0..=1.0).contains(s))
+        );
+        let white = &white[STEADY_START..];
+        let low = &low[STEADY_START..];
+        assert!(rms(low) > 0.02, "雷声隆隆声应可听见，rms={}", rms(low));
+
+        let white_jump = mean_abs_diff(white) / rms(white);
+        let low_jump = mean_abs_diff(low) / rms(low);
+        assert!(
+            low_jump < 0.5 * white_jump,
+            "低通噪声应更平滑：低通 {low_jump} vs 白噪声 {white_jump}"
+        );
+
+        let white_low = low_frequency_ratio(white);
+        let low_low = low_frequency_ratio(low);
+        assert!(
+            low_low > 0.5 && low_low > 2.5 * white_low,
+            "低通噪声能量应集中在低频：低通 {low_low} vs 白噪声 {white_low}"
+        );
+    }
+
+    #[test]
+    fn high_pass_noise_has_more_jumps_and_less_low_frequency_than_white() {
+        let white = render_noise(NoiseKind::White, 0.3, 19_200);
+        let low = render_noise(NoiseKind::LowPass, 0.3, 19_200);
+        let high = render_noise(NoiseKind::HighPass, 0.3, 19_200);
+        assert!(
+            high.iter()
+                .all(|s| s.is_finite() && (-1.0..=1.0).contains(s))
+        );
+        let white = &white[STEADY_START..];
+        let low = &low[STEADY_START..];
+        let high = &high[STEADY_START..];
+        assert!(rms(high) > 0.02, "粉笔高频嘶声应可听见，rms={}", rms(high));
+
+        let white_jump = mean_abs_diff(white) / rms(white);
+        let low_jump = mean_abs_diff(low) / rms(low);
+        let high_jump = mean_abs_diff(high) / rms(high);
+        assert!(
+            high_jump > white_jump && high_jump > 2.0 * low_jump,
+            "高通噪声应有更大逐样本跳变：高通 {high_jump}, 白 {white_jump}, 低通 {low_jump}"
+        );
+
+        let white_low = low_frequency_ratio(white);
+        let low_low = low_frequency_ratio(low);
+        let high_low = low_frequency_ratio(high);
+        assert!(
+            high_low < 0.5 * white_low && white_low < low_low,
+            "高通噪声低频能量应最少：高通 {high_low}, 白 {white_low}, 低通 {low_low}"
+        );
+    }
+
+    #[test]
+    fn sparse_impulses_are_spiky_with_quiet_gaps() {
+        let raw = render_noise(NoiseKind::SparseImpulses, 0.3, 96_000);
+        assert!(
+            raw.iter()
+                .all(|s| s.is_finite() && (-1.0..=1.0).contains(s))
+        );
+        let steady = &raw[STEADY_START..];
+        let peak = steady.iter().fold(0.0_f32, |m, s| m.max(s.abs()));
+        assert!(peak > 0.05, "冲击应可听见，peak={peak}");
+
+        let quiet = steady.iter().filter(|s| s.abs() < peak * 0.1).count();
+        let quiet_fraction = quiet as f32 / steady.len() as f32;
+        assert!(
+            quiet_fraction > 0.25,
+            "稀疏冲击应有安静间隙，安静占比={quiet_fraction}"
+        );
+        // Count loud-burst onsets: ~30 triggers/s over 2 s, not continuous hiss.
+        let loud: Vec<bool> = steady.iter().map(|s| s.abs() > peak * 0.25).collect();
+        let onsets = loud.windows(2).filter(|w| !w[0] && w[1]).count();
+        assert!(
+            (15..=90).contains(&onsets),
+            "2 秒内应出现几十次稀疏冲击，实际 {onsets}"
+        );
+        assert!(
+            mean_abs(steady) < 0.35 * peak,
+            "稀疏冲击平均电平应远低于峰值：mean={}, peak={peak}",
+            mean_abs(steady)
+        );
+    }
+
+    #[test]
+    fn noise_fades_in_and_out_to_silence() {
+        let mut core = SynthCore::new(48_000.0);
+        core.set_noises(&[Noise {
+            kind: NoiseKind::White,
+            gain: 0.3,
+        }]);
+        let first = core.next_sample().abs();
+        assert!(first < 0.01, "噪声应淡入，首样本很小: {first}");
+        assert!(!core.is_silent());
+        let mut peak = 0.0_f32;
+        for _ in 0..4_800 {
+            let s = core.next_sample();
+            assert!(s.is_finite() && (-1.0..=1.0).contains(&s));
+            peak = peak.max(s.abs());
+        }
+        assert!(peak > 0.05, "白噪声应可听见，peak={peak}");
+
+        core.set_noises(&[]);
+        for _ in 0..2_400 {
+            let s = core.next_sample();
+            assert!(s.is_finite() && (-1.0..=1.0).contains(&s));
+        }
+        assert!(core.is_silent());
+        assert_eq!(core.next_sample(), 0.0);
+    }
+
+    #[test]
+    fn invalid_noises_are_ignored_and_gains_are_clamped_and_folded() {
+        let mut core = SynthCore::new(48_000.0);
+        core.set_noises(&[
+            Noise {
+                kind: NoiseKind::White,
+                gain: f32::NAN,
+            },
+            Noise {
+                kind: NoiseKind::LowPass,
+                gain: f32::INFINITY,
+            },
+            Noise {
+                kind: NoiseKind::HighPass,
+                gain: -0.5,
+            },
+            Noise {
+                kind: NoiseKind::SparseImpulses,
+                gain: 0.0,
+            },
+        ]);
+        assert!(core.noises.is_empty(), "无效增益的噪声应被忽略");
+        for _ in 0..480 {
+            assert_eq!(core.next_sample(), 0.0);
+        }
+        assert!(core.is_silent());
+
+        // Same kind folds into one channel whose target is the clamped sum.
+        core.set_noises(&[
+            Noise {
+                kind: NoiseKind::White,
+                gain: 0.3,
+            },
+            Noise {
+                kind: NoiseKind::White,
+                gain: 0.3,
+            },
+        ]);
+        assert_eq!(core.noises.len(), 1, "同一种噪声只保留一个通道");
+        assert_eq!(core.noises[0].kind, NoiseKind::White);
+        assert!(
+            (core.noises[0].target - 0.6).abs() < 1e-6,
+            "折叠目标应为 0.6，实际 {}",
+            core.noises[0].target
+        );
+        core.set_noises(&[
+            Noise {
+                kind: NoiseKind::White,
+                gain: 0.8,
+            },
+            Noise {
+                kind: NoiseKind::White,
+                gain: 0.8,
+            },
+            Noise {
+                kind: NoiseKind::HighPass,
+                gain: 5.0,
+            },
+        ]);
+        assert_eq!(core.noises.len(), 2);
+        let white = core
+            .noises
+            .iter()
+            .find(|c| c.kind == NoiseKind::White)
+            .expect("white channel");
+        assert!((white.target - 1.0).abs() < 1e-6, "丢弃/折叠后应钳到 1.0");
+        let high = core
+            .noises
+            .iter()
+            .find(|c| c.kind == NoiseKind::HighPass)
+            .expect("high-pass channel");
+        assert!((high.target - 1.0).abs() < 1e-6, "超过 1 的增益应钳到 1.0");
+    }
+
+    #[test]
+    fn mixed_tones_and_noise_stay_bounded() {
+        let mut core = SynthCore::new(48_000.0);
+        core.set_targets(&[
+            Tone {
+                frequency: 440.0,
+                gain: 0.5,
+            },
+            Tone {
+                frequency: 220.0,
+                gain: 0.4,
+            },
+        ]);
+        core.set_noises(&[
+            Noise {
+                kind: NoiseKind::White,
+                gain: 0.8,
+            },
+            Noise {
+                kind: NoiseKind::LowPass,
+                gain: 0.9,
+            },
+            Noise {
+                kind: NoiseKind::HighPass,
+                gain: 0.6,
+            },
+            Noise {
+                kind: NoiseKind::SparseImpulses,
+                gain: 1.0,
+            },
+        ]);
+        assert!(!core.is_silent());
+        let mut peak = 0.0_f32;
+        for _ in 0..9_600 {
+            let s = core.next_sample();
+            assert!(s.is_finite() && (-1.0..=1.0).contains(&s), "样本 {s}");
+            peak = peak.max(s.abs());
+        }
+        assert!(peak > 0.2, "混合输出应可听见，peak={peak}");
+
+        core.set_targets(&[]);
+        core.set_noises(&[]);
+        for _ in 0..4_800 {
+            let _ = core.next_sample();
+        }
+        assert!(core.is_silent());
+        assert_eq!(core.next_sample(), 0.0);
+    }
+
+    #[test]
+    fn switching_noise_kinds_fades_out_the_old_channel() {
+        let mut core = SynthCore::new(48_000.0);
+        core.set_noises(&[Noise {
+            kind: NoiseKind::White,
+            gain: 0.3,
+        }]);
+        for _ in 0..4_800 {
+            let _ = core.next_sample();
+        }
+        assert_eq!(core.noises.len(), 1);
+        let rng_before = core.noises[0].rng;
+
+        core.set_noises(&[Noise {
+            kind: NoiseKind::HighPass,
+            gain: 0.3,
+        }]);
+        assert_eq!(core.noises.len(), 2, "旧通道淡出期间应仍与新通道并存");
+        let white = core
+            .noises
+            .iter()
+            .find(|c| c.kind == NoiseKind::White)
+            .expect("white channel");
+        let high = core
+            .noises
+            .iter()
+            .find(|c| c.kind == NoiseKind::HighPass)
+            .expect("high-pass channel");
+        assert_eq!(white.target, 0.0, "旧通道目标应归零");
+        assert_eq!(white.rng, rng_before, "切换不得重置旧通道的随机状态");
+        assert!((high.target - 0.3).abs() < 1e-6, "新通道目标应为请求增益");
+        assert_eq!(high.gain, 0.0, "新通道应从静音淡入");
+
+        for _ in 0..4_800 {
+            let s = core.next_sample();
+            assert!(s.is_finite() && (-1.0..=1.0).contains(&s));
+        }
+        assert_eq!(core.noises.len(), 1, "旧通道淡出后应被移除");
+        assert_eq!(core.noises[0].kind, NoiseKind::HighPass);
+        assert!(!core.is_silent());
+
+        // A tone keeps the core non-silent even with no noise channels.
+        core.set_targets(&[Tone {
+            frequency: 440.0,
+            gain: 0.3,
+        }]);
+        core.set_noises(&[]);
+        for _ in 0..4_800 {
+            let _ = core.next_sample();
+        }
+        assert!(core.noises.is_empty());
+        assert!(!core.is_silent());
+        core.set_targets(&[]);
+        for _ in 0..2_400 {
+            let _ = core.next_sample();
+        }
+        assert!(core.is_silent());
     }
 }

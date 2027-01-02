@@ -2349,7 +2349,26 @@ mod tests {
         assert!(output.inset.is_some());
         assert_eq!(session.runner.sim().active_actions(), vec!["tuning_fork"]);
 
-        // Switch to a noise example: classification and readouts flip.
+        // Default tuning fork emits a pure 440 Hz tone that the synth renders audibly.
+        let fork_sound = session.runner.sim().sound().expect("tuning fork sound");
+        assert!(!fork_sound.tones.is_empty(), "音叉应发出基频音");
+        assert!(fork_sound.noise.is_empty(), "音叉不应发出噪声");
+        assert!(
+            fork_sound
+                .tones
+                .iter()
+                .any(|t| (t.frequency - 440.0).abs() < 1e-6),
+            "音叉应为 440 Hz"
+        );
+        let mut core = crate::audio::SynthCore::new(48_000.0);
+        core.set_targets(&fork_sound.tones);
+        core.set_noises(&fork_sound.noise);
+        let fork_peak = (0..4_800)
+            .map(|_| core.next_sample().abs())
+            .fold(0.0_f32, f32::max);
+        assert!(fork_peak > 0.05, "音叉合成输出应可听见: peak={fork_peak}");
+
+        // Switch to a noise example: classification, readouts and sound flip.
         session
             .runner
             .sim_mut()
@@ -2365,7 +2384,23 @@ mod tests {
         assert!(readout(&session, "波形特征").contains("杂乱"));
         assert_eq!(session.runner.sim().active_actions(), vec!["white_noise"]);
 
-        // Another tone and another noise render cleanly.
+        // White noise emits a shaped noise channel that the synth renders audibly.
+        let noise_sound = session.runner.sim().sound().expect("white noise sound");
+        assert!(noise_sound.tones.is_empty(), "白噪声不应带音高");
+        assert_eq!(noise_sound.noise.len(), 1);
+        assert_eq!(noise_sound.noise[0].kind, sci_core::NoiseKind::White);
+        let mut core = crate::audio::SynthCore::new(48_000.0);
+        core.set_targets(&noise_sound.tones);
+        core.set_noises(&noise_sound.noise);
+        let noise_peak = (0..4_800)
+            .map(|_| core.next_sample().abs())
+            .fold(0.0_f32, f32::max);
+        assert!(
+            noise_peak > 0.05,
+            "白噪声合成输出应可听见: peak={noise_peak}"
+        );
+
+        // Another tone and another noise render cleanly and keep emitting sound.
         for id in ["violin", "thunder", "chalk", "glass"] {
             session
                 .runner
@@ -2377,6 +2412,11 @@ mod tests {
                 assert!(!back);
             });
             frame_output.textures_delta.clear();
+            let sound = session.runner.sim().sound().expect("example sound");
+            assert!(
+                !sound.tones.is_empty() || !sound.noise.is_empty(),
+                "{id} 应发出声音"
+            );
         }
     }
 

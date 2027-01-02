@@ -41,5 +41,5 @@ pub use params::{ParamSet, ParamSpec};
 pub use rng::SimRng;
 pub use runner::{FIXED_DT, MAX_FRAME_DT, MAX_SPEED, MAX_STEPS_PER_FRAME, MIN_SPEED, SimRunner};
 pub use sim::{CameraPreset, PointerPhase, Simulation};
-pub use sound::{SoundState, Tone};
+pub use sound::{Noise, NoiseKind, SoundState, Tone};
 pub use subject::Subject;

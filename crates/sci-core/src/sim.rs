@@ -99,8 +99,8 @@ pub trait Simulation {
     /// Optional audio output of the current state.
     ///
     /// `None` (the default) means the simulation cannot make sound at all,
-    /// while `Some(SoundState { tones: vec![] })` means it has sound
-    /// capability but is silent at this moment.
+    /// while `Some(SoundState::default())` means it has sound capability but
+    /// is silent at this moment.
     fn sound(&self) -> Option<SoundState> {
         None
     }

@@ -11,16 +11,41 @@ pub struct Tone {
     pub gain: f32,
 }
 
-/// The set of tones a simulation currently wants to hear.
+/// Character of a noise channel emitted by a simulation.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NoiseKind {
+    /// Broadband white noise: uniform random samples across all frequencies.
+    White,
+    /// Low-pass filtered noise: low-frequency rumble.
+    LowPass,
+    /// High-pass filtered noise: bright hiss.
+    HighPass,
+    /// Sparse random decaying impacts with quiet gaps.
+    SparseImpulses,
+}
+
+/// A noise channel emitted by a simulation.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Noise {
+    /// Which noise character to synthesize.
+    pub kind: NoiseKind,
+    /// Linear amplitude in the range `0..=1`. Values outside that range are
+    /// clamped by the audio layer.
+    pub gain: f32,
+}
+
+/// The set of sounds a simulation currently wants to hear.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct SoundState {
-    /// Tones to mix together; an empty list means "silent right now".
+    /// Tones to mix together; an empty list means "no tones right now".
     pub tones: Vec<Tone>,
+    /// Noise channels to mix together; an empty list means "no noise right now".
+    pub noise: Vec<Noise>,
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{SoundState, Tone};
+    use super::{Noise, NoiseKind, SoundState, Tone};
 
     #[test]
     fn tone_and_sound_state_are_plain_data() {
@@ -35,9 +60,27 @@ mod tests {
                 gain: 0.3
             }
         );
-        let state = SoundState { tones: vec![tone] };
+        let noise = Noise {
+            kind: NoiseKind::LowPass,
+            gain: 0.25,
+        };
+        assert_eq!(
+            noise,
+            Noise {
+                kind: NoiseKind::LowPass,
+                gain: 0.25
+            }
+        );
+        assert_ne!(NoiseKind::White, NoiseKind::HighPass);
+        let state = SoundState {
+            tones: vec![tone],
+            noise: vec![noise],
+        };
         assert_eq!(state.tones.len(), 1);
+        assert_eq!(state.noise.len(), 1);
+        assert_eq!(state.noise[0].kind, NoiseKind::LowPass);
         assert!(SoundState::default().tones.is_empty());
+        assert!(SoundState::default().noise.is_empty());
     }
 
     #[test]
