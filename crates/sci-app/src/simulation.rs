@@ -3353,7 +3353,8 @@ mod tests {
         assert!(readout(&session, "电子总数").contains("10 个"));
         assert!(readout(&session, "键角").contains("104.5°"));
         assert!(readout(&session, "动态采样").contains("运行中"));
-        assert!(readout(&session, "动态采样").contains("0.8 次/秒"));
+        assert!(readout(&session, "动态采样").contains("120.0 次/秒"));
+        assert!(readout(&session, "结合过程").contains("未演示"));
 
         let specs = session.runner.sim().param_set().specs().to_vec();
         assert_eq!(specs.len(), 1);
@@ -3361,6 +3362,7 @@ mod tests {
         assert_eq!(specs[0].label, "电子出现速度 (appear speed)");
         assert_eq!(specs[0].min, 0.4);
         assert_eq!(specs[0].max, 120.0);
+        assert_eq!(specs[0].default, 120.0);
         let action_ids: Vec<&str> = session
             .runner
             .sim()
@@ -3370,7 +3372,13 @@ mod tests {
             .collect();
         assert_eq!(
             action_ids,
-            vec!["pause", "restart", "toggle_cloud", "toggle_bubbles"]
+            vec![
+                "pause",
+                "restart",
+                "toggle_cloud",
+                "toggle_bubbles",
+                "formation"
+            ]
         );
 
         // Max speed: rapid appearances accumulate colored afterimage clouds.
@@ -3525,6 +3533,56 @@ mod tests {
             .sim_mut()
             .trigger_action("toggle_bubbles")
             .expect("hide bubbles");
+
+        // Formation story: 2H + O approach and bond into H₂O.
+        session
+            .runner
+            .sim_mut()
+            .trigger_action("formation")
+            .expect("start formation");
+        let mut frame_output = ctx.run_ui(egui::RawInput::default(), |ui| {
+            let back = show(ui, &mut session, 1.0 / 60.0);
+            assert!(!back);
+        });
+        frame_output.textures_delta.clear();
+        assert!(readout(&session, "结合过程").contains("阶段 1/4"));
+        assert!(
+            session.runner.sim().actions()[4]
+                .label
+                .contains("退出结合演示")
+        );
+        assert_eq!(session.runner.sim().active_actions(), vec!["formation"]);
+        // Advance the story to completion with direct fixed steps.
+        for _ in 0..170 {
+            session.runner.sim_mut().step(0.05);
+        }
+        let mut frame_output = ctx.run_ui(egui::RawInput::default(), |ui| {
+            let back = show(ui, &mut session, 1.0 / 60.0);
+            assert!(!back);
+        });
+        frame_output.textures_delta.clear();
+        assert!(readout(&session, "结合过程").contains("结合完成"));
+        let final_bonds = session
+            .runner
+            .sim()
+            .output()
+            .scene
+            .lines
+            .iter()
+            .filter(|l| l.color == sci_core::Rgba::with_alpha(148, 163, 184, 210))
+            .count();
+        assert_eq!(final_bonds, 2, "bond sticks appear after formation");
+        session
+            .runner
+            .sim_mut()
+            .trigger_action("formation")
+            .expect("exit formation");
+        let mut frame_output = ctx.run_ui(egui::RawInput::default(), |ui| {
+            let back = show(ui, &mut session, 1.0 / 60.0);
+            assert!(!back);
+        });
+        frame_output.textures_delta.clear();
+        assert!(readout(&session, "结合过程").contains("未演示"));
 
         // Pause freezes the frame and shows the resume label; restart clears ghosts.
         session

@@ -23,6 +23,9 @@ pub(crate) const HOH_ANGLE_DEG: f32 = 104.5;
 pub(crate) const LONE_PAIR_ORBIT: f32 = 2.7;
 /// Maximum display radius of the compact O inner-shell cloud.
 pub(crate) const INNER_CLOUD_RADIUS: f32 = 1.15;
+/// Distance from oxygen to each hydrogen at the start of the formation
+/// story (isolated atoms, before they approach and bond).
+pub(crate) const FORMATION_START_DISTANCE: f32 = 6.0;
 
 /// Hydrogen dynamic electron: white (user-pinned).
 pub(crate) const COLOR_ELECTRON_H: Rgba = Rgba::rgb(255, 255, 255);
@@ -63,12 +66,34 @@ pub(crate) fn electron_colors() -> [Rgba; 10] {
     ]
 }
 
-/// The two hydrogen positions around the oxygen at the origin.
+/// The two hydrogen positions at the completed water molecule (bond length 3.4).
 pub(crate) fn h_positions() -> [Vec3; 2] {
+    h_positions_at(1.0)
+}
+
+/// The two hydrogen positions along the final O–H directions at `mix`
+/// (0 = isolated atoms at [`FORMATION_START_DISTANCE`], 1 = bonded molecule).
+pub(crate) fn h_positions_at(mix: f32) -> [Vec3; 2] {
+    let m = if mix.is_finite() {
+        mix.clamp(0.0, 1.0)
+    } else {
+        1.0
+    };
+    let distance = BOND_LENGTH + (FORMATION_START_DISTANCE - BOND_LENGTH) * (1.0 - m);
     let half = (HOH_ANGLE_DEG * 0.5).to_radians();
-    let x = BOND_LENGTH * half.sin();
-    let z = BOND_LENGTH * half.cos();
+    let x = distance * half.sin();
+    let z = distance * half.cos();
     [Vec3::new(x, 0.0, z), Vec3::new(-x, 0.0, z)]
+}
+
+/// Smooth 0→1 formation mix for a linear progress 0→1 (smoothstep easing).
+pub(crate) fn formation_mix(progress: f32) -> f32 {
+    let t = if progress.is_finite() {
+        progress.clamp(0.0, 1.0)
+    } else {
+        1.0
+    };
+    t * t * (3.0 - 2.0 * t)
 }
 
 /// Unit directions of the two lone-pair lobes (tetrahedral, opposite the H's,
@@ -163,9 +188,19 @@ fn ellipsoid_cloud(
 
 /// Compact 1s-like spherical cloud around the oxygen nucleus.
 fn inner_shell_cloud(seed: u64) -> Vec<Vec3> {
+    spherical_cloud(seed, Vec3::ZERO, INNER_CLOUD_RADIUS)
+}
+
+/// Compact 1s-like spherical cloud (radial PDF ∝ r² e^{-2r}) around `center`.
+fn spherical_cloud(seed: u64, center: Vec3, radius: f32) -> Vec<Vec3> {
     const CUTOFF: f64 = 5.5;
     const PDF_MAX: f64 = 0.1354;
-    let scale = INNER_CLOUD_RADIUS / CUTOFF as f32;
+    let radius = if radius.is_finite() && radius > 0.0 {
+        radius
+    } else {
+        INNER_CLOUD_RADIUS
+    };
+    let scale = radius / CUTOFF as f32;
     let mut rng = SimRng::from_seed(seed);
     let mut points = Vec::with_capacity(REGION_POINTS);
     for _ in 0..REGION_POINTS {
@@ -179,9 +214,55 @@ fn inner_shell_cloud(seed: u64) -> Vec<Vec3> {
             }
         }
         let dir = rng.unit_vec3();
-        points.push(dir * (sampled as f32 * scale));
+        points.push(center + dir * (sampled as f32 * scale));
     }
     points
+}
+
+/// Start (isolated-atom) clouds for the formation story, one 200-point cloud
+/// per electron in the same order as [`ELECTRON_CLOUD`]:
+/// - H white electrons: spherical 1s-like clouds around the far H nuclei;
+/// - O red bonding electrons: rounder clouds closer to O along each bond;
+/// - inner yellow/cyan: unchanged compact shell around O;
+/// - lone-pair electrons: rounder clouds closer to O along the two lobes.
+///
+/// Morphing each point from start to its final molecular cloud turns the
+/// isolated atomic electron clouds into the water molecule's clouds.
+pub(crate) fn build_start_clouds() -> [Vec<Vec3>; 10] {
+    let [h1_start, h2_start] = h_positions_at(0.0);
+    let [h1, h2] = h_positions();
+    let h_dirs = [
+        (h1 - Vec3::ZERO).normalized_or(Vec3::new(1.0, 0.0, 0.0)),
+        (h2 - Vec3::ZERO).normalized_or(Vec3::new(-1.0, 0.0, 0.0)),
+    ];
+    let lp_dirs = lone_pair_directions();
+    let inner = inner_shell_cloud(REGION_SEED + 4);
+    let lobe1_start = spherical_cloud(
+        REGION_SEED + 20,
+        lp_dirs[0] * (LONE_PAIR_ORBIT * 0.63),
+        0.85,
+    );
+    let lobe2_start = spherical_cloud(
+        REGION_SEED + 21,
+        lp_dirs[1] * (LONE_PAIR_ORBIT * 0.63),
+        0.85,
+    );
+    let red1_start = spherical_cloud(REGION_SEED + 18, h_dirs[0] * (BOND_LENGTH * 0.32), 0.85);
+    let red2_start = spherical_cloud(REGION_SEED + 19, h_dirs[1] * (BOND_LENGTH * 0.32), 0.85);
+    let white1_start = spherical_cloud(REGION_SEED + 16, h1_start, 1.10);
+    let white2_start = spherical_cloud(REGION_SEED + 17, h2_start, 1.10);
+    [
+        white1_start,
+        white2_start,
+        red1_start,
+        red2_start,
+        inner.clone(),
+        inner,
+        lobe1_start.clone(),
+        lobe1_start,
+        lobe2_start.clone(),
+        lobe2_start,
+    ]
 }
 
 #[cfg(test)]
@@ -324,5 +405,103 @@ mod tests {
         let lobe1_z = clouds[5].iter().map(|p| p.z).sum::<f32>() / REGION_POINTS as f32;
         let lobe2_z = clouds[6].iter().map(|p| p.z).sum::<f32>() / REGION_POINTS as f32;
         assert!(lobe1_z < -0.5 && lobe2_z < -0.5);
+    }
+
+    #[test]
+    fn formation_geometry_moves_hydrogens_from_far_to_bonded() {
+        let start = h_positions_at(0.0);
+        let end = h_positions_at(1.0);
+        let final_h = h_positions();
+        for bond in 0..2 {
+            assert!((start[bond].length() - FORMATION_START_DISTANCE).abs() < 1e-4);
+            assert!((end[bond].length() - BOND_LENGTH).abs() < 1e-4);
+            assert!((end[bond] - final_h[bond]).length() < 1e-6);
+        }
+        let mid = h_positions_at(0.5);
+        for bond in 0..2 {
+            let d = mid[bond].length();
+            assert!(d < FORMATION_START_DISTANCE && d > BOND_LENGTH);
+            // Midpoint position lies on the same final O–H direction.
+            let dir = final_h[bond].normalized_or(Vec3::ZERO);
+            let projected = dir * d;
+            assert!((mid[bond] - projected).length() < 1e-4);
+        }
+        // The 104.5° angle never changes while approaching.
+        let dir0 = start[0].normalized_or(Vec3::ZERO);
+        let dir1 = start[1].normalized_or(Vec3::ZERO);
+        let angle = dir0.dot(dir1).clamp(-1.0, 1.0).acos().to_degrees();
+        assert!((angle - HOH_ANGLE_DEG).abs() < 1e-3);
+        // Smooth easing endpoints and monotonicity.
+        assert_eq!(formation_mix(0.0), 0.0);
+        assert_eq!(formation_mix(1.0), 1.0);
+        assert!(formation_mix(0.5) > 0.4 && formation_mix(0.5) < 0.6);
+        assert!(formation_mix(0.25) < formation_mix(0.75));
+        assert_eq!(formation_mix(-3.0), 0.0);
+        assert_eq!(formation_mix(f32::NAN), 1.0);
+    }
+
+    #[test]
+    fn start_clouds_describe_isolated_atoms_for_every_electron() {
+        let starts = build_start_clouds();
+        let finals = build_region_clouds();
+        assert_eq!(starts.len(), 10);
+        for (index, points) in starts.iter().enumerate() {
+            assert_eq!(points.len(), REGION_POINTS, "start cloud {index}");
+            assert!(points.iter().all(|p| p.is_finite()));
+        }
+        let h_start = h_positions_at(0.0);
+        let h_dirs = [
+            h_start[0].normalized_or(Vec3::ZERO),
+            h_start[1].normalized_or(Vec3::ZERO),
+        ];
+        let mean = |points: &[Vec3]| {
+            points.iter().fold(Vec3::ZERO, |a, p| a + *p) * (1.0 / points.len() as f32)
+        };
+        // H white clouds: spherical around the far hydrogen nuclei.
+        for bond in 0..2 {
+            let m = mean(&starts[bond]);
+            assert!((m - h_start[bond]).length() < 0.2, "H start mean {m:?}");
+            let max_r = starts[bond]
+                .iter()
+                .map(|p| (*p - h_start[bond]).length())
+                .fold(0.0_f32, f32::max);
+            assert!(
+                max_r > 0.6 && max_r <= 1.10 + 1e-3,
+                "H start radius {max_r}"
+            );
+        }
+        // Red bonding clouds: closer to O than in the final molecule.
+        for bond in 0..2 {
+            let start_along = mean(&starts[2 + bond]).dot(h_dirs[bond]);
+            let final_along = mean(&finals[2 + bond]).dot(h_dirs[bond]);
+            assert!(start_along < final_along);
+            assert!((start_along - BOND_LENGTH * 0.32).abs() < 0.25);
+        }
+        // Inner yellow/cyan: identical compact shell around O in both states.
+        assert_eq!(starts[4], finals[4]);
+        assert_eq!(starts[5], finals[4]);
+        // Lone-pair start clouds: rounder and closer to O than final lobes.
+        let lp_dirs = lone_pair_directions();
+        for (cloud, dir) in [
+            (6, lp_dirs[0]),
+            (7, lp_dirs[0]),
+            (8, lp_dirs[1]),
+            (9, lp_dirs[1]),
+        ] {
+            let start_center = mean(&starts[cloud]);
+            let final_center = mean(&finals[if cloud < 8 { 5 } else { 6 }]);
+            assert!(
+                start_center.dot(dir) < final_center.dot(dir),
+                "start lobe {cloud} must be closer than final"
+            );
+            let local = starts[cloud]
+                .iter()
+                .map(|p| (*p - start_center).length())
+                .fold(0.0_f32, f32::max);
+            assert!(
+                local > 0.45 && local <= 0.85 + 1e-3,
+                "start lobe radius {local}"
+            );
+        }
     }
 }

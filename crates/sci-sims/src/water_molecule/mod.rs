@@ -35,9 +35,9 @@ pub(crate) const METADATA: SimMetadata = SimMetadata {
         "孤对电子 (lone pair)",
         "动态电子 (dynamic electrons)",
     ],
-    summary: "水分子 H₂O 的 10 个电子按各自概率区域动态闪现：氢的电子白色（2 个）、氧内层 2 个（一黄一青）、氧成键 2 个红色、氧孤对 4 个蓝/绿/灰/紫；参考氢原子的动态电子模型，电子随机闪现并留下渐隐残影，用「电子出现速度」滑块调节（0.4–120 次/秒）。",
-    hint: "拖动旋转 3D 视角；10 个电子在各自区域随机闪现，用「电子出现速度」滑块调速（最快时残影叠成电子云）；点「显示静态电子云」看同色的静态概率云图；点「显示原子泡泡」显示 3 个透明原子泡泡（默认隐藏）；「暂停动画」冻结画面，「重新开始」清空残影。右侧图例标出每种颜色代表哪个电子。",
-    note: "小知识：水分子 H₂O 由 1 个氧原子和 2 个氢原子组成，呈 V 形弯曲，H–O–H 键角约 104.5°。氧原子有 8 个电子：内层 2 个（1s²）紧靠氧核（一黄一青，便于区分两个内层电子，不参与成键）；外层 6 个中，2 个分别与两个氢原子的电子配成 2 对共用电子对，形成两条 O–H 共价键（图中氧的成键电子标红色，氢的电子标白色）；剩下 4 个是两对孤对电子（不参与成键），分别用蓝/绿和灰/紫标出，指向氧背对两个氢的一侧（四面体方向）。整个分子共 10 个电子（H 2 + O 8 = 10），电子带负电、原子核带正电，所以分子整体呈电中性。画面参考水的三态里的经典水分子模型（一个大球粘两个小球），点「显示原子泡泡」可显示 1 个透明蓝色大泡泡包住氧原子、2 个透明白色小泡泡包住氢原子（默认隐藏），泡泡是半透明的，可以透过它看到里面的原子核和动态电子。动态电子：每个电子按自己的概率区域随机抽位置，平滑淡入、停留、再淡出；速度越快残影保留越久，最快 120 次/秒时各色残影叠加成类似电子云的分布——这只是示意「电子在原子核外各处出现的概率」，不是电子的运动轨迹。点「显示静态电子云」会把每个电子的整个概率区域画成同色的静态点云图（蓝/绿共用孤对叶 1、灰/紫共用孤对叶 2、两个内层电子（黄/青）共用内层云，各自按点分色），再点一次隐藏；静态图和动态电子颜色完全一致。教学简化：电子区域（内层球、成键椭圆、孤对叶）是示意性的概率区域，不是精确的波函数计算；原子核尺寸画大了；键角 104.5° 取真实水分子的实验值。",
+    summary: "水分子 H₂O 的 10 个电子按各自概率区域动态闪现：氢的电子白色（2 个）、氧内层 2 个（一黄一青）、氧成键 2 个红色、氧孤对 4 个蓝/绿/灰/紫；参考氢原子的动态电子模型，电子随机闪现并留下渐隐残影，用「电子出现速度」滑块调节（0.4–120 次/秒，默认 120）；点「演示结合过程」可看 2 个氢原子和 1 个氧原子各自带着动态电子云靠近，结合成 H₂O 后电子云形状从原子云变形成成键区和孤对区（过程中电子云一直动态闪现）。",
+    hint: "拖动旋转 3D 视角；10 个电子在各自区域随机闪现，用「电子出现速度」滑块调速（默认最快，残影叠成电子云）；「显示静态电子云」看同色静态云图；「显示原子泡泡」显示 3 个透明泡泡（默认隐藏）；「演示结合过程」看 2H + O 靠近并结合、电子云形状改变；「暂停动画」冻结画面，「重新开始」清空残影。右侧图例标出每种颜色代表哪个电子。",
+    note: "小知识：水分子 H₂O 由 1 个氧原子和 2 个氢原子组成，呈 V 形弯曲，H–O–H 键角约 104.5°。氧原子有 8 个电子：内层 2 个（1s²）紧靠氧核（一黄一青，便于区分两个内层电子，不参与成键）；外层 6 个中，2 个分别与两个氢原子的电子配成 2 对共用电子对，形成两条 O–H 共价键（图中氧的成键电子标红色，氢的电子标白色）；剩下 4 个是两对孤对电子（不参与成键），分别用蓝/绿和灰/紫标出，指向氧背对两个氢的一侧（四面体方向）。整个分子共 10 个电子（H 2 + O 8 = 10），电子带负电、原子核带正电，所以分子整体呈电中性。画面参考水的三态里的经典水分子模型（一个大球粘两个小球），点「显示原子泡泡」可显示 1 个透明蓝色大泡泡包住氧原子、2 个透明白色小泡泡包住氢原子（默认隐藏），泡泡是半透明的，可以透过它看到里面的原子核和动态电子。动态电子：每个电子按自己的概率区域随机抽位置，平滑淡入、停留、再淡出；速度越快残影保留越久，最快 120 次/秒时各色残影叠加成类似电子云的分布——这只是示意「电子在原子核外各处出现的概率」，不是电子的运动轨迹。点「显示静态电子云」会把每个电子的整个概率区域画成同色的静态点云图（蓝/绿共用孤对叶 1、灰/紫共用孤对叶 2、两个内层电子（黄/青）共用内层云，各自按点分色），再点一次隐藏；静态图和动态电子颜色完全一致。点「演示结合过程」会先显示独立的 2 个氢原子和 1 个氧原子（各自带动态电子云：氢的白色电子云呈球形；氧内层黄/青色、外层成键红色与孤对蓝/绿/灰/紫电子云围绕氧核），然后两个氢原子沿最终 O–H 方向带着电子云靠近氧原子（约 8 秒），接近时电子云逐渐重叠、重新排列：氢的白色球形云和氧的红色成键云伸长合并成 O–H 键区的共用电子对，孤对电子云向下拉长成两片孤对叶，最终变成稳定的 H₂O 分子；整个过程中 10 个电子一直是动态闪现的（不是静态图）。教学简化：电子区域（内层球、成键椭圆、孤对叶）是示意性的概率区域，不是精确的波函数计算；原子核尺寸画大了；键角 104.5° 取真实水分子的实验值。",
     canvas_hint: "Shift/右键拖拽旋转视角 · 滚轮缩放 · 双击复位",
 };
 
@@ -53,6 +53,7 @@ const ACTION_PAUSE: &str = "pause";
 const ACTION_RESTART: &str = "restart";
 const ACTION_CLOUD: &str = "toggle_cloud";
 const ACTION_BUBBLE: &str = "toggle_bubbles";
+const ACTION_FORMATION: &str = "formation";
 
 /// Slider id for how often each dynamic electron appears at a new point.
 pub(crate) const PARAM_APPEAR_RATE: &str = "appear_rate";
@@ -60,8 +61,8 @@ pub(crate) const PARAM_APPEAR_RATE: &str = "appear_rate";
 pub(crate) const APPEAR_RATE_MIN: f64 = 0.4;
 /// Fastest allowed appearance rate.
 pub(crate) const APPEAR_RATE_MAX: f64 = 120.0;
-/// Default appearance rate in appearances per second (1.25 s per point).
-pub(crate) const APPEAR_RATE_DEFAULT: f64 = 0.8;
+/// Default appearance rate in appearances per second (user request: 120/s).
+pub(crate) const APPEAR_RATE_DEFAULT: f64 = 120.0;
 /// Slider step for the appearance rate.
 pub(crate) const APPEAR_RATE_STEP: f64 = 0.1;
 /// Longest lifetime (seconds) of a fading afterimage at the fastest rate.
@@ -70,6 +71,8 @@ pub(crate) const GHOST_MAX_AGE: f64 = 3.0;
 pub(crate) const GHOST_MAX_COUNT: usize = 48;
 /// Peak opacity of an afterimage relative to the current electron.
 pub(crate) const GHOST_INTENSITY: f32 = 0.55;
+/// Duration (seconds) of the formation story (2H + O → H₂O).
+pub(crate) const FORMATION_SECS: f64 = 8.0;
 
 const ACTION_RESTART_SPEC: ActionSpec = ActionSpec {
     id: ACTION_RESTART,
@@ -113,11 +116,32 @@ const ACTION_BUBBLE_HIDE: ActionSpec = ActionSpec {
     description: "隐藏 3 个透明原子泡泡，只看原子核和电子",
 };
 
+const ACTION_FORMATION_START: ActionSpec = ActionSpec {
+    id: ACTION_FORMATION,
+    label: "演示结合过程：2H + O → H₂O (formation process)",
+    description: "播放约 8 秒的过程：2 个氢原子（带动态电子云）靠近氧原子（带动态电子云），结合后电子云形状改变成 O–H 键区和孤对区（过程中电子云一直动态闪现）",
+};
+
+const ACTION_FORMATION_EXIT: ActionSpec = ActionSpec {
+    id: ACTION_FORMATION,
+    label: "退出结合演示 (exit formation)",
+    description: "退出结合过程演示，回到结合完成的水分子画面",
+};
+
 const FORMULA_READOUT: &str = "H₂O（1 个氧 + 2 个氢）";
 const ELECTRON_COUNT_READOUT: &str = "10 个：H 2 + O 8";
 const DISTRIBUTION_READOUT: &str = "O 内层 2（黄/青）· 成键 2 红 · 孤对 4（蓝/绿/灰/紫）；H 2 白";
 const BOND_ANGLE_READOUT: &str = "H–O–H = 104.5°（V 形弯曲分子）";
 const PAUSED_READOUT: &str = "已暂停：点「继续动画」恢复";
+const FORMATION_LABEL: &str = "结合过程 (formation)";
+const FORMATION_IDLE_READOUT: &str =
+    "未演示：当前为结合完成的水分子（点「演示结合过程」看 2H + O → H₂O）";
+const FORMATION_STAGE_1: &str = "阶段 1/4：独立的 2 个氢原子 + 1 个氧原子，各自带动态电子云";
+const FORMATION_STAGE_2: &str = "阶段 2/4：2 个氢原子带着电子云靠近氧原子";
+const FORMATION_STAGE_3: &str = "阶段 3/4：电子云重叠并重新排列（形成 O–H 共用电子对）";
+const FORMATION_STAGE_4: &str = "阶段 4/4：结合成 H₂O，电子云变成成键区和孤对区";
+const FORMATION_COMPLETE: &str =
+    "结合完成：2H + O → H₂O（键角 104.5°；点「退出结合演示」或「重新开始」重放）";
 
 /// One previous dynamic-electron appearance kept as a fading afterimage.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -149,6 +173,8 @@ pub(crate) struct DynamicElectron {
 pub struct WaterMoleculeSim {
     params: ParamSet,
     clouds: [Vec<Vec3>; 7],
+    /// Isolated-atom (start) clouds for the formation story, one per electron.
+    start_clouds: [Vec<Vec3>; 10],
     /// The ten electrons (order pinned by `ELECTRON_CLOUD` / `electron_colors`).
     pub(crate) electrons: [DynamicElectron; 10],
     /// Monotonic sampling clock (seconds); frozen while paused.
@@ -159,8 +185,12 @@ pub struct WaterMoleculeSim {
     pub(crate) show_static_cloud: bool,
     /// Whether the three translucent atom bubbles are shown (button, off by default).
     pub(crate) show_bubbles: bool,
-    /// Current action buttons (labels flip with pause / cloud / bubble state).
-    action_list: [ActionSpec; 4],
+    /// Whether the 2H + O → H₂O formation story is being shown.
+    pub(crate) formation_active: bool,
+    /// Elapsed seconds of the formation story (clamped to `FORMATION_SECS`).
+    pub(crate) formation_time: f64,
+    /// Current action buttons (labels flip with pause / cloud / bubble / formation state).
+    action_list: [ActionSpec; 5],
     rng: SimRng,
 }
 
@@ -176,7 +206,7 @@ impl WaterMoleculeSim {
         let params = ParamSet::new(vec![ParamSpec {
             id: PARAM_APPEAR_RATE,
             label: "电子出现速度 (appear speed)",
-            description: "数值越大闪现越快（默认 0.8 次/秒）；最快 120 次/秒时残影叠成类似电子云。",
+            description: "数值越大闪现越快（默认 120 次/秒）；速度越快残影越多，最快时叠成类似电子云。",
             min: APPEAR_RATE_MIN,
             max: APPEAR_RATE_MAX,
             default: APPEAR_RATE_DEFAULT,
@@ -185,6 +215,7 @@ impl WaterMoleculeSim {
         }])
         .unwrap_or_default();
         let clouds = cloud::build_region_clouds();
+        let start_clouds = cloud::build_start_clouds();
         let colors = electron_colors();
         let electrons = std::array::from_fn(|index| DynamicElectron {
             cloud: ELECTRON_CLOUD[index],
@@ -197,16 +228,20 @@ impl WaterMoleculeSim {
         let mut sim = Self {
             params,
             clouds,
+            start_clouds,
             electrons,
             sample_clock: 0.0,
             paused: false,
             show_static_cloud: false,
             show_bubbles: false,
+            formation_active: false,
+            formation_time: 0.0,
             action_list: [
                 ACTION_PAUSE_RUNNING,
                 ACTION_RESTART_SPEC,
                 ACTION_CLOUD_SHOW,
                 ACTION_BUBBLE_SHOW,
+                ACTION_FORMATION_START,
             ],
             rng: SimRng::from_seed(0),
         };
@@ -245,6 +280,53 @@ impl WaterMoleculeSim {
         self.clouds.get(cloud).map(Vec::as_slice).unwrap_or(&[])
     }
 
+    /// Linear progress (0..=1) of the formation story; 1 when not active.
+    pub(crate) fn formation_progress(&self) -> f32 {
+        if !self.formation_active {
+            return 1.0;
+        }
+        if !self.formation_time.is_finite() {
+            return 0.0;
+        }
+        (self.formation_time / FORMATION_SECS).clamp(0.0, 1.0) as f32
+    }
+
+    /// Eased 0→1 mix used to move hydrogens and morph electron clouds.
+    pub(crate) fn morph(&self) -> f32 {
+        cloud::formation_mix(self.formation_progress())
+    }
+
+    /// Morphed world position of electron `index`'s current cloud point.
+    fn electron_point(&self, index: usize) -> Option<Vec3> {
+        let electron = self.electrons.get(index)?;
+        let end = *self.clouds.get(electron.cloud)?.get(electron.point_index)?;
+        if !end.is_finite() {
+            return None;
+        }
+        let mix = self.morph();
+        if mix >= 1.0 {
+            return Some(end);
+        }
+        let Some(&start) = self
+            .start_clouds
+            .get(index)
+            .and_then(|cloud| cloud.get(electron.point_index))
+        else {
+            return Some(end);
+        };
+        if !start.is_finite() {
+            return Some(end);
+        }
+        Some(start + (end - start) * mix)
+    }
+
+    /// Clears every electron's afterimage queue.
+    fn clear_ghosts(&mut self) {
+        for electron in &mut self.electrons {
+            electron.ghosts.clear();
+        }
+    }
+
     /// Static probability-cloud dots `(point, color)` for the toggle button.
     /// Colors match the dynamic electrons exactly. When two electrons share a
     /// region cloud (inner yellow pair, blue/green lobe, gray/purple lobe) the
@@ -268,13 +350,27 @@ impl WaterMoleculeSim {
                 .iter()
                 .filter(|other| other.cloud == electron.cloud)
                 .count();
+            let mix = self.morph();
             for (point_index, point) in points.iter().enumerate() {
                 if sharing > 1 && point_index % sharing != slot {
                     continue;
                 }
-                if point.is_finite() {
-                    dots.push((*point, electron.color));
+                if !point.is_finite() {
+                    continue;
                 }
+                let morphed = if mix >= 1.0 {
+                    *point
+                } else if let Some(&start) = self
+                    .start_clouds
+                    .get(index)
+                    .and_then(|cloud| cloud.get(point_index))
+                    && start.is_finite()
+                {
+                    start + (*point - start) * mix
+                } else {
+                    *point
+                };
+                dots.push((morphed, electron.color));
             }
         }
         dots
@@ -287,17 +383,17 @@ impl WaterMoleculeSim {
         if !period.is_finite() || period <= 0.0 {
             return visuals;
         }
-        for electron in &self.electrons {
-            let Some(point) = self.clouds[electron.cloud].get(electron.point_index) else {
+        for (index, electron) in self.electrons.iter().enumerate() {
+            let Some(point) = self.electron_point(index) else {
                 continue;
             };
-            if !point.is_finite() || !electron.sample_time.is_finite() {
+            if !electron.sample_time.is_finite() {
                 continue;
             }
             let phase = ((electron.sample_time.max(0.0) % period) / period) as f32;
             let envelope = cycle_envelope(phase);
             if envelope > 0.005 {
-                visuals.push((*point, envelope, electron.color));
+                visuals.push((point, envelope, electron.color));
             }
         }
         visuals
@@ -381,9 +477,13 @@ impl WaterMoleculeSim {
     }
 
     /// Clears afterimages, restarts the clock and resumes the animation.
+    /// While the formation story is active it also replays from the start.
     fn restart_animation(&mut self) {
         self.paused = false;
         self.sample_clock = 0.0;
+        if self.formation_active {
+            self.formation_time = 0.0;
+        }
         self.initialize_electrons();
         self.rebuild_actions();
     }
@@ -407,7 +507,30 @@ impl WaterMoleculeSim {
             } else {
                 ACTION_BUBBLE_SHOW
             },
+            if self.formation_active {
+                ACTION_FORMATION_EXIT
+            } else {
+                ACTION_FORMATION_START
+            },
         ];
+    }
+
+    fn formation_readout(&self) -> &'static str {
+        if !self.formation_active {
+            return FORMATION_IDLE_READOUT;
+        }
+        let p = self.formation_progress();
+        if p < 0.15 {
+            FORMATION_STAGE_1
+        } else if p < 0.50 {
+            FORMATION_STAGE_2
+        } else if p < 0.85 {
+            FORMATION_STAGE_3
+        } else if p < 1.0 {
+            FORMATION_STAGE_4
+        } else {
+            FORMATION_COMPLETE
+        }
     }
 
     fn sampling_readout(&self) -> String {
@@ -501,6 +624,8 @@ impl Simulation for WaterMoleculeSim {
         self.paused = false;
         self.show_static_cloud = false;
         self.show_bubbles = false;
+        self.formation_active = false;
+        self.formation_time = 0.0;
         self.sample_clock = 0.0;
         self.rng = SimRng::from_seed(seed);
         let _ = self.params.set(PARAM_APPEAR_RATE, APPEAR_RATE_DEFAULT);
@@ -514,6 +639,14 @@ impl Simulation for WaterMoleculeSim {
         }
         let dt = dt.min(0.05);
         self.sample_clock = safe_clock(self.sample_clock + dt);
+        if self.formation_active {
+            let next = if self.formation_time.is_finite() {
+                self.formation_time + dt
+            } else {
+                dt
+            };
+            self.formation_time = next.clamp(0.0, FORMATION_SECS);
+        }
         let period = self.sample_period();
         if !period.is_finite() || period <= 0.0 {
             return;
@@ -530,11 +663,7 @@ impl Simulation for WaterMoleculeSim {
                 let mut guard = 0;
                 while self.electrons[index].sample_time >= period && guard < 64 {
                     self.electrons[index].sample_time -= period;
-                    let electron = &self.electrons[index];
-                    let point = self.clouds[electron.cloud]
-                        .get(electron.point_index)
-                        .copied();
-                    if let Some(point) = point {
+                    if let Some(point) = self.electron_point(index) {
                         let born_at = self.electrons[index].born_at;
                         self.electrons[index]
                             .ghosts
@@ -577,6 +706,10 @@ impl Simulation for WaterMoleculeSim {
                 label: "动态采样 (sampling)".to_owned(),
                 value: self.sampling_readout(),
             },
+            Readout {
+                label: FORMATION_LABEL.to_owned(),
+                value: self.formation_readout().to_owned(),
+            },
         ];
         let mut scene = Scene3D::default();
         scene::add_molecule_scene(self, &mut scene);
@@ -614,6 +747,13 @@ impl Simulation for WaterMoleculeSim {
             self.rebuild_actions();
             return Ok(());
         }
+        if id == ACTION_FORMATION {
+            self.formation_active = !self.formation_active;
+            self.formation_time = 0.0;
+            self.clear_ghosts();
+            self.rebuild_actions();
+            return Ok(());
+        }
         Err(SimError::UnknownAction(id.to_owned()))
     }
 
@@ -627,6 +767,9 @@ impl Simulation for WaterMoleculeSim {
         }
         if self.show_bubbles {
             active.push(ACTION_BUBBLE);
+        }
+        if self.formation_active {
+            active.push(ACTION_FORMATION);
         }
         active
     }
@@ -691,7 +834,7 @@ mod tests {
     fn default_readouts_actions_and_param_are_pinned() {
         let sim = make_sim();
         let output = sim.output();
-        assert_eq!(output.readouts.len(), 5);
+        assert_eq!(output.readouts.len(), 6);
         let pairs: Vec<(&str, &str)> = output
             .readouts
             .iter()
@@ -706,8 +849,9 @@ mod tests {
                 (ANGLE_LABEL, BOND_ANGLE_READOUT),
                 (
                     SAMPLING_LABEL,
-                    "运行中：每个电子每 1.25 s 随机闪现一次（0.8 次/秒，速度越快残影越多）"
+                    "运行中：每个电子每 0.01 s 随机闪现一次（120.0 次/秒，速度越快残影越多）"
                 ),
+                (FORMATION_LABEL, FORMATION_IDLE_READOUT),
             ]
         );
         assert!(output.inset.is_none());
@@ -724,9 +868,13 @@ mod tests {
         assert_eq!(specs[0].default, APPEAR_RATE_DEFAULT);
         assert_eq!(specs[0].step, APPEAR_RATE_STEP);
         assert_eq!(specs[0].unit, "次/秒");
-        assert_eq!(sim.param_set().get(PARAM_APPEAR_RATE), Some(0.8));
+        assert_eq!(
+            sim.param_set().get(PARAM_APPEAR_RATE),
+            Some(APPEAR_RATE_DEFAULT)
+        );
+        assert_eq!(APPEAR_RATE_DEFAULT, 120.0);
 
-        assert_eq!(sim.actions().len(), 4);
+        assert_eq!(sim.actions().len(), 5);
         assert_eq!(sim.actions()[0].id, "pause");
         assert_eq!(sim.actions()[0].label, "暂停动画 (pause)");
         assert_eq!(sim.actions()[1].id, "restart");
@@ -735,10 +883,17 @@ mod tests {
         assert_eq!(sim.actions()[2].label, "显示静态电子云 (show static cloud)");
         assert_eq!(sim.actions()[3].id, "toggle_bubbles");
         assert_eq!(sim.actions()[3].label, "显示原子泡泡 (show bubbles)");
+        assert_eq!(sim.actions()[4].id, "formation");
+        assert_eq!(
+            sim.actions()[4].label,
+            "演示结合过程：2H + O → H₂O (formation process)"
+        );
         assert!(sim.active_actions().is_empty());
         assert!(!sim.paused);
         assert!(!sim.show_static_cloud);
         assert!(!sim.show_bubbles);
+        assert!(!sim.formation_active);
+        assert_eq!(sim.formation_progress(), 1.0);
         assert!(sim.static_cloud_visuals().is_empty());
     }
 
@@ -831,12 +986,18 @@ mod tests {
         ));
         sim.trigger_action("toggle_cloud").expect("cloud on");
         sim.trigger_action("toggle_bubbles").expect("bubbles on");
+        sim.trigger_action("formation").expect("formation on");
         sim.reset(9);
         assert!(!sim.paused);
         assert!(!sim.show_static_cloud);
         assert!(!sim.show_bubbles);
+        assert!(!sim.formation_active);
+        assert_eq!(sim.formation_time, 0.0);
         assert_eq!(sim.sample_clock, 0.0);
-        assert_eq!(sim.param_set().get(PARAM_APPEAR_RATE), Some(0.8));
+        assert_eq!(
+            sim.param_set().get(PARAM_APPEAR_RATE),
+            Some(APPEAR_RATE_DEFAULT)
+        );
         assert!(sim.afterimages().is_empty());
         assert!(sim.active_actions().is_empty());
 
@@ -868,7 +1029,7 @@ mod tests {
         assert!((ghost_lifetime(30.0) - 0.75).abs() < 1e-9);
         assert!((ghost_lifetime(60.0) - 0.8).abs() < 1e-9);
         assert!((ghost_lifetime(APPEAR_RATE_MAX) - 0.4).abs() < 1e-9);
-        assert!((ghost_lifetime(f64::NAN) - 1.25).abs() < 1e-9);
+        assert!((ghost_lifetime(f64::NAN) - 0.4).abs() < 1e-9);
         // Out-of-range rates clamp like the param set.
         assert!((ghost_lifetime(999.0) - 0.4).abs() < 1e-9);
         assert!((ghost_lifetime(0.01) - 2.5).abs() < 1e-9);
@@ -877,13 +1038,17 @@ mod tests {
     #[test]
     fn slow_rate_shows_no_accumulated_ghosts() {
         let mut sim = make_sim();
-        assert_eq!(sim.param_set().get(PARAM_APPEAR_RATE), Some(0.8));
+        // Default speed is now 120/s; switch to 0.8/s for the slow case.
+        assert_eq!(sim.param_set().get(PARAM_APPEAR_RATE), Some(120.0));
+        sim.param_set_mut()
+            .set(PARAM_APPEAR_RATE, 0.8)
+            .expect("slow rate");
         for _ in 0..80 {
             sim.step(0.05);
         }
         assert!(
             sim.afterimages().is_empty(),
-            "default speed must not accumulate afterimages: {}",
+            "slow speed must not accumulate afterimages: {}",
             sim.afterimages().len()
         );
         for electron in &sim.electrons {
@@ -1055,5 +1220,97 @@ mod tests {
         sim.reset(2);
         assert!(!sim.show_bubbles);
         assert!(!sim.show_static_cloud);
+    }
+
+    #[test]
+    fn formation_story_plays_stages_morphs_clouds_and_freezes_when_paused() {
+        let mut sim = make_sim();
+        assert!(!sim.formation_active);
+        assert_eq!(sim.formation_progress(), 1.0);
+        assert_eq!(sim.morph(), 1.0);
+        assert_eq!(sim.formation_readout(), FORMATION_IDLE_READOUT);
+
+        // Start the story: isolated atoms, progress 0.
+        sim.trigger_action("formation").expect("start formation");
+        assert!(sim.formation_active);
+        assert_eq!(sim.formation_time, 0.0);
+        assert_eq!(sim.formation_progress(), 0.0);
+        assert_eq!(sim.morph(), 0.0);
+        assert_eq!(sim.actions()[4].label, "退出结合演示 (exit formation)");
+        assert_eq!(sim.active_actions(), vec!["formation"]);
+        assert_eq!(sim.formation_readout(), FORMATION_STAGE_1);
+        assert!(sim.afterimages().is_empty());
+
+        // Electrons sample their start clouds at progress 0.
+        for index in 0..sim.electrons.len() {
+            let electron = &sim.electrons[index];
+            let expected = sim.start_clouds[index][electron.point_index];
+            assert!((sim.electron_point(index).expect("point") - expected).length() < 1e-5);
+        }
+        // Mid-progress: each point is the linear morph between start and final.
+        sim.formation_time = FORMATION_SECS * 0.5;
+        assert!((sim.formation_progress() - 0.5).abs() < 1e-6);
+        assert!((sim.morph() - 0.5).abs() < 1e-6);
+        assert_eq!(sim.formation_readout(), FORMATION_STAGE_3);
+        for index in 0..sim.electrons.len() {
+            let electron = &sim.electrons[index];
+            let start = sim.start_clouds[index][electron.point_index];
+            let end = sim.clouds[electron.cloud][electron.point_index];
+            let expected = start + (end - start) * 0.5;
+            assert!((sim.electron_point(index).expect("point") - expected).length() < 1e-5);
+        }
+
+        // Step through all four stages and completion.
+        sim.formation_time = 0.0;
+        for _ in 0..25 {
+            sim.step(0.05);
+        }
+        assert_eq!(sim.formation_readout(), FORMATION_STAGE_2);
+        for _ in 0..56 {
+            sim.step(0.05);
+        }
+        assert_eq!(sim.formation_readout(), FORMATION_STAGE_3);
+        for _ in 0..56 {
+            sim.step(0.05);
+        }
+        assert_eq!(sim.formation_readout(), FORMATION_STAGE_4);
+        for _ in 0..25 {
+            sim.step(0.05);
+        }
+        assert_eq!(sim.formation_time, FORMATION_SECS);
+        assert_eq!(sim.formation_progress(), 1.0);
+        assert_eq!(sim.morph(), 1.0);
+        assert_eq!(sim.formation_readout(), FORMATION_COMPLETE);
+
+        // Pause freezes the formation timer as well as the electrons.
+        sim.trigger_action("restart").expect("replay");
+        assert_eq!(sim.formation_time, 0.0);
+        assert!(sim.formation_active);
+        sim.step(0.05);
+        let before_time = sim.formation_time;
+        sim.trigger_action("pause").expect("pause");
+        sim.step(0.05);
+        assert_eq!(sim.formation_time, before_time);
+        sim.trigger_action("pause").expect("resume");
+        sim.step(0.05);
+        assert!(sim.formation_time > before_time);
+
+        // Exiting returns to the completed molecule and clears ghosts.
+        sim.trigger_action("formation").expect("exit formation");
+        assert!(!sim.formation_active);
+        assert_eq!(sim.formation_time, 0.0);
+        assert_eq!(sim.formation_progress(), 1.0);
+        assert_eq!(sim.morph(), 1.0);
+        assert!(sim.afterimages().is_empty());
+        assert_eq!(sim.formation_readout(), FORMATION_IDLE_READOUT);
+        assert_eq!(
+            sim.actions()[4].label,
+            "演示结合过程：2H + O → H₂O (formation process)"
+        );
+        // Reset ends formation mode too.
+        sim.trigger_action("formation").expect("start again");
+        sim.reset(4);
+        assert!(!sim.formation_active);
+        assert_eq!(sim.formation_progress(), 1.0);
     }
 }

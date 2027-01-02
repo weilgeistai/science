@@ -13,7 +13,7 @@ use crate::water_molecule::WaterMoleculeSim;
 use crate::water_molecule::cloud::{
     BOND_LENGTH, COLOR_ELECTRON_BLUE, COLOR_ELECTRON_BOND, COLOR_ELECTRON_GRAY,
     COLOR_ELECTRON_GREEN, COLOR_ELECTRON_H, COLOR_ELECTRON_INNER, COLOR_ELECTRON_INNER_CYAN,
-    COLOR_ELECTRON_PURPLE, HOH_ANGLE_DEG, h_positions,
+    COLOR_ELECTRON_PURPLE, HOH_ANGLE_DEG, h_positions_at,
 };
 use sci_core::{Label, Line, Rgba, Scene3D, Sphere, Vec3};
 
@@ -36,12 +36,12 @@ pub(crate) const COLOR_O_BUBBLE: Rgba = Rgba::with_alpha(96, 165, 250, 38);
 pub(crate) const COLOR_H_BUBBLE: Rgba = Rgba::with_alpha(241, 245, 249, 30);
 
 // ---- 尺寸 ----
-/// 氧核半径（用户要求比初版 0.62 小一点）。
-pub(crate) const O_RADIUS: f32 = 0.45;
-/// 氧核光晕半径（比初版 0.88 小一点）。
-const O_GLOW_RADIUS: f32 = 0.64;
-/// 氢核半径（比初版 0.38 小一点）。
-pub(crate) const H_RADIUS: f32 = 0.28;
+/// 氧核半径（在 0.45 的基础上再缩小为现在的 1/3）。
+pub(crate) const O_RADIUS: f32 = 0.45 / 3.0;
+/// 氧核光晕半径（在 0.64 的基础上再缩小为 1/3）。
+const O_GLOW_RADIUS: f32 = 0.64 / 3.0;
+/// 氢核半径（在 0.28 的基础上再缩小为 1/3）。
+pub(crate) const H_RADIUS: f32 = 0.28 / 3.0;
 /// O–H 键线宽。
 const BOND_WIDTH: f32 = 0.16;
 /// 键角圆弧半径。
@@ -97,14 +97,14 @@ pub(crate) const ATOM_LABEL_SIZE: f32 = 9.0;
 pub(crate) const ANGLE_LABEL_SIZE: f32 = 8.5;
 
 // ---- 图例 ----
-/// 图例色球起点 x（分子右侧）。
-pub(crate) const LEGEND_SWATCH_X: f32 = 7.1;
+/// 图例色球起点 x（分子右侧；给结合过程中远处的 H 留出空隙）。
+pub(crate) const LEGEND_SWATCH_X: f32 = 8.9;
 /// 图例色球行内间距。
 pub(crate) const LEGEND_SWATCH_GAP: f32 = 0.8;
 /// 图例色球半径。
 pub(crate) const LEGEND_SWATCH_RADIUS: f32 = 0.22;
 /// 图例文字中心 x。
-pub(crate) const LEGEND_LABEL_X: f32 = 12.5;
+pub(crate) const LEGEND_LABEL_X: f32 = 14.3;
 /// 图例标题 + 5 行的 z 坐标。
 pub(crate) const LEGEND_ZS: [f32; 6] = [4.4, 3.4, 2.4, 1.4, 0.4, -0.6];
 /// 图例标题字号。
@@ -176,14 +176,28 @@ pub(crate) fn push_electron(
     );
 }
 
-fn push_bonds(scene: &mut Scene3D) {
-    let [h1, h2] = h_positions();
-    for h in [h1, h2] {
+/// O–H bond sticks between the oxygen and the current hydrogen positions,
+/// fading in as the formation story progresses (`mix` = 0..1).
+fn push_bonds(scene: &mut Scene3D, mix: f32) {
+    if !mix.is_finite() || mix <= 0.02 {
+        return;
+    }
+    let width = if mix >= 0.999 {
+        BOND_WIDTH
+    } else {
+        BOND_WIDTH * mix
+    };
+    let color = if mix >= 0.999 {
+        COLOR_BOND
+    } else {
+        Rgba::with_alpha(148, 163, 184, (210.0 * mix).round().clamp(0.0, 255.0) as u8)
+    };
+    for h in h_positions_at(mix) {
         scene.lines.push(Line {
             from: Vec3::ZERO,
             to: h,
-            color: COLOR_BOND,
-            width: BOND_WIDTH,
+            color,
+            width,
             dashed: false,
         });
     }
@@ -209,28 +223,28 @@ fn push_angle_arc(scene: &mut Scene3D) {
     }
 }
 
-fn push_static_molecule(scene: &mut Scene3D) {
+fn push_static_molecule(scene: &mut Scene3D, mix: f32) {
     // Oxygen nucleus + faint glow.
     push_sphere(scene, Vec3::ZERO, O_RADIUS, COLOR_O_NUCLEUS);
     push_sphere(scene, Vec3::ZERO, O_GLOW_RADIUS, COLOR_O_GLOW);
-    // Hydrogen nuclei.
-    for h in h_positions() {
+    // Hydrogen nuclei (move in during the formation story).
+    for h in h_positions_at(mix) {
         push_sphere(scene, h, H_RADIUS, COLOR_H_NUCLEUS);
     }
-    push_bonds(scene);
+    push_bonds(scene, mix);
     push_angle_arc(scene);
 }
 
 /// Three translucent bubbles (classic big-ball + two-small-balls water model)
 /// wrapping the oxygen atom and each hydrogen atom.
-fn push_atom_bubbles(scene: &mut Scene3D) {
+fn push_atom_bubbles(scene: &mut Scene3D, mix: f32) {
     push_sphere(scene, Vec3::ZERO, O_BUBBLE_RADIUS, COLOR_O_BUBBLE);
-    for h in h_positions() {
+    for h in h_positions_at(mix) {
         push_sphere(scene, h, H_BUBBLE_RADIUS, COLOR_H_BUBBLE);
     }
 }
 
-fn push_labels(scene: &mut Scene3D) {
+fn push_labels(scene: &mut Scene3D, mix: f32) {
     push_label(scene, TITLE_POS, TITLE, COLOR_LABEL, TITLE_SIZE);
     push_label(scene, SUBTITLE_POS, SUBTITLE, COLOR_LABEL, SUBTITLE_SIZE);
     push_label(
@@ -241,7 +255,7 @@ fn push_labels(scene: &mut Scene3D) {
         ANGLE_LABEL_SIZE,
     );
     push_label(scene, O_LABEL_POS, LABEL_O, COLOR_LABEL, ATOM_LABEL_SIZE);
-    for h in h_positions() {
+    for h in h_positions_at(mix) {
         let outward = h.normalized_or(Vec3::new(0.0, 0.0, 1.0));
         let at = h + outward * (BOND_LENGTH * 0.19);
         push_label(scene, at, LABEL_H, COLOR_LABEL, ATOM_LABEL_SIZE);
@@ -294,9 +308,10 @@ fn push_static_clouds(sim: &WaterMoleculeSim, scene: &mut Scene3D) {
 
 /// Fills the water molecule main 3D scene (reads `sim`, never mutates it).
 pub(crate) fn add_molecule_scene(sim: &WaterMoleculeSim, scene: &mut Scene3D) {
-    push_static_molecule(scene);
+    let mix = sim.morph();
+    push_static_molecule(scene, mix);
     if sim.show_bubbles {
-        push_atom_bubbles(scene);
+        push_atom_bubbles(scene, mix);
     }
     push_static_clouds(sim, scene);
     for (local, envelope, color) in sim.sampled_visuals() {
@@ -305,7 +320,7 @@ pub(crate) fn add_molecule_scene(sim: &WaterMoleculeSim, scene: &mut Scene3D) {
     for (local, envelope, color) in sim.afterimages() {
         push_electron(scene, Vec3::ZERO, local, color, envelope);
     }
-    push_labels(scene);
+    push_labels(scene, mix);
     push_legend_swatches(scene);
     push_legend_labels(scene);
 }
@@ -313,9 +328,11 @@ pub(crate) fn add_molecule_scene(sim: &WaterMoleculeSim, scene: &mut Scene3D) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::water_molecule::cloud::{ELECTRON_CLOUD, electron_colors, lone_pair_centers};
+    use crate::water_molecule::cloud::{
+        ELECTRON_CLOUD, electron_colors, h_positions, lone_pair_centers,
+    };
     use crate::water_molecule::{
-        APPEAR_RATE_MAX, GHOST_INTENSITY, WaterMoleculeSim, ghost_lifetime,
+        APPEAR_RATE_MAX, FORMATION_SECS, GHOST_INTENSITY, WaterMoleculeSim, ghost_lifetime,
     };
     use sci_core::Simulation;
 
@@ -824,5 +841,100 @@ mod tests {
         sim.trigger_action("toggle_bubbles").expect("show again");
         sim.reset(5);
         assert!(!sim.show_bubbles);
+    }
+
+    #[test]
+    fn formation_story_moves_hydrogens_and_grows_bonds_toward_the_molecule() {
+        let mut sim = sim();
+        sim.trigger_action("formation").expect("start formation");
+        let start_scene = scene_of(&sim);
+        let start_h = h_positions_at(0.0);
+        for h in start_h {
+            assert!(
+                start_scene
+                    .spheres
+                    .iter()
+                    .any(|s| (s.center - h).length() < 1e-4 && s.color == COLOR_H_NUCLEUS),
+                "H nucleus must start at the far isolated-atom position {h:?}"
+            );
+            assert!((h.length() - 6.0).abs() < 1e-4);
+        }
+        assert!(
+            start_scene
+                .lines
+                .iter()
+                .all(|l| l.color != COLOR_BOND && l.color != Rgba::with_alpha(148, 163, 184, 105)),
+            "no O–H bond sticks before the atoms approach"
+        );
+        assert_scene_finite(&start_scene, "formation start");
+
+        // Bubbles (if shown) follow the far hydrogen nuclei.
+        sim.trigger_action("toggle_bubbles").expect("bubbles");
+        let with_bubbles = scene_of(&sim);
+        for h in start_h {
+            assert!(
+                with_bubbles
+                    .spheres
+                    .iter()
+                    .any(|s| s.color == COLOR_H_BUBBLE && (s.center - h).length() < 1e-4)
+            );
+        }
+
+        // Halfway: hydrogens are halfway in, bonds fade in at half width.
+        sim.formation_time = FORMATION_SECS * 0.5;
+        let mid_scene = scene_of(&sim);
+        let mid_h = h_positions_at(0.5);
+        for h in mid_h {
+            assert!(
+                mid_scene
+                    .spheres
+                    .iter()
+                    .any(|s| (s.center - h).length() < 1e-4 && s.color == COLOR_H_NUCLEUS)
+            );
+            let d = h.length();
+            assert!(d > BOND_LENGTH && d < 6.0);
+        }
+        let mid_bonds: Vec<&Line> = mid_scene
+            .lines
+            .iter()
+            .filter(|l| l.color.r == 148 && l.color.g == 163 && l.color.b == 184)
+            .collect();
+        assert_eq!(mid_bonds.len(), 2, "bonds fade in while approaching");
+        for line in &mid_bonds {
+            assert!((line.width - BOND_WIDTH * 0.5).abs() < 1e-4);
+            assert!(
+                (line.to.length() - mid_h[0].length()).abs() < 1e-4
+                    || (line.to.length() - mid_h[1].length()).abs() < 1e-4
+            );
+        }
+        assert_scene_finite(&mid_scene, "formation mid");
+
+        // Completed: exact final molecule geometry and pinned bond sticks.
+        sim.formation_time = FORMATION_SECS;
+        let end_scene = scene_of(&sim);
+        for h in h_positions() {
+            assert!(
+                end_scene
+                    .spheres
+                    .iter()
+                    .any(|s| (s.center - h).length() < 1e-4 && s.color == COLOR_H_NUCLEUS)
+            );
+        }
+        let end_bonds: Vec<&Line> = end_scene
+            .lines
+            .iter()
+            .filter(|l| l.color == COLOR_BOND)
+            .collect();
+        assert_eq!(end_bonds.len(), 2);
+        for line in &end_bonds {
+            assert!((line.width - BOND_WIDTH).abs() < 1e-6);
+        }
+        assert_scene_finite(&end_scene, "formation end");
+
+        // Restart replays the formation story from progress 0.
+        sim.trigger_action("restart").expect("replay formation");
+        assert_eq!(sim.formation_time, 0.0);
+        assert!(sim.formation_active);
+        assert_eq!(sim.formation_progress(), 0.0);
     }
 }
