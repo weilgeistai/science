@@ -310,14 +310,20 @@ mod tests {
             physics[2].1.iter().map(|(_, d)| d.metadata.id).collect();
         assert_eq!(
             merged_physics_ids,
-            vec!["wind_tunnel", "hydrogen_atom", "car_drivetrain"]
+            vec![
+                "wind_tunnel",
+                "hydrogen_atom",
+                "car_drivetrain",
+                "lever_pulley",
+                "magnet_field"
+            ]
         );
         assert_eq!(physics[3].0, "声学 (Acoustics)");
         let acoustics_ids: Vec<&str> = physics[3].1.iter().map(|(_, d)| d.metadata.id).collect();
         assert_eq!(acoustics_ids, vec!["sound_waves", "tone_vs_noise"]);
         assert_eq!(physics[4].0, "光学 (Optics)");
         let optics_ids: Vec<&str> = physics[4].1.iter().map(|(_, d)| d.metadata.id).collect();
-        assert_eq!(optics_ids, vec!["periscope", "prism"]);
+        assert_eq!(optics_ids, vec!["periscope", "prism", "plane_mirror"]);
 
         // A subject with a single branch keeps its branch heading.
         let math = branch_groups_for_subject(&catalog, Subject::Math);
@@ -346,7 +352,13 @@ mod tests {
             biology[0].1.iter().map(|(_, d)| d.metadata.id).collect();
         assert_eq!(
             merged_biology_ids,
-            vec!["bacteria", "mitosis", "whale_fall", "cell_structure"]
+            vec![
+                "bacteria",
+                "mitosis",
+                "whale_fall",
+                "cell_structure",
+                "heart_circulation"
+            ]
         );
         assert_eq!(biology[1].0, "遗传与DNA (Genetics & DNA)");
         let genetics_ids: Vec<&str> = biology[1].1.iter().map(|(_, d)| d.metadata.id).collect();

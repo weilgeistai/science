@@ -2906,4 +2906,375 @@ mod tests {
         frame_output.textures_delta.clear();
         assert!(readout(&session, "砾石层").contains("0/3"));
     }
+
+    #[test]
+    fn lever_pulley_screen_renders_headlessly_through_modes() {
+        let ctx = egui::Context::default();
+        let catalog = sci_sims::catalog();
+        let descriptor = catalog
+            .iter()
+            .find(|d| d.metadata.id == "lever_pulley")
+            .expect("lever_pulley in catalog");
+        let mut session = SimSession::new(descriptor);
+        let preset = session
+            .runner
+            .sim()
+            .initial_view()
+            .expect("lever_pulley initial view");
+        assert!((preset.yaw - 0.0).abs() < 1e-6);
+        assert!((preset.pitch - 0.25).abs() < 1e-6);
+        assert!((preset.distance - 44.0).abs() < 1e-6);
+        assert_eq!(preset.target, sci_core::Vec3::new(0.0, 0.0, 4.5));
+        assert!((session.view.camera.yaw - 0.0).abs() < 1e-3);
+        assert!((session.view.camera.pitch - 0.25).abs() < 1e-3);
+        assert!((session.view.camera.distance - 44.0).abs() < 1e-3);
+
+        let readout = |session: &SimSession, part: &str| {
+            session
+                .runner
+                .sim()
+                .output()
+                .readouts
+                .iter()
+                .find(|r| r.label.contains(part))
+                .map(|r| r.value.clone())
+                .expect("readout present")
+        };
+
+        // Default lever: 2×3 = 1×6 → balanced.
+        let mut frame_output = ctx.run_ui(egui::RawInput::default(), |ui| {
+            let back = show(ui, &mut session, 1.0 / 60.0);
+            assert!(!back);
+        });
+        frame_output.textures_delta.clear();
+        assert_eq!(readout(&session, "模式"), "杠杆 (lever)");
+        assert!(readout(&session, "当前公式").contains("2 块 × 3 格 = 6 块·格"));
+        assert!(readout(&session, "当前公式").contains("1 块 × 6 格 = 6 块·格"));
+        assert_eq!(readout(&session, "状态"), "平衡 (balanced)");
+        assert_eq!(session.runner.sim().active_actions(), vec!["mode_lever"]);
+        let inset = session.runner.sim().output().inset.expect("inset present");
+        assert!(inset.title.contains("杠杆平衡特写"));
+
+        // Heavier right side sinks.
+        session
+            .runner
+            .sim_mut()
+            .param_set_mut()
+            .set("lever_weight", 2.0)
+            .expect("set lever weight");
+        let mut frame_output = ctx.run_ui(egui::RawInput::default(), |ui| {
+            let back = show(ui, &mut session, 1.0 / 60.0);
+            assert!(!back);
+        });
+        frame_output.textures_delta.clear();
+        assert!(readout(&session, "状态").contains("右边下沉"));
+        assert!(readout(&session, "当前公式").contains("2 块 × 6 格 = 12"));
+
+        // Pulley mode: lift raises the loads.
+        session
+            .runner
+            .sim_mut()
+            .trigger_action("mode_pulley")
+            .expect("mode_pulley");
+        session
+            .runner
+            .sim_mut()
+            .trigger_action("lift")
+            .expect("lift");
+        let mut frame_output = ctx.run_ui(egui::RawInput::default(), |ui| {
+            let back = show(ui, &mut session, 1.0 / 60.0);
+            assert!(!back);
+        });
+        frame_output.textures_delta.clear();
+        assert_eq!(readout(&session, "模式"), "滑轮 (pulley)");
+        assert_eq!(
+            session.runner.sim().active_actions(),
+            vec!["mode_pulley", "lift"]
+        );
+        assert!(readout(&session, "状态").contains("重物上升中"));
+        assert!(readout(&session, "当前公式").contains("动滑轮：F = G / 2"));
+        let inset = session.runner.sim().output().inset.expect("inset present");
+        assert!(inset.title.contains("动滑轮特写"));
+    }
+
+    #[test]
+    fn magnet_field_screen_renders_headlessly_through_poles() {
+        let ctx = egui::Context::default();
+        let catalog = sci_sims::catalog();
+        let descriptor = catalog
+            .iter()
+            .find(|d| d.metadata.id == "magnet_field")
+            .expect("magnet_field in catalog");
+        let mut session = SimSession::new(descriptor);
+        let preset = session
+            .runner
+            .sim()
+            .initial_view()
+            .expect("magnet_field initial view");
+        assert!((preset.yaw - 0.0).abs() < 1e-6);
+        assert!((preset.pitch - 0.25).abs() < 1e-6);
+        assert!((preset.distance - 42.0).abs() < 1e-6);
+        assert_eq!(preset.target, sci_core::Vec3::new(0.0, 0.0, 2.0));
+        assert!((session.view.camera.yaw - 0.0).abs() < 1e-3);
+        assert!((session.view.camera.pitch - 0.25).abs() < 1e-3);
+        assert!((session.view.camera.distance - 42.0).abs() < 1e-3);
+
+        let readout = |session: &SimSession, part: &str| {
+            session
+                .runner
+                .sim()
+                .output()
+                .readouts
+                .iter()
+                .find(|r| r.label.contains(part))
+                .map(|r| r.value.clone())
+                .expect("readout present")
+        };
+
+        // Default pair attracts (unlike poles face each other).
+        let mut frame_output = ctx.run_ui(egui::RawInput::default(), |ui| {
+            let back = show(ui, &mut session, 1.0 / 60.0);
+            assert!(!back);
+        });
+        frame_output.textures_delta.clear();
+        assert!(readout(&session, "相互作用").contains("异名磁极相吸"));
+        assert!(readout(&session, "磁极").contains("相对的是 N 与 S"));
+        assert_eq!(session.runner.sim().active_actions(), vec!["mode_pair"]);
+        let inset = session.runner.sim().output().inset.expect("inset present");
+        assert!(inset.title.contains("磁极间的作用"));
+        assert!(inset.caption.contains("异名磁极相吸"));
+
+        // Flipping the right magnet makes like poles face each other.
+        session
+            .runner
+            .sim_mut()
+            .trigger_action("flip_right")
+            .expect("flip_right");
+        for _ in 0..10 {
+            session.runner.sim_mut().step(0.05);
+        }
+        let mut frame_output = ctx.run_ui(egui::RawInput::default(), |ui| {
+            let back = show(ui, &mut session, 1.0 / 60.0);
+            assert!(!back);
+        });
+        frame_output.textures_delta.clear();
+        assert!(readout(&session, "相互作用").contains("同名磁极相斥"));
+        assert!(readout(&session, "磁极").contains("N 与 N"));
+        assert_eq!(
+            session.runner.sim().active_actions(),
+            vec!["mode_pair", "flip_right"]
+        );
+        let inset = session.runner.sim().output().inset.expect("inset present");
+        assert!(inset.caption.contains("同名磁极相斥"));
+
+        // Single magnet mode.
+        session
+            .runner
+            .sim_mut()
+            .trigger_action("mode_single")
+            .expect("mode_single");
+        let mut frame_output = ctx.run_ui(egui::RawInput::default(), |ui| {
+            let back = show(ui, &mut session, 1.0 / 60.0);
+            assert!(!back);
+        });
+        frame_output.textures_delta.clear();
+        assert!(readout(&session, "相互作用").contains("poles come in pairs"));
+        assert_eq!(session.runner.sim().active_actions(), vec!["mode_single"]);
+        let inset = session.runner.sim().output().inset.expect("inset present");
+        assert!(inset.caption.contains("一块磁铁"));
+    }
+
+    #[test]
+    fn heart_circulation_screen_renders_headlessly_through_paths() {
+        let ctx = egui::Context::default();
+        let catalog = sci_sims::catalog();
+        let descriptor = catalog
+            .iter()
+            .find(|d| d.metadata.id == "heart_circulation")
+            .expect("heart_circulation in catalog");
+        let mut session = SimSession::new(descriptor);
+        let preset = session
+            .runner
+            .sim()
+            .initial_view()
+            .expect("heart_circulation initial view");
+        assert!((preset.yaw - 0.0).abs() < 1e-6);
+        assert!((preset.pitch - 0.25).abs() < 1e-6);
+        assert!((preset.distance - 44.0).abs() < 1e-6);
+        assert_eq!(preset.target, sci_core::Vec3::new(0.0, 0.0, 0.0));
+        assert!((session.view.camera.yaw - 0.0).abs() < 1e-3);
+        assert!((session.view.camera.pitch - 0.25).abs() < 1e-3);
+        assert!((session.view.camera.distance - 44.0).abs() < 1e-3);
+
+        let readout = |session: &SimSession, part: &str| {
+            session
+                .runner
+                .sim()
+                .output()
+                .readouts
+                .iter()
+                .find(|r| r.label.contains(part))
+                .map(|r| r.value.clone())
+                .expect("readout present")
+        };
+
+        // Default full cycle, heartbeat playing, t≈0 is systole.
+        let mut frame_output = ctx.run_ui(egui::RawInput::default(), |ui| {
+            let back = show(ui, &mut session, 1.0 / 60.0);
+            assert!(!back);
+        });
+        frame_output.textures_delta.clear();
+        assert!(readout(&session, "当前路径").contains("完整循环 (all)"));
+        assert!(readout(&session, "当前路径").contains("75 次/分"));
+        assert!(readout(&session, "瓣膜").contains("当前收缩期"));
+        assert_eq!(
+            session.runner.sim().active_actions(),
+            vec!["cycle_all", "beat"]
+        );
+        let inset = session.runner.sim().output().inset.expect("inset present");
+        assert!(inset.title.contains("心脏特写"));
+
+        // Pulmonary highlight.
+        session
+            .runner
+            .sim_mut()
+            .trigger_action("pulmonary")
+            .expect("pulmonary");
+        let mut frame_output = ctx.run_ui(egui::RawInput::default(), |ui| {
+            let back = show(ui, &mut session, 1.0 / 60.0);
+            assert!(!back);
+        });
+        frame_output.textures_delta.clear();
+        assert!(readout(&session, "当前路径").contains("肺循环 (pulmonary) 高亮"));
+        assert_eq!(
+            session.runner.sim().active_actions(),
+            vec!["pulmonary", "beat"]
+        );
+
+        // Systemic highlight + faster heart rate.
+        session
+            .runner
+            .sim_mut()
+            .trigger_action("systemic")
+            .expect("systemic");
+        session
+            .runner
+            .sim_mut()
+            .param_set_mut()
+            .set("heart_rate", 120.0)
+            .expect("set heart rate");
+        let mut frame_output = ctx.run_ui(egui::RawInput::default(), |ui| {
+            let back = show(ui, &mut session, 1.0 / 60.0);
+            assert!(!back);
+        });
+        frame_output.textures_delta.clear();
+        assert!(readout(&session, "当前路径").contains("体循环 (systemic) 高亮"));
+        assert!(readout(&session, "当前路径").contains("120 次/分"));
+        assert_eq!(
+            session.runner.sim().active_actions(),
+            vec!["systemic", "beat"]
+        );
+
+        // Pausing the heartbeat freezes the valve phase.
+        session
+            .runner
+            .sim_mut()
+            .trigger_action("beat")
+            .expect("pause beat");
+        let valves_before = readout(&session, "瓣膜");
+        for _ in 0..20 {
+            session.runner.sim_mut().step(0.05);
+        }
+        assert_eq!(readout(&session, "瓣膜"), valves_before);
+        assert_eq!(session.runner.sim().active_actions(), vec!["systemic"]);
+    }
+
+    #[test]
+    fn plane_mirror_screen_renders_headlessly_through_distance_and_toggles() {
+        let ctx = egui::Context::default();
+        let catalog = sci_sims::catalog();
+        let descriptor = catalog
+            .iter()
+            .find(|d| d.metadata.id == "plane_mirror")
+            .expect("plane_mirror in catalog");
+        let mut session = SimSession::new(descriptor);
+        let preset = session
+            .runner
+            .sim()
+            .initial_view()
+            .expect("plane_mirror initial view");
+        assert!((preset.yaw - 0.0).abs() < 1e-6);
+        assert!((preset.pitch - 0.2).abs() < 1e-6);
+        assert!((preset.distance - 42.0).abs() < 1e-6);
+        assert_eq!(preset.target, sci_core::Vec3::new(0.0, 0.0, 3.0));
+        assert!((session.view.camera.yaw - 0.0).abs() < 1e-3);
+        assert!((session.view.camera.pitch - 0.2).abs() < 1e-3);
+        assert!((session.view.camera.distance - 42.0).abs() < 1e-3);
+
+        let readout = |session: &SimSession, part: &str| {
+            session
+                .runner
+                .sim()
+                .output()
+                .readouts
+                .iter()
+                .find(|r| r.label.contains(part))
+                .map(|r| r.value.clone())
+                .expect("readout present")
+        };
+
+        // Default distance 4.0: object distance = image distance.
+        let mut frame_output = ctx.run_ui(egui::RawInput::default(), |ui| {
+            let back = show(ui, &mut session, 1.0 / 60.0);
+            assert!(!back);
+        });
+        frame_output.textures_delta.clear();
+        assert_eq!(readout(&session, "物距"), "4.0 格");
+        assert_eq!(readout(&session, "像距"), "4.0 格（像距 = 物距）");
+        assert!(readout(&session, "像的特点").contains("正立、等大、虚像"));
+        let law_at_4 = readout(&session, "反射定律");
+        assert!(law_at_4.contains("入射角 θᵢ = 7.1° = 反射角 θᵣ = 7.1°"));
+        assert_eq!(
+            session.runner.sim().active_actions(),
+            vec!["toggle_rays", "toggle_image"]
+        );
+        let inset = session.runner.sim().output().inset.expect("inset present");
+        assert!(inset.title.contains("平面镜成像特点"));
+
+        // Moving the candle farther: image distance follows and the angles change.
+        session
+            .runner
+            .sim_mut()
+            .param_set_mut()
+            .set("object_distance", 6.0)
+            .expect("set object distance");
+        let mut frame_output = ctx.run_ui(egui::RawInput::default(), |ui| {
+            let back = show(ui, &mut session, 1.0 / 60.0);
+            assert!(!back);
+        });
+        frame_output.textures_delta.clear();
+        assert_eq!(readout(&session, "物距"), "6.0 格");
+        assert_eq!(readout(&session, "像距"), "6.0 格（像距 = 物距）");
+        let law_at_6 = readout(&session, "反射定律");
+        assert_ne!(law_at_6, law_at_4);
+
+        // Toggles hide the rays and the virtual image one by one.
+        session
+            .runner
+            .sim_mut()
+            .trigger_action("toggle_rays")
+            .expect("toggle rays");
+        assert_eq!(session.runner.sim().active_actions(), vec!["toggle_image"]);
+        session
+            .runner
+            .sim_mut()
+            .trigger_action("toggle_image")
+            .expect("toggle image");
+        assert!(session.runner.sim().active_actions().is_empty());
+        let mut frame_output = ctx.run_ui(egui::RawInput::default(), |ui| {
+            let back = show(ui, &mut session, 1.0 / 60.0);
+            assert!(!back);
+        });
+        frame_output.textures_delta.clear();
+    }
 }

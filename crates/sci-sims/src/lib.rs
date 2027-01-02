@@ -26,10 +26,14 @@ pub mod fire;
 pub mod flow;
 pub mod geometry;
 mod glass;
+pub mod heart_circulation;
+pub mod lever_pulley;
 pub mod lift;
+pub mod magnet_field;
 pub mod metals;
 pub mod mixtures;
 pub mod optics;
+pub mod plane_mirror;
 pub mod prism;
 pub mod reaction;
 pub mod space;
@@ -72,8 +76,11 @@ pub fn catalog() -> Vec<SimDescriptor> {
         tone_vs_noise::descriptor(),
         atomic::descriptor(),
         car_drivetrain::descriptor(),
+        lever_pulley::descriptor(),
+        magnet_field::descriptor(),
         optics::descriptor(),
         prism::descriptor(),
+        plane_mirror::descriptor(),
         space::descriptor(),
         earth::descriptor(),
         biology::descriptor(),
@@ -82,6 +89,7 @@ pub fn catalog() -> Vec<SimDescriptor> {
         biology::basepair_descriptor(),
         biology::dnacut_descriptor(),
         biology::cell_structure_descriptor(),
+        heart_circulation::descriptor(),
         geometry::descriptor(),
     ]
 }
