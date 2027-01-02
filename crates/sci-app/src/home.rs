@@ -335,7 +335,7 @@ mod tests {
             biology[0].1.iter().map(|(_, d)| d.metadata.id).collect();
         assert_eq!(
             merged_biology_ids,
-            vec!["bacteria", "mitosis", "whale_fall"]
+            vec!["bacteria", "mitosis", "whale_fall", "cell_structure"]
         );
         assert_eq!(biology[1].0, "遗传与DNA (Genetics & DNA)");
         let genetics_ids: Vec<&str> = biology[1].1.iter().map(|(_, d)| d.metadata.id).collect();

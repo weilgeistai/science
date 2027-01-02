@@ -70,6 +70,7 @@ pub fn catalog() -> Vec<SimDescriptor> {
         biology::whalefall_descriptor(),
         biology::basepair_descriptor(),
         biology::dnacut_descriptor(),
+        biology::cell_structure_descriptor(),
         geometry::descriptor(),
     ]
 }

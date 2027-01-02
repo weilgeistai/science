@@ -2091,4 +2091,97 @@ mod tests {
             .expect("co2_balloon in catalog");
         assert_eq!((other.factory)().inset_scale(), 1.0);
     }
+
+    #[test]
+    fn cell_structure_screen_renders_headlessly_through_organelles() {
+        let ctx = egui::Context::default();
+        let catalog = sci_sims::catalog();
+        let descriptor = catalog
+            .iter()
+            .find(|d| d.metadata.id == "cell_structure")
+            .expect("cell_structure in catalog");
+        let mut session = SimSession::new(descriptor);
+        let preset = session
+            .runner
+            .sim()
+            .initial_view()
+            .expect("cell_structure initial view");
+        assert!((preset.yaw - 0.25).abs() < 1e-6);
+        assert!((preset.pitch - 0.30).abs() < 1e-6);
+        assert!((preset.distance - 30.0).abs() < 1e-6);
+        assert_eq!(preset.target, sci_core::Vec3::new(0.0, 0.0, 0.0));
+        // The view applies the preset; Camera3D clamps the distance to its
+        // default minimum zoom (40), so the on-screen camera sits at 40.
+        assert!((session.view.camera.yaw - 0.25).abs() < 1e-3);
+        assert!((session.view.camera.pitch - 0.30).abs() < 1e-3);
+        assert!((session.view.camera.distance - 40.0).abs() < 1e-3);
+        assert_eq!(
+            session.view.camera.target,
+            sci_core::Vec3::new(0.0, 0.0, 0.0)
+        );
+
+        let readout = |session: &SimSession, part: &str| {
+            session
+                .runner
+                .sim()
+                .output()
+                .readouts
+                .iter()
+                .find(|r| r.label.contains(part))
+                .map(|r| r.value.clone())
+                .expect("readout present")
+        };
+
+        // Default animal cell renders through the shared screen.
+        let mut frame_output = ctx.run_ui(egui::RawInput::default(), |ui| {
+            let back = show(ui, &mut session, 1.0 / 60.0);
+            assert!(!back);
+        });
+        frame_output.textures_delta.clear();
+        assert_eq!(readout(&session, "细胞类型"), "动物细胞 (animal cell)");
+        assert_eq!(readout(&session, "细胞器数量"), "7 种");
+        assert!(readout(&session, "当前选中").contains("未选中"));
+
+        // Selecting the nucleus highlights it and shows its function.
+        session
+            .runner
+            .sim_mut()
+            .trigger_action("nucleus")
+            .expect("nucleus action");
+        let mut frame_output = ctx.run_ui(egui::RawInput::default(), |ui| {
+            let back = show(ui, &mut session, 1.0 / 60.0);
+            assert!(!back);
+        });
+        frame_output.textures_delta.clear();
+        assert!(readout(&session, "当前选中").contains("细胞核"));
+        assert!(readout(&session, "功能").contains("控制中心"));
+
+        // Switching to plant clears the selection and offers 10 organelles.
+        session
+            .runner
+            .sim_mut()
+            .trigger_action("plant_cell")
+            .expect("plant_cell action");
+        let mut frame_output = ctx.run_ui(egui::RawInput::default(), |ui| {
+            let back = show(ui, &mut session, 1.0 / 60.0);
+            assert!(!back);
+        });
+        frame_output.textures_delta.clear();
+        assert!(readout(&session, "细胞类型").contains("植物细胞"));
+        assert_eq!(readout(&session, "细胞器数量"), "10 种");
+        assert!(readout(&session, "当前选中").contains("未选中"));
+
+        // Selecting a plant-only organelle updates the readout.
+        session
+            .runner
+            .sim_mut()
+            .trigger_action("chloroplast")
+            .expect("chloroplast action");
+        let mut frame_output = ctx.run_ui(egui::RawInput::default(), |ui| {
+            let back = show(ui, &mut session, 1.0 / 60.0);
+            assert!(!back);
+        });
+        frame_output.textures_delta.clear();
+        assert!(readout(&session, "当前选中").contains("叶绿体"));
+    }
 }
