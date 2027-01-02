@@ -40,6 +40,7 @@ pub mod space;
 pub mod tone_vs_noise;
 pub mod water;
 pub mod water_filter;
+pub mod water_molecule;
 
 use sci_core::{SimMetadata, Simulation};
 
@@ -67,6 +68,7 @@ pub fn catalog() -> Vec<SimDescriptor> {
         cart::descriptor(),
         lift::descriptor(),
         water_filter::descriptor(),
+        water_molecule::descriptor(),
         circuits::descriptor(),
         circuits::compare_descriptor(),
         circuits::transformer_descriptor(),

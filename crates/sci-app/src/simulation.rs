@@ -3310,4 +3310,200 @@ mod tests {
         });
         frame_output.textures_delta.clear();
     }
+
+    #[test]
+    fn water_molecule_screen_renders_headlessly_through_dynamics() {
+        let ctx = egui::Context::default();
+        let catalog = sci_sims::catalog();
+        let descriptor = catalog
+            .iter()
+            .find(|d| d.metadata.id == "water_molecule")
+            .expect("water_molecule in catalog");
+        let mut session = SimSession::new(descriptor);
+        let preset = session
+            .runner
+            .sim()
+            .initial_view()
+            .expect("water_molecule initial view");
+        assert!((preset.yaw - 0.45).abs() < 1e-6);
+        assert!((preset.pitch - 0.16).abs() < 1e-6);
+        assert!((preset.distance - 36.0).abs() < 1e-6);
+        assert_eq!(preset.target, sci_core::Vec3::new(0.0, 0.0, 0.8));
+        // Camera3D clamps the preset distance to its minimum zoom (40).
+        assert!((session.view.camera.distance - 40.0).abs() < 1e-3);
+
+        let readout = |session: &SimSession, part: &str| {
+            session
+                .runner
+                .sim()
+                .output()
+                .readouts
+                .iter()
+                .find(|r| r.label.contains(part))
+                .map(|r| r.value.clone())
+                .expect("readout present")
+        };
+
+        let mut frame_output = ctx.run_ui(egui::RawInput::default(), |ui| {
+            let back = show(ui, &mut session, 1.0 / 60.0);
+            assert!(!back);
+        });
+        frame_output.textures_delta.clear();
+        assert!(readout(&session, "分子式").contains("H₂O"));
+        assert!(readout(&session, "电子总数").contains("10 个"));
+        assert!(readout(&session, "键角").contains("104.5°"));
+        assert!(readout(&session, "动态采样").contains("运行中"));
+        assert!(readout(&session, "动态采样").contains("0.8 次/秒"));
+
+        let specs = session.runner.sim().param_set().specs().to_vec();
+        assert_eq!(specs.len(), 1);
+        assert_eq!(specs[0].id, "appear_rate");
+        assert_eq!(specs[0].label, "电子出现速度 (appear speed)");
+        assert_eq!(specs[0].min, 0.4);
+        assert_eq!(specs[0].max, 120.0);
+        let action_ids: Vec<&str> = session
+            .runner
+            .sim()
+            .actions()
+            .iter()
+            .map(|a| a.id)
+            .collect();
+        assert_eq!(action_ids, vec!["pause", "restart", "toggle_cloud"]);
+
+        // Max speed: rapid appearances accumulate colored afterimage clouds.
+        session
+            .runner
+            .sim_mut()
+            .param_set_mut()
+            .set("appear_rate", 120.0)
+            .expect("max appearance speed");
+        for _ in 0..40 {
+            let mut frame_output = ctx.run_ui(egui::RawInput::default(), |ui| {
+                let back = show(ui, &mut session, 1.0 / 60.0);
+                assert!(!back);
+            });
+            frame_output.textures_delta.clear();
+        }
+        assert!(readout(&session, "动态采样").contains("120.0 次/秒"));
+        let palette = [
+            (255, 255, 255),
+            (250, 204, 21),
+            (239, 68, 68),
+            (59, 130, 246),
+            (34, 197, 94),
+            (156, 163, 175),
+            (168, 85, 247),
+        ];
+        let cores = |session: &SimSession, (r, g, b): (u8, u8, u8)| {
+            session
+                .runner
+                .sim()
+                .output()
+                .scene
+                .spheres
+                .iter()
+                .filter(|s| {
+                    s.color.r == r
+                        && s.color.g == g
+                        && s.color.b == b
+                        && s.color.a > 0
+                        && s.radius <= 0.16 / 3.0 + 1e-4
+                        && s.center.x < 6.0
+                })
+                .count()
+        };
+        for color in palette {
+            assert!(
+                cores(&session, color) > 20,
+                "missing cloud dots for {color:?}: {}",
+                cores(&session, color)
+            );
+        }
+
+        // Static electron-cloud toggle: same colors as the dynamic electrons.
+        session
+            .runner
+            .sim_mut()
+            .trigger_action("toggle_cloud")
+            .expect("show static cloud");
+        let mut frame_output = ctx.run_ui(egui::RawInput::default(), |ui| {
+            let back = show(ui, &mut session, 1.0 / 60.0);
+            assert!(!back);
+        });
+        frame_output.textures_delta.clear();
+        assert_eq!(session.runner.sim().active_actions(), vec!["toggle_cloud"]);
+        assert!(
+            session.runner.sim().actions()[2]
+                .label
+                .contains("隐藏静态电子云")
+        );
+        let static_dots = session
+            .runner
+            .sim()
+            .output()
+            .scene
+            .spheres
+            .iter()
+            .filter(|s| (s.radius - 0.07).abs() < 1e-4 && s.color.a == 120 && s.center.x < 6.0)
+            .count();
+        assert_eq!(static_dots, 1400, "static cloud should have 1400 dots");
+        for color in palette {
+            let (r, g, b) = color;
+            assert!(
+                session
+                    .runner
+                    .sim()
+                    .output()
+                    .scene
+                    .spheres
+                    .iter()
+                    .any(|s| s.color.r == r
+                        && s.color.g == g
+                        && s.color.b == b
+                        && s.color.a == 120
+                        && (s.radius - 0.07).abs() < 1e-4
+                        && s.center.x < 6.0),
+                "static cloud missing color {color:?}"
+            );
+        }
+        session
+            .runner
+            .sim_mut()
+            .trigger_action("toggle_cloud")
+            .expect("hide static cloud");
+
+        // Pause freezes the frame and shows the resume label; restart clears ghosts.
+        session
+            .runner
+            .sim_mut()
+            .trigger_action("pause")
+            .expect("pause animation");
+        let mut frame_output = ctx.run_ui(egui::RawInput::default(), |ui| {
+            let back = show(ui, &mut session, 1.0 / 60.0);
+            assert!(!back);
+        });
+        frame_output.textures_delta.clear();
+        assert!(readout(&session, "动态采样").contains("已暂停"));
+        let paused_scene = session.runner.sim().output().scene.clone();
+        let mut frame_output = ctx.run_ui(egui::RawInput::default(), |ui| {
+            let back = show(ui, &mut session, 1.0 / 60.0);
+            assert!(!back);
+        });
+        frame_output.textures_delta.clear();
+        assert_eq!(session.runner.sim().output().scene, paused_scene);
+
+        session
+            .runner
+            .sim_mut()
+            .trigger_action("restart")
+            .expect("restart animation");
+        let mut frame_output = ctx.run_ui(egui::RawInput::default(), |ui| {
+            let back = show(ui, &mut session, 1.0 / 60.0);
+            assert!(!back);
+        });
+        frame_output.textures_delta.clear();
+        assert!(readout(&session, "动态采样").contains("运行中"));
+        assert_eq!(session.runner.sim().active_actions(), Vec::<&str>::new());
+        assert!(session.runner.sim().actions()[0].label.contains("暂停动画"));
+    }
 }

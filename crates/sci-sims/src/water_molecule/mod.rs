@@ -1,0 +1,980 @@
+//! Water molecule (H₂O) electron structure with dynamic electrons.
+//!
+//! Ten electrons of one water molecule appear at random positions inside
+//! their own probability regions (like the dynamic electron of the hydrogen
+//! atom simulation) and fade in and out. The shared speed slider controls how
+//! often each electron jumps to a new position (0.4–120 per second); the
+//! faster it goes, the longer afterimages stay behind, until the colored
+//! dots blend into electron-cloud-like swarms.
+//!
+//! Colors are user-pinned: H electrons white; O inner-shell (1s²) yellow;
+//! O bonding (shared with H) red; the four non-bonding lone-pair electrons
+//! blue, green, gray and purple.
+
+mod cloud;
+mod scene;
+
+use std::collections::VecDeque;
+
+use sci_core::{
+    ActionSpec, CameraPreset, ParamSet, ParamSpec, Readout, Rgba, Scene3D, SimError, SimMetadata,
+    SimOutput, SimRng, Simulation, Subject, Vec3,
+};
+
+use crate::SimDescriptor;
+use cloud::{ELECTRON_CLOUD, electron_colors};
+
+pub(crate) const METADATA: SimMetadata = SimMetadata {
+    id: "water_molecule",
+    title: "分子结构：水分子 (Water Molecule)",
+    subject: Subject::Chemistry,
+    branch: "分子结构 (Molecular Structure)",
+    tags: &[
+        "水分子 (water molecule)",
+        "共价键 (covalent bond)",
+        "孤对电子 (lone pair)",
+        "动态电子 (dynamic electrons)",
+    ],
+    summary: "水分子 H₂O 的 10 个电子按各自概率区域动态闪现：氢的电子白色（2 个）、氧内层 2 个黄色、氧成键 2 个红色、氧孤对 4 个蓝/绿/灰/紫；参考氢原子的动态电子模型，电子随机闪现并留下渐隐残影，用「电子出现速度」滑块调节（0.4–120 次/秒）。",
+    hint: "拖动旋转 3D 视角；10 个电子在各自区域随机闪现，用「电子出现速度」滑块调速（最快时残影叠成电子云）；点「显示静态电子云」看同色的静态概率云图；「暂停动画」冻结画面，「重新开始」清空残影。右侧图例标出每种颜色代表哪个电子。",
+    note: "小知识：水分子 H₂O 由 1 个氧原子和 2 个氢原子组成，呈 V 形弯曲，H–O–H 键角约 104.5°。氧原子有 8 个电子：内层 2 个（1s²）紧靠氧核（黄色，不参与成键）；外层 6 个中，2 个分别与两个氢原子的电子配成 2 对共用电子对，形成两条 O–H 共价键（图中氧的成键电子标红色，氢的电子标白色）；剩下 4 个是两对孤对电子（不参与成键），分别用蓝/绿和灰/紫标出，指向氧背对两个氢的一侧（四面体方向）。整个分子共 10 个电子（H 2 + O 8 = 10），电子带负电、原子核带正电，所以分子整体呈电中性。动态电子：每个电子按自己的概率区域随机抽位置，平滑淡入、停留、再淡出；速度越快残影保留越久，最快 120 次/秒时各色残影叠加成类似电子云的分布——这只是示意「电子在原子核外各处出现的概率」，不是电子的运动轨迹。点「显示静态电子云」会把每个电子的整个概率区域画成同色的静态点云图（蓝/绿共用孤对叶 1、灰/紫共用孤对叶 2、两个黄色共用内层云，各自按点分色），再点一次隐藏；静态图和动态电子颜色完全一致。教学简化：电子区域（内层球、成键椭圆、孤对叶）是示意性的概率区域，不是精确的波函数计算；原子核尺寸画大了；键角 104.5° 取真实水分子的实验值。",
+    canvas_hint: "Shift/右键拖拽旋转视角 · 滚轮缩放 · 双击复位",
+};
+
+/// Catalog entry for the water molecule simulation.
+pub fn descriptor() -> SimDescriptor {
+    SimDescriptor {
+        metadata: METADATA,
+        factory: || Box::new(WaterMoleculeSim::new()),
+    }
+}
+
+const ACTION_PAUSE: &str = "pause";
+const ACTION_RESTART: &str = "restart";
+const ACTION_CLOUD: &str = "toggle_cloud";
+
+/// Slider id for how often each dynamic electron appears at a new point.
+pub(crate) const PARAM_APPEAR_RATE: &str = "appear_rate";
+/// Slowest allowed appearance rate (appearances per second).
+pub(crate) const APPEAR_RATE_MIN: f64 = 0.4;
+/// Fastest allowed appearance rate.
+pub(crate) const APPEAR_RATE_MAX: f64 = 120.0;
+/// Default appearance rate in appearances per second (1.25 s per point).
+pub(crate) const APPEAR_RATE_DEFAULT: f64 = 0.8;
+/// Slider step for the appearance rate.
+pub(crate) const APPEAR_RATE_STEP: f64 = 0.1;
+/// Longest lifetime (seconds) of a fading afterimage at the fastest rate.
+pub(crate) const GHOST_MAX_AGE: f64 = 3.0;
+/// Hard cap on retained afterimage dots per electron.
+pub(crate) const GHOST_MAX_COUNT: usize = 48;
+/// Peak opacity of an afterimage relative to the current electron.
+pub(crate) const GHOST_INTENSITY: f32 = 0.55;
+
+const ACTION_RESTART_SPEC: ActionSpec = ActionSpec {
+    id: ACTION_RESTART,
+    label: "重新开始 (restart)",
+    description: "清除所有电子的残影并重新开始随机闪现（同时恢复动画）",
+};
+
+const ACTION_PAUSE_RUNNING: ActionSpec = ActionSpec {
+    id: ACTION_PAUSE,
+    label: "暂停动画 (pause)",
+    description: "暂停动态电子动画，冻结当前画面",
+};
+
+const ACTION_PAUSE_PAUSED: ActionSpec = ActionSpec {
+    id: ACTION_PAUSE,
+    label: "继续动画 (resume)",
+    description: "继续动态电子动画，电子按各自概率区域继续随机闪现",
+};
+
+const ACTION_CLOUD_SHOW: ActionSpec = ActionSpec {
+    id: ACTION_CLOUD,
+    label: "显示静态电子云 (show static cloud)",
+    description: "显示每个电子的静态概率云图（颜色与动态电子一致；只是概率分布示意，不是电子轨迹）",
+};
+
+const ACTION_CLOUD_HIDE: ActionSpec = ActionSpec {
+    id: ACTION_CLOUD,
+    label: "隐藏静态电子云 (hide static cloud)",
+    description: "隐藏静态概率电子云图，只看动态电子闪现",
+};
+
+const ACTIONS_RUNNING: [ActionSpec; 3] =
+    [ACTION_PAUSE_RUNNING, ACTION_RESTART_SPEC, ACTION_CLOUD_SHOW];
+const ACTIONS_PAUSED: [ActionSpec; 3] =
+    [ACTION_PAUSE_PAUSED, ACTION_RESTART_SPEC, ACTION_CLOUD_SHOW];
+const ACTIONS_RUNNING_CLOUD: [ActionSpec; 3] =
+    [ACTION_PAUSE_RUNNING, ACTION_RESTART_SPEC, ACTION_CLOUD_HIDE];
+const ACTIONS_PAUSED_CLOUD: [ActionSpec; 3] =
+    [ACTION_PAUSE_PAUSED, ACTION_RESTART_SPEC, ACTION_CLOUD_HIDE];
+
+const FORMULA_READOUT: &str = "H₂O（1 个氧 + 2 个氢）";
+const ELECTRON_COUNT_READOUT: &str = "10 个：H 2 + O 8";
+const DISTRIBUTION_READOUT: &str = "O 内层 2 黄 · 成键 2 红 · 孤对 4（蓝/绿/灰/紫）；H 2 白";
+const BOND_ANGLE_READOUT: &str = "H–O–H = 104.5°（V 形弯曲分子）";
+const PAUSED_READOUT: &str = "已暂停：点「继续动画」恢复";
+
+/// One previous dynamic-electron appearance kept as a fading afterimage.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct SampleGhost {
+    /// World-space point inside the electron's region cloud.
+    pub(crate) point: Vec3,
+    /// Sampling clock value (seconds since the last reset/restart) when it appeared.
+    pub(crate) born_at: f64,
+}
+
+/// One dynamic electron: its region cloud, color, phase and afterimages.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct DynamicElectron {
+    /// Index into the seven region clouds.
+    pub(crate) cloud: usize,
+    /// Pinned display color.
+    pub(crate) color: Rgba,
+    /// Seconds elapsed inside the current appearance cycle.
+    pub(crate) sample_time: f64,
+    /// Sampling-clock time when the current point appeared.
+    pub(crate) born_at: f64,
+    /// Index of the current point inside its region cloud.
+    pub(crate) point_index: usize,
+    /// Recent previous points, oldest first.
+    pub(crate) ghosts: VecDeque<SampleGhost>,
+}
+
+/// Model state of the water molecule simulation.
+pub struct WaterMoleculeSim {
+    params: ParamSet,
+    clouds: [Vec<Vec3>; 7],
+    /// The ten electrons (order pinned by `ELECTRON_CLOUD` / `electron_colors`).
+    pub(crate) electrons: [DynamicElectron; 10],
+    /// Monotonic sampling clock (seconds); frozen while paused.
+    pub(crate) sample_clock: f64,
+    /// Whether the dynamic electron animation is paused.
+    pub(crate) paused: bool,
+    /// Whether the static probability electron clouds are shown (button).
+    pub(crate) show_static_cloud: bool,
+    rng: SimRng,
+}
+
+impl Default for WaterMoleculeSim {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl WaterMoleculeSim {
+    /// Create the simulation with deterministic region clouds and electrons.
+    pub fn new() -> Self {
+        let params = ParamSet::new(vec![ParamSpec {
+            id: PARAM_APPEAR_RATE,
+            label: "电子出现速度 (appear speed)",
+            description: "数值越大闪现越快（默认 0.8 次/秒）；最快 120 次/秒时残影叠成类似电子云。",
+            min: APPEAR_RATE_MIN,
+            max: APPEAR_RATE_MAX,
+            default: APPEAR_RATE_DEFAULT,
+            step: APPEAR_RATE_STEP,
+            unit: "次/秒",
+        }])
+        .unwrap_or_default();
+        let clouds = cloud::build_region_clouds();
+        let colors = electron_colors();
+        let electrons = std::array::from_fn(|index| DynamicElectron {
+            cloud: ELECTRON_CLOUD[index],
+            color: colors[index],
+            sample_time: 0.0,
+            born_at: 0.0,
+            point_index: 0,
+            ghosts: VecDeque::new(),
+        });
+        let mut sim = Self {
+            params,
+            clouds,
+            electrons,
+            sample_clock: 0.0,
+            paused: false,
+            show_static_cloud: false,
+            rng: SimRng::from_seed(0),
+        };
+        sim.reset(0);
+        sim
+    }
+
+    /// Current appearance rate in appearances per second (clamped, finite).
+    pub(crate) fn appear_rate(&self) -> f64 {
+        self.params
+            .get(PARAM_APPEAR_RATE)
+            .filter(|value| value.is_finite())
+            .map(|value| value.clamp(APPEAR_RATE_MIN, APPEAR_RATE_MAX))
+            .unwrap_or(APPEAR_RATE_DEFAULT)
+    }
+
+    /// Seconds between two appearances of the same electron.
+    pub(crate) fn sample_period(&self) -> f64 {
+        1.0 / self.appear_rate()
+    }
+
+    /// Lifetime (seconds) of an afterimage for the current appearance rate.
+    ///
+    /// Slow rates keep only the current appearance (lifetime = one period, so
+    /// the previous point has already expired when it is pushed). Faster rates
+    /// let recent appearances linger, capped so each electron keeps at most
+    /// [`GHOST_MAX_COUNT`] smoothly fading dots.
+    pub(crate) fn ghost_lifetime(&self) -> f64 {
+        ghost_lifetime(self.appear_rate())
+    }
+
+    /// The region-cloud points an electron (0..10) samples.
+    #[cfg(test)]
+    pub(crate) fn electron_cloud_points(&self, electron: usize) -> &[Vec3] {
+        let cloud = ELECTRON_CLOUD.get(electron).copied().unwrap_or(0);
+        self.clouds.get(cloud).map(Vec::as_slice).unwrap_or(&[])
+    }
+
+    /// Static probability-cloud dots `(point, color)` for the toggle button.
+    /// Colors match the dynamic electrons exactly. When two electrons share a
+    /// region cloud (inner yellow pair, blue/green lobe, gray/purple lobe) the
+    /// cloud's points are split deterministically between their colors.
+    pub(crate) fn static_cloud_visuals(&self) -> Vec<(Vec3, Rgba)> {
+        if !self.show_static_cloud {
+            return Vec::new();
+        }
+        let mut dots = Vec::new();
+        for (index, electron) in self.electrons.iter().enumerate() {
+            let Some(points) = self.clouds.get(electron.cloud) else {
+                continue;
+            };
+            let sharing = self
+                .electrons
+                .iter()
+                .filter(|other| other.cloud == electron.cloud)
+                .count()
+                .max(1);
+            let slot = self.electrons[..index]
+                .iter()
+                .filter(|other| other.cloud == electron.cloud)
+                .count();
+            for (point_index, point) in points.iter().enumerate() {
+                if sharing > 1 && point_index % sharing != slot {
+                    continue;
+                }
+                if point.is_finite() {
+                    dots.push((*point, electron.color));
+                }
+            }
+        }
+        dots
+    }
+
+    /// Current sampled electron positions `(point, envelope, color)`.
+    pub(crate) fn sampled_visuals(&self) -> Vec<(Vec3, f32, Rgba)> {
+        let period = self.sample_period();
+        let mut visuals = Vec::with_capacity(self.electrons.len());
+        if !period.is_finite() || period <= 0.0 {
+            return visuals;
+        }
+        for electron in &self.electrons {
+            let Some(point) = self.clouds[electron.cloud].get(electron.point_index) else {
+                continue;
+            };
+            if !point.is_finite() || !electron.sample_time.is_finite() {
+                continue;
+            }
+            let phase = ((electron.sample_time.max(0.0) % period) / period) as f32;
+            let envelope = cycle_envelope(phase);
+            if envelope > 0.005 {
+                visuals.push((*point, envelope, electron.color));
+            }
+        }
+        visuals
+    }
+
+    /// Fading afterimages of recent appearances `(point, envelope, color)`.
+    pub(crate) fn afterimages(&self) -> Vec<(Vec3, f32, Rgba)> {
+        let lifetime = self.ghost_lifetime();
+        let clock = safe_clock(self.sample_clock);
+        let mut ghosts = Vec::new();
+        if !lifetime.is_finite() || lifetime <= 0.0 {
+            return ghosts;
+        }
+        for electron in &self.electrons {
+            for ghost in &electron.ghosts {
+                if !ghost.point.is_finite() {
+                    continue;
+                }
+                let age = clock - ghost.born_at;
+                if !age.is_finite() || age < 0.0 || age >= lifetime {
+                    continue;
+                }
+                let x = (age / lifetime) as f32;
+                let alpha = ghost_envelope(x) * GHOST_INTENSITY;
+                if alpha > 0.005 {
+                    ghosts.push((ghost.point, alpha, electron.color));
+                }
+            }
+        }
+        ghosts
+    }
+
+    /// Picks a fresh cloud point for electron `index` using `self.rng`.
+    fn pick_point(&mut self, index: usize) {
+        let Some(electron) = self.electrons.get(index) else {
+            return;
+        };
+        let len = self.clouds.get(electron.cloud).map(Vec::len).unwrap_or(0);
+        let pick = if len == 0 {
+            0
+        } else {
+            ((self.rng.unit() * len as f64).floor() as usize).min(len - 1)
+        };
+        if let Some(electron) = self.electrons.get_mut(index) {
+            electron.point_index = pick;
+        }
+    }
+
+    /// Resets all electron timers to staggered random phases and picks fresh points.
+    fn initialize_electrons(&mut self) {
+        let period = self.sample_period();
+        let clock = safe_clock(self.sample_clock);
+        for index in 0..self.electrons.len() {
+            let offset = self.rng.range(0.0, period);
+            self.pick_point(index);
+            if let Some(electron) = self.electrons.get_mut(index) {
+                electron.sample_time = offset;
+                electron.born_at = clock - offset;
+                electron.ghosts.clear();
+            }
+        }
+    }
+
+    /// Drops afterimages that faded out or exceed the per-electron cap.
+    fn trim_ghosts(&mut self, index: usize, lifetime: f64) {
+        let clock = safe_clock(self.sample_clock);
+        let Some(electron) = self.electrons.get_mut(index) else {
+            return;
+        };
+        while let Some(front) = electron.ghosts.front() {
+            let age = clock - front.born_at;
+            if !age.is_finite() || age < 0.0 || age >= lifetime {
+                electron.ghosts.pop_front();
+            } else {
+                break;
+            }
+        }
+        while electron.ghosts.len() > GHOST_MAX_COUNT {
+            electron.ghosts.pop_front();
+        }
+    }
+
+    /// Clears afterimages, restarts the clock and resumes the animation.
+    fn restart_animation(&mut self) {
+        self.paused = false;
+        self.sample_clock = 0.0;
+        self.initialize_electrons();
+    }
+
+    fn sampling_readout(&self) -> String {
+        if self.paused {
+            PAUSED_READOUT.to_owned()
+        } else {
+            format!(
+                "运行中：每个电子每 {:.2} s 随机闪现一次（{:.1} 次/秒，速度越快残影越多）",
+                self.sample_period(),
+                self.appear_rate()
+            )
+        }
+    }
+}
+
+/// Afterimage lifetime (seconds) for a given appearance rate.
+pub(crate) fn ghost_lifetime(rate: f64) -> f64 {
+    let rate = if rate.is_finite() {
+        rate.clamp(APPEAR_RATE_MIN, APPEAR_RATE_MAX)
+    } else {
+        APPEAR_RATE_DEFAULT
+    };
+    let period = 1.0 / rate;
+    let by_rate = rate / APPEAR_RATE_MAX * GHOST_MAX_AGE;
+    let by_cap = GHOST_MAX_COUNT as f64 / rate;
+    period.max(by_rate.min(by_cap))
+}
+
+fn safe_clock(clock: f64) -> f64 {
+    if clock.is_finite() {
+        clock.max(0.0)
+    } else {
+        0.0
+    }
+}
+
+fn smoothstep(x: f32) -> f32 {
+    let t = x.clamp(0.0, 1.0);
+    t * t * (3.0 - 2.0 * t)
+}
+
+/// Smooth visibility envelope 0..=1 within one appearance cycle (fade in 18%,
+/// hold to 68%, fade out 32%).
+fn cycle_envelope(phase: f32) -> f32 {
+    const FADE_IN: f32 = 0.18;
+    const HOLD_END: f32 = 0.68;
+    let phase = if phase.is_finite() {
+        phase.clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
+    if phase < FADE_IN {
+        smoothstep(phase / FADE_IN)
+    } else if phase < HOLD_END {
+        1.0
+    } else {
+        smoothstep(((1.0 - phase) / (1.0 - HOLD_END)).clamp(0.0, 1.0))
+    }
+}
+
+/// Fading envelope 0..=1 of an afterimage at normalized age `x = age / lifetime`.
+fn ghost_envelope(x: f32) -> f32 {
+    let x = if x.is_finite() {
+        x.clamp(0.0, 1.0)
+    } else {
+        1.0
+    };
+    if x < 0.06 {
+        smoothstep(x / 0.06)
+    } else if x < 0.45 {
+        1.0
+    } else {
+        smoothstep(((1.0 - x) / 0.55).clamp(0.0, 1.0))
+    }
+}
+
+impl Simulation for WaterMoleculeSim {
+    fn metadata(&self) -> SimMetadata {
+        METADATA
+    }
+
+    fn param_set(&self) -> &ParamSet {
+        &self.params
+    }
+
+    fn param_set_mut(&mut self) -> &mut ParamSet {
+        &mut self.params
+    }
+
+    fn reset(&mut self, seed: u64) {
+        self.paused = false;
+        self.show_static_cloud = false;
+        self.sample_clock = 0.0;
+        self.rng = SimRng::from_seed(seed);
+        let _ = self.params.set(PARAM_APPEAR_RATE, APPEAR_RATE_DEFAULT);
+        self.initialize_electrons();
+    }
+
+    fn step(&mut self, dt: f64) {
+        if !dt.is_finite() || dt <= 0.0 || self.paused {
+            return;
+        }
+        let dt = dt.min(0.05);
+        self.sample_clock = safe_clock(self.sample_clock + dt);
+        let period = self.sample_period();
+        if !period.is_finite() || period <= 0.0 {
+            return;
+        }
+        let lifetime = self.ghost_lifetime();
+        for index in 0..self.electrons.len() {
+            let electron = &mut self.electrons[index];
+            electron.sample_time = if electron.sample_time.is_finite() {
+                electron.sample_time + dt
+            } else {
+                dt
+            };
+            if electron.sample_time >= period {
+                let mut guard = 0;
+                while self.electrons[index].sample_time >= period && guard < 64 {
+                    self.electrons[index].sample_time -= period;
+                    let electron = &self.electrons[index];
+                    let point = self.clouds[electron.cloud]
+                        .get(electron.point_index)
+                        .copied();
+                    if let Some(point) = point {
+                        let born_at = self.electrons[index].born_at;
+                        self.electrons[index]
+                            .ghosts
+                            .push_back(SampleGhost { point, born_at });
+                    }
+                    self.pick_point(index);
+                    let remaining = self.electrons[index].sample_time;
+                    self.electrons[index].born_at = self.sample_clock - remaining;
+                    guard += 1;
+                }
+                if self.electrons[index].sample_time >= period {
+                    let remaining = self.electrons[index].sample_time % period;
+                    self.electrons[index].sample_time = remaining;
+                    self.electrons[index].born_at = self.sample_clock - remaining;
+                }
+            }
+            self.trim_ghosts(index, lifetime);
+        }
+    }
+
+    fn output(&self) -> SimOutput {
+        let readouts = vec![
+            Readout {
+                label: "分子式 (formula)".to_owned(),
+                value: FORMULA_READOUT.to_owned(),
+            },
+            Readout {
+                label: "电子总数 (electrons)".to_owned(),
+                value: ELECTRON_COUNT_READOUT.to_owned(),
+            },
+            Readout {
+                label: "电子分布 (distribution)".to_owned(),
+                value: DISTRIBUTION_READOUT.to_owned(),
+            },
+            Readout {
+                label: "键角 (bond angle)".to_owned(),
+                value: BOND_ANGLE_READOUT.to_owned(),
+            },
+            Readout {
+                label: "动态采样 (sampling)".to_owned(),
+                value: self.sampling_readout(),
+            },
+        ];
+        let mut scene = Scene3D::default();
+        scene::add_molecule_scene(self, &mut scene);
+        SimOutput {
+            scene,
+            inset: None,
+            chart: None,
+            histogram: None,
+            panels: Vec::new(),
+            readouts,
+        }
+    }
+
+    fn actions(&self) -> &[ActionSpec] {
+        match (self.paused, self.show_static_cloud) {
+            (false, false) => &ACTIONS_RUNNING,
+            (true, false) => &ACTIONS_PAUSED,
+            (false, true) => &ACTIONS_RUNNING_CLOUD,
+            (true, true) => &ACTIONS_PAUSED_CLOUD,
+        }
+    }
+
+    fn trigger_action(&mut self, id: &str) -> Result<(), SimError> {
+        if id == ACTION_PAUSE {
+            self.paused = !self.paused;
+            return Ok(());
+        }
+        if id == ACTION_RESTART {
+            self.restart_animation();
+            return Ok(());
+        }
+        if id == ACTION_CLOUD {
+            self.show_static_cloud = !self.show_static_cloud;
+            return Ok(());
+        }
+        Err(SimError::UnknownAction(id.to_owned()))
+    }
+
+    fn active_actions(&self) -> Vec<&'static str> {
+        let mut active = Vec::new();
+        if self.paused {
+            active.push(ACTION_PAUSE);
+        }
+        if self.show_static_cloud {
+            active.push(ACTION_CLOUD);
+        }
+        active
+    }
+
+    fn initial_view(&self) -> Option<CameraPreset> {
+        Some(CameraPreset {
+            yaw: 0.45,
+            pitch: 0.16,
+            distance: 36.0,
+            target: Vec3::new(0.0, 0.0, 0.8),
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::water_molecule::cloud::{COLOR_ELECTRON_H, REGION_POINTS};
+
+    fn make_sim() -> WaterMoleculeSim {
+        let mut sim = WaterMoleculeSim::new();
+        sim.reset(7);
+        sim
+    }
+
+    fn readout<'a>(output: &'a SimOutput, label: &str) -> &'a str {
+        output
+            .readouts
+            .iter()
+            .find(|r| r.label == label)
+            .map(|r| r.value.as_str())
+            .unwrap_or("<missing>")
+    }
+
+    const FORMULA_LABEL: &str = "分子式 (formula)";
+    const COUNT_LABEL: &str = "电子总数 (electrons)";
+    const DIST_LABEL: &str = "电子分布 (distribution)";
+    const ANGLE_LABEL: &str = "键角 (bond angle)";
+    const SAMPLING_LABEL: &str = "动态采样 (sampling)";
+
+    #[test]
+    fn metadata_and_initial_view_are_pinned() {
+        let sim = make_sim();
+        let metadata = sim.metadata();
+        assert_eq!(metadata.id, "water_molecule");
+        assert_eq!(metadata.title, "分子结构：水分子 (Water Molecule)");
+        assert_eq!(metadata.subject, Subject::Chemistry);
+        assert_eq!(metadata.branch, "分子结构 (Molecular Structure)");
+        assert!(metadata.summary.contains("10 个电子"));
+        assert!(metadata.hint.contains("电子出现速度"));
+        assert!(metadata.note.contains("104.5°"));
+        assert!(metadata.note.contains("10 个电子"));
+        assert!(metadata.note.contains("教学简化"));
+        let view = sim.initial_view().expect("initial view");
+        assert!((view.yaw - 0.45).abs() < 1e-6);
+        assert!((view.pitch - 0.16).abs() < 1e-6);
+        assert!((view.distance - 36.0).abs() < 1e-6);
+        assert_eq!(view.target, Vec3::new(0.0, 0.0, 0.8));
+    }
+
+    #[test]
+    fn default_readouts_actions_and_param_are_pinned() {
+        let sim = make_sim();
+        let output = sim.output();
+        assert_eq!(output.readouts.len(), 5);
+        let pairs: Vec<(&str, &str)> = output
+            .readouts
+            .iter()
+            .map(|r| (r.label.as_str(), r.value.as_str()))
+            .collect();
+        assert_eq!(
+            pairs,
+            vec![
+                (FORMULA_LABEL, FORMULA_READOUT),
+                (COUNT_LABEL, ELECTRON_COUNT_READOUT),
+                (DIST_LABEL, DISTRIBUTION_READOUT),
+                (ANGLE_LABEL, BOND_ANGLE_READOUT),
+                (
+                    SAMPLING_LABEL,
+                    "运行中：每个电子每 1.25 s 随机闪现一次（0.8 次/秒，速度越快残影越多）"
+                ),
+            ]
+        );
+        assert!(output.inset.is_none());
+        assert!(output.chart.is_none());
+        assert!(output.histogram.is_none());
+        assert!(output.panels.is_empty());
+
+        let specs = sim.param_set().specs();
+        assert_eq!(specs.len(), 1);
+        assert_eq!(specs[0].id, "appear_rate");
+        assert_eq!(specs[0].label, "电子出现速度 (appear speed)");
+        assert_eq!(specs[0].min, APPEAR_RATE_MIN);
+        assert_eq!(specs[0].max, APPEAR_RATE_MAX);
+        assert_eq!(specs[0].default, APPEAR_RATE_DEFAULT);
+        assert_eq!(specs[0].step, APPEAR_RATE_STEP);
+        assert_eq!(specs[0].unit, "次/秒");
+        assert_eq!(sim.param_set().get(PARAM_APPEAR_RATE), Some(0.8));
+
+        assert_eq!(sim.actions().len(), 3);
+        assert_eq!(sim.actions()[0].id, "pause");
+        assert_eq!(sim.actions()[0].label, "暂停动画 (pause)");
+        assert_eq!(sim.actions()[1].id, "restart");
+        assert_eq!(sim.actions()[1].label, "重新开始 (restart)");
+        assert_eq!(sim.actions()[2].id, "toggle_cloud");
+        assert_eq!(sim.actions()[2].label, "显示静态电子云 (show static cloud)");
+        assert!(sim.active_actions().is_empty());
+        assert!(!sim.paused);
+        assert!(!sim.show_static_cloud);
+        assert!(sim.static_cloud_visuals().is_empty());
+    }
+
+    #[test]
+    fn pause_freezes_clock_points_ghosts_and_readout() {
+        let mut sim = make_sim();
+        sim.param_set_mut()
+            .set(PARAM_APPEAR_RATE, APPEAR_RATE_MAX)
+            .expect("max rate");
+        for _ in 0..30 {
+            sim.step(0.05);
+        }
+        assert!(sim.afterimages().len() > 100);
+        let before_clock = sim.sample_clock;
+        let before_visuals = sim.sampled_visuals();
+        let before_ghosts = sim.afterimages();
+        let before_indices: Vec<usize> = sim.electrons.iter().map(|e| e.point_index).collect();
+
+        sim.trigger_action("pause").expect("pause");
+        assert!(sim.paused);
+        assert_eq!(sim.active_actions(), vec!["pause"]);
+        assert_eq!(sim.actions()[0].label, "继续动画 (resume)");
+        assert_eq!(readout(&sim.output(), SAMPLING_LABEL), PAUSED_READOUT);
+
+        for _ in 0..20 {
+            sim.step(0.05);
+        }
+        assert_eq!(sim.sample_clock, before_clock);
+        assert_eq!(sim.sampled_visuals(), before_visuals);
+        assert_eq!(sim.afterimages(), before_ghosts);
+        let indices: Vec<usize> = sim.electrons.iter().map(|e| e.point_index).collect();
+        assert_eq!(indices, before_indices);
+
+        // Speed changes while paused still wait; resuming uses the new rate.
+        sim.param_set_mut()
+            .set(PARAM_APPEAR_RATE, 0.4)
+            .expect("slow");
+        sim.step(0.05);
+        assert_eq!(sim.sample_clock, before_clock);
+        sim.trigger_action("pause").expect("resume");
+        assert!(!sim.paused);
+        assert!(sim.active_actions().is_empty());
+        assert_eq!(sim.actions()[0].label, "暂停动画 (pause)");
+        let fresh = readout(&sim.output(), SAMPLING_LABEL).to_owned();
+        assert!(fresh.contains("运行中"), "readout {fresh}");
+        assert!(fresh.contains("0.4 次/秒"), "readout {fresh}");
+        sim.step(0.05);
+        assert!(sim.sample_clock > before_clock);
+    }
+
+    #[test]
+    fn restart_clears_ghosts_and_resumes_even_when_paused() {
+        let mut sim = make_sim();
+        sim.param_set_mut()
+            .set(PARAM_APPEAR_RATE, APPEAR_RATE_MAX)
+            .expect("max rate");
+        for _ in 0..40 {
+            sim.step(0.05);
+        }
+        assert!(sim.afterimages().len() > 100);
+        sim.trigger_action("pause").expect("pause");
+        assert!(sim.paused);
+        sim.trigger_action("restart").expect("restart");
+        assert!(!sim.paused);
+        assert_eq!(sim.sample_clock, 0.0);
+        assert!(sim.electrons.iter().all(|e| e.ghosts.is_empty()));
+        assert!(sim.afterimages().is_empty());
+        assert!(sim.sampled_visuals().iter().all(|(_, env, _)| *env <= 1.0));
+        assert_eq!(
+            sim.param_set().get(PARAM_APPEAR_RATE),
+            Some(APPEAR_RATE_MAX)
+        );
+        sim.step(0.05);
+        assert!(sim.sample_clock > 0.0);
+    }
+
+    #[test]
+    fn reset_unknown_action_and_non_finite_dt_are_safe() {
+        let mut sim = make_sim();
+        sim.trigger_action("pause").expect("pause");
+        sim.param_set_mut()
+            .set(PARAM_APPEAR_RATE, 60.0)
+            .expect("60");
+        for _ in 0..10 {
+            sim.step(0.05);
+        }
+        assert!(matches!(
+            sim.trigger_action("bogus"),
+            Err(SimError::UnknownAction(_))
+        ));
+        sim.trigger_action("toggle_cloud").expect("cloud on");
+        sim.reset(9);
+        assert!(!sim.paused);
+        assert!(!sim.show_static_cloud);
+        assert_eq!(sim.sample_clock, 0.0);
+        assert_eq!(sim.param_set().get(PARAM_APPEAR_RATE), Some(0.8));
+        assert!(sim.afterimages().is_empty());
+        assert!(sim.active_actions().is_empty());
+
+        let before = (sim.sample_clock, sim.sampled_visuals());
+        sim.step(f64::NAN);
+        sim.step(f64::INFINITY);
+        sim.step(-1.0);
+        sim.step(0.0);
+        assert_eq!((sim.sample_clock, sim.sampled_visuals()), before);
+
+        // Corrupting the internal timers must not leak NaN into geometry.
+        sim.sample_clock = f64::NAN;
+        sim.electrons[0].sample_time = f64::NAN;
+        sim.electrons[1].born_at = f64::NAN;
+        sim.step(0.05);
+        assert!(sim.sample_clock.is_finite());
+        for (point, env, _) in sim.sampled_visuals() {
+            assert!(point.is_finite() && env.is_finite());
+        }
+        for (point, env, _) in sim.afterimages() {
+            assert!(point.is_finite() && env.is_finite());
+        }
+    }
+
+    #[test]
+    fn ghost_lifetime_matches_speed_and_cap() {
+        assert!((ghost_lifetime(0.8) - 1.25).abs() < 1e-9);
+        assert!((ghost_lifetime(2.0) - 0.5).abs() < 1e-9);
+        assert!((ghost_lifetime(30.0) - 0.75).abs() < 1e-9);
+        assert!((ghost_lifetime(60.0) - 0.8).abs() < 1e-9);
+        assert!((ghost_lifetime(APPEAR_RATE_MAX) - 0.4).abs() < 1e-9);
+        assert!((ghost_lifetime(f64::NAN) - 1.25).abs() < 1e-9);
+        // Out-of-range rates clamp like the param set.
+        assert!((ghost_lifetime(999.0) - 0.4).abs() < 1e-9);
+        assert!((ghost_lifetime(0.01) - 2.5).abs() < 1e-9);
+    }
+
+    #[test]
+    fn slow_rate_shows_no_accumulated_ghosts() {
+        let mut sim = make_sim();
+        assert_eq!(sim.param_set().get(PARAM_APPEAR_RATE), Some(0.8));
+        for _ in 0..80 {
+            sim.step(0.05);
+        }
+        assert!(
+            sim.afterimages().is_empty(),
+            "default speed must not accumulate afterimages: {}",
+            sim.afterimages().len()
+        );
+        for electron in &sim.electrons {
+            assert!(electron.ghosts.len() <= 1);
+        }
+        // At least some electrons are visible at any moment (staggered phases).
+        assert!(!sim.sampled_visuals().is_empty());
+    }
+
+    #[test]
+    fn fast_rate_accumulates_afterimages_from_each_electrons_own_region() {
+        let mut sim = make_sim();
+        sim.param_set_mut()
+            .set(PARAM_APPEAR_RATE, APPEAR_RATE_MAX)
+            .expect("max rate");
+        for _ in 0..60 {
+            sim.step(0.05);
+        }
+        let ghosts = sim.afterimages();
+        assert!(
+            ghosts.len() > 300,
+            "max speed should fill colored cloud swarms: {}",
+            ghosts.len()
+        );
+        assert!(ghosts.len() <= 10 * GHOST_MAX_COUNT);
+        for (point, env, color) in &ghosts {
+            assert!(point.is_finite());
+            assert!(
+                env.is_finite() && *env > 0.0 && *env <= GHOST_INTENSITY + 1e-6,
+                "ghost envelope out of range: {env}"
+            );
+            assert!(
+                sim.electrons.iter().any(|e| e.color == *color
+                    && sim
+                        .electron_cloud_points(
+                            sim.electrons.iter().position(|x| x == e).unwrap_or(0)
+                        )
+                        .contains(point)),
+                "ghost must come from its own region cloud"
+            );
+        }
+        for electron in &sim.electrons {
+            assert!(
+                electron.ghosts.len() > 20 && electron.ghosts.len() <= GHOST_MAX_COUNT,
+                "electron ghosts {}",
+                electron.ghosts.len()
+            );
+            for ghost in &electron.ghosts {
+                assert!(sim.clouds[electron.cloud].contains(&ghost.point));
+            }
+        }
+    }
+
+    #[test]
+    fn same_seed_produces_identical_dynamics_and_other_seed_differs() {
+        let mut a = WaterMoleculeSim::new();
+        a.reset(11);
+        let mut b = WaterMoleculeSim::new();
+        b.reset(11);
+        let mut c = WaterMoleculeSim::new();
+        c.reset(12);
+        for _ in 0..40 {
+            for sim in [&mut a, &mut b, &mut c] {
+                sim.param_set_mut()
+                    .set(PARAM_APPEAR_RATE, APPEAR_RATE_MAX)
+                    .expect("fast");
+                sim.step(0.05);
+            }
+        }
+        assert_eq!(a.electrons, b.electrons);
+        assert_eq!(a.sampled_visuals(), b.sampled_visuals());
+        assert_eq!(a.afterimages(), b.afterimages());
+        assert_ne!(a.electrons, c.electrons);
+    }
+
+    #[test]
+    fn every_electron_uses_a_cloud_with_region_points() {
+        let sim = make_sim();
+        for index in 0..10 {
+            let cloud = sim.electron_cloud_points(index);
+            assert_eq!(cloud.len(), REGION_POINTS, "electron {index}");
+            let electron = &sim.electrons[index];
+            let point = cloud.get(electron.point_index).expect("current point");
+            assert!(
+                sim.sampled_visuals()
+                    .iter()
+                    .any(|(p, _, col)| p == point && *col == electron.color)
+                    || cycle_envelope(
+                        ((electron.sample_time.max(0.0) % sim.sample_period())
+                            / sim.sample_period()) as f32
+                    ) <= 0.005
+            );
+        }
+        assert_eq!(sim.electrons.len(), 10);
+        assert_eq!(sim.electrons[0].color, COLOR_ELECTRON_H);
+    }
+
+    #[test]
+    fn static_cloud_toggle_uses_the_same_colors_as_dynamic_electrons() {
+        let mut sim = make_sim();
+        assert!(!sim.show_static_cloud);
+        assert!(sim.static_cloud_visuals().is_empty());
+        sim.trigger_action("toggle_cloud").expect("show");
+        assert!(sim.show_static_cloud);
+        assert_eq!(sim.active_actions(), vec!["toggle_cloud"]);
+        assert_eq!(sim.actions()[2].label, "隐藏静态电子云 (hide static cloud)");
+        let dots = sim.static_cloud_visuals();
+        assert_eq!(dots.len(), 1400);
+        for (point, color) in &dots {
+            assert!(point.is_finite());
+            assert!(
+                sim.electrons.iter().any(|electron| electron.color == *color
+                    && sim
+                        .electron_cloud_points(
+                            sim.electrons
+                                .iter()
+                                .position(|e| e == electron)
+                                .unwrap_or(0)
+                        )
+                        .contains(point)),
+                "static cloud dot must use a dynamic electron color and its region cloud"
+            );
+        }
+        let count = |color: Rgba| dots.iter().filter(|(_, c)| *c == color).count();
+        assert_eq!(count(cloud::COLOR_ELECTRON_H), 400);
+        assert_eq!(count(cloud::COLOR_ELECTRON_INNER), 200);
+        assert_eq!(count(cloud::COLOR_ELECTRON_BOND), 400);
+        assert_eq!(count(cloud::COLOR_ELECTRON_BLUE), 100);
+        assert_eq!(count(cloud::COLOR_ELECTRON_GREEN), 100);
+        assert_eq!(count(cloud::COLOR_ELECTRON_GRAY), 100);
+        assert_eq!(count(cloud::COLOR_ELECTRON_PURPLE), 100);
+
+        // Static toggle is independent from pause and survives restart.
+        sim.trigger_action("pause").expect("pause");
+        assert_eq!(sim.active_actions(), vec!["pause", "toggle_cloud"]);
+        sim.trigger_action("restart").expect("restart");
+        assert!(sim.show_static_cloud);
+        assert!(!sim.paused);
+        sim.trigger_action("toggle_cloud").expect("hide");
+        assert!(!sim.show_static_cloud);
+        assert!(sim.static_cloud_visuals().is_empty());
+        assert_eq!(sim.actions()[2].label, "显示静态电子云 (show static cloud)");
+    }
+}
