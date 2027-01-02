@@ -35,9 +35,9 @@ pub(crate) const METADATA: SimMetadata = SimMetadata {
         "孤对电子 (lone pair)",
         "动态电子 (dynamic electrons)",
     ],
-    summary: "水分子 H₂O 的 10 个电子按各自概率区域动态闪现：氢的电子白色（2 个）、氧内层 2 个黄色、氧成键 2 个红色、氧孤对 4 个蓝/绿/灰/紫；参考氢原子的动态电子模型，电子随机闪现并留下渐隐残影，用「电子出现速度」滑块调节（0.4–120 次/秒）。",
-    hint: "拖动旋转 3D 视角；10 个电子在各自区域随机闪现，用「电子出现速度」滑块调速（最快时残影叠成电子云）；点「显示静态电子云」看同色的静态概率云图；「暂停动画」冻结画面，「重新开始」清空残影。右侧图例标出每种颜色代表哪个电子。",
-    note: "小知识：水分子 H₂O 由 1 个氧原子和 2 个氢原子组成，呈 V 形弯曲，H–O–H 键角约 104.5°。氧原子有 8 个电子：内层 2 个（1s²）紧靠氧核（黄色，不参与成键）；外层 6 个中，2 个分别与两个氢原子的电子配成 2 对共用电子对，形成两条 O–H 共价键（图中氧的成键电子标红色，氢的电子标白色）；剩下 4 个是两对孤对电子（不参与成键），分别用蓝/绿和灰/紫标出，指向氧背对两个氢的一侧（四面体方向）。整个分子共 10 个电子（H 2 + O 8 = 10），电子带负电、原子核带正电，所以分子整体呈电中性。动态电子：每个电子按自己的概率区域随机抽位置，平滑淡入、停留、再淡出；速度越快残影保留越久，最快 120 次/秒时各色残影叠加成类似电子云的分布——这只是示意「电子在原子核外各处出现的概率」，不是电子的运动轨迹。点「显示静态电子云」会把每个电子的整个概率区域画成同色的静态点云图（蓝/绿共用孤对叶 1、灰/紫共用孤对叶 2、两个黄色共用内层云，各自按点分色），再点一次隐藏；静态图和动态电子颜色完全一致。教学简化：电子区域（内层球、成键椭圆、孤对叶）是示意性的概率区域，不是精确的波函数计算；原子核尺寸画大了；键角 104.5° 取真实水分子的实验值。",
+    summary: "水分子 H₂O 的 10 个电子按各自概率区域动态闪现：氢的电子白色（2 个）、氧内层 2 个（一黄一青）、氧成键 2 个红色、氧孤对 4 个蓝/绿/灰/紫；参考氢原子的动态电子模型，电子随机闪现并留下渐隐残影，用「电子出现速度」滑块调节（0.4–120 次/秒）。",
+    hint: "拖动旋转 3D 视角；10 个电子在各自区域随机闪现，用「电子出现速度」滑块调速（最快时残影叠成电子云）；点「显示静态电子云」看同色的静态概率云图；点「显示原子泡泡」显示 3 个透明原子泡泡（默认隐藏）；「暂停动画」冻结画面，「重新开始」清空残影。右侧图例标出每种颜色代表哪个电子。",
+    note: "小知识：水分子 H₂O 由 1 个氧原子和 2 个氢原子组成，呈 V 形弯曲，H–O–H 键角约 104.5°。氧原子有 8 个电子：内层 2 个（1s²）紧靠氧核（一黄一青，便于区分两个内层电子，不参与成键）；外层 6 个中，2 个分别与两个氢原子的电子配成 2 对共用电子对，形成两条 O–H 共价键（图中氧的成键电子标红色，氢的电子标白色）；剩下 4 个是两对孤对电子（不参与成键），分别用蓝/绿和灰/紫标出，指向氧背对两个氢的一侧（四面体方向）。整个分子共 10 个电子（H 2 + O 8 = 10），电子带负电、原子核带正电，所以分子整体呈电中性。画面参考水的三态里的经典水分子模型（一个大球粘两个小球），点「显示原子泡泡」可显示 1 个透明蓝色大泡泡包住氧原子、2 个透明白色小泡泡包住氢原子（默认隐藏），泡泡是半透明的，可以透过它看到里面的原子核和动态电子。动态电子：每个电子按自己的概率区域随机抽位置，平滑淡入、停留、再淡出；速度越快残影保留越久，最快 120 次/秒时各色残影叠加成类似电子云的分布——这只是示意「电子在原子核外各处出现的概率」，不是电子的运动轨迹。点「显示静态电子云」会把每个电子的整个概率区域画成同色的静态点云图（蓝/绿共用孤对叶 1、灰/紫共用孤对叶 2、两个内层电子（黄/青）共用内层云，各自按点分色），再点一次隐藏；静态图和动态电子颜色完全一致。教学简化：电子区域（内层球、成键椭圆、孤对叶）是示意性的概率区域，不是精确的波函数计算；原子核尺寸画大了；键角 104.5° 取真实水分子的实验值。",
     canvas_hint: "Shift/右键拖拽旋转视角 · 滚轮缩放 · 双击复位",
 };
 
@@ -52,6 +52,7 @@ pub fn descriptor() -> SimDescriptor {
 const ACTION_PAUSE: &str = "pause";
 const ACTION_RESTART: &str = "restart";
 const ACTION_CLOUD: &str = "toggle_cloud";
+const ACTION_BUBBLE: &str = "toggle_bubbles";
 
 /// Slider id for how often each dynamic electron appears at a new point.
 pub(crate) const PARAM_APPEAR_RATE: &str = "appear_rate";
@@ -100,18 +101,21 @@ const ACTION_CLOUD_HIDE: ActionSpec = ActionSpec {
     description: "隐藏静态概率电子云图，只看动态电子闪现",
 };
 
-const ACTIONS_RUNNING: [ActionSpec; 3] =
-    [ACTION_PAUSE_RUNNING, ACTION_RESTART_SPEC, ACTION_CLOUD_SHOW];
-const ACTIONS_PAUSED: [ActionSpec; 3] =
-    [ACTION_PAUSE_PAUSED, ACTION_RESTART_SPEC, ACTION_CLOUD_SHOW];
-const ACTIONS_RUNNING_CLOUD: [ActionSpec; 3] =
-    [ACTION_PAUSE_RUNNING, ACTION_RESTART_SPEC, ACTION_CLOUD_HIDE];
-const ACTIONS_PAUSED_CLOUD: [ActionSpec; 3] =
-    [ACTION_PAUSE_PAUSED, ACTION_RESTART_SPEC, ACTION_CLOUD_HIDE];
+const ACTION_BUBBLE_SHOW: ActionSpec = ActionSpec {
+    id: ACTION_BUBBLE,
+    label: "显示原子泡泡 (show bubbles)",
+    description: "显示包住氧原子和两个氢原子的 3 个透明泡泡（参考水的三态经典水分子「大球粘两个小球」模型）",
+};
+
+const ACTION_BUBBLE_HIDE: ActionSpec = ActionSpec {
+    id: ACTION_BUBBLE,
+    label: "隐藏原子泡泡 (hide bubbles)",
+    description: "隐藏 3 个透明原子泡泡，只看原子核和电子",
+};
 
 const FORMULA_READOUT: &str = "H₂O（1 个氧 + 2 个氢）";
 const ELECTRON_COUNT_READOUT: &str = "10 个：H 2 + O 8";
-const DISTRIBUTION_READOUT: &str = "O 内层 2 黄 · 成键 2 红 · 孤对 4（蓝/绿/灰/紫）；H 2 白";
+const DISTRIBUTION_READOUT: &str = "O 内层 2（黄/青）· 成键 2 红 · 孤对 4（蓝/绿/灰/紫）；H 2 白";
 const BOND_ANGLE_READOUT: &str = "H–O–H = 104.5°（V 形弯曲分子）";
 const PAUSED_READOUT: &str = "已暂停：点「继续动画」恢复";
 
@@ -153,6 +157,10 @@ pub struct WaterMoleculeSim {
     pub(crate) paused: bool,
     /// Whether the static probability electron clouds are shown (button).
     pub(crate) show_static_cloud: bool,
+    /// Whether the three translucent atom bubbles are shown (button, off by default).
+    pub(crate) show_bubbles: bool,
+    /// Current action buttons (labels flip with pause / cloud / bubble state).
+    action_list: [ActionSpec; 4],
     rng: SimRng,
 }
 
@@ -193,6 +201,13 @@ impl WaterMoleculeSim {
             sample_clock: 0.0,
             paused: false,
             show_static_cloud: false,
+            show_bubbles: false,
+            action_list: [
+                ACTION_PAUSE_RUNNING,
+                ACTION_RESTART_SPEC,
+                ACTION_CLOUD_SHOW,
+                ACTION_BUBBLE_SHOW,
+            ],
             rng: SimRng::from_seed(0),
         };
         sim.reset(0);
@@ -370,6 +385,29 @@ impl WaterMoleculeSim {
         self.paused = false;
         self.sample_clock = 0.0;
         self.initialize_electrons();
+        self.rebuild_actions();
+    }
+
+    /// Refreshes the action-button labels for the current toggle states.
+    fn rebuild_actions(&mut self) {
+        self.action_list = [
+            if self.paused {
+                ACTION_PAUSE_PAUSED
+            } else {
+                ACTION_PAUSE_RUNNING
+            },
+            ACTION_RESTART_SPEC,
+            if self.show_static_cloud {
+                ACTION_CLOUD_HIDE
+            } else {
+                ACTION_CLOUD_SHOW
+            },
+            if self.show_bubbles {
+                ACTION_BUBBLE_HIDE
+            } else {
+                ACTION_BUBBLE_SHOW
+            },
+        ];
     }
 
     fn sampling_readout(&self) -> String {
@@ -462,10 +500,12 @@ impl Simulation for WaterMoleculeSim {
     fn reset(&mut self, seed: u64) {
         self.paused = false;
         self.show_static_cloud = false;
+        self.show_bubbles = false;
         self.sample_clock = 0.0;
         self.rng = SimRng::from_seed(seed);
         let _ = self.params.set(PARAM_APPEAR_RATE, APPEAR_RATE_DEFAULT);
         self.initialize_electrons();
+        self.rebuild_actions();
     }
 
     fn step(&mut self, dt: f64) {
@@ -551,17 +591,13 @@ impl Simulation for WaterMoleculeSim {
     }
 
     fn actions(&self) -> &[ActionSpec] {
-        match (self.paused, self.show_static_cloud) {
-            (false, false) => &ACTIONS_RUNNING,
-            (true, false) => &ACTIONS_PAUSED,
-            (false, true) => &ACTIONS_RUNNING_CLOUD,
-            (true, true) => &ACTIONS_PAUSED_CLOUD,
-        }
+        &self.action_list
     }
 
     fn trigger_action(&mut self, id: &str) -> Result<(), SimError> {
         if id == ACTION_PAUSE {
             self.paused = !self.paused;
+            self.rebuild_actions();
             return Ok(());
         }
         if id == ACTION_RESTART {
@@ -570,6 +606,12 @@ impl Simulation for WaterMoleculeSim {
         }
         if id == ACTION_CLOUD {
             self.show_static_cloud = !self.show_static_cloud;
+            self.rebuild_actions();
+            return Ok(());
+        }
+        if id == ACTION_BUBBLE {
+            self.show_bubbles = !self.show_bubbles;
+            self.rebuild_actions();
             return Ok(());
         }
         Err(SimError::UnknownAction(id.to_owned()))
@@ -582,6 +624,9 @@ impl Simulation for WaterMoleculeSim {
         }
         if self.show_static_cloud {
             active.push(ACTION_CLOUD);
+        }
+        if self.show_bubbles {
+            active.push(ACTION_BUBBLE);
         }
         active
     }
@@ -681,16 +726,19 @@ mod tests {
         assert_eq!(specs[0].unit, "次/秒");
         assert_eq!(sim.param_set().get(PARAM_APPEAR_RATE), Some(0.8));
 
-        assert_eq!(sim.actions().len(), 3);
+        assert_eq!(sim.actions().len(), 4);
         assert_eq!(sim.actions()[0].id, "pause");
         assert_eq!(sim.actions()[0].label, "暂停动画 (pause)");
         assert_eq!(sim.actions()[1].id, "restart");
         assert_eq!(sim.actions()[1].label, "重新开始 (restart)");
         assert_eq!(sim.actions()[2].id, "toggle_cloud");
         assert_eq!(sim.actions()[2].label, "显示静态电子云 (show static cloud)");
+        assert_eq!(sim.actions()[3].id, "toggle_bubbles");
+        assert_eq!(sim.actions()[3].label, "显示原子泡泡 (show bubbles)");
         assert!(sim.active_actions().is_empty());
         assert!(!sim.paused);
         assert!(!sim.show_static_cloud);
+        assert!(!sim.show_bubbles);
         assert!(sim.static_cloud_visuals().is_empty());
     }
 
@@ -782,9 +830,11 @@ mod tests {
             Err(SimError::UnknownAction(_))
         ));
         sim.trigger_action("toggle_cloud").expect("cloud on");
+        sim.trigger_action("toggle_bubbles").expect("bubbles on");
         sim.reset(9);
         assert!(!sim.paused);
         assert!(!sim.show_static_cloud);
+        assert!(!sim.show_bubbles);
         assert_eq!(sim.sample_clock, 0.0);
         assert_eq!(sim.param_set().get(PARAM_APPEAR_RATE), Some(0.8));
         assert!(sim.afterimages().is_empty());
@@ -959,7 +1009,8 @@ mod tests {
         }
         let count = |color: Rgba| dots.iter().filter(|(_, c)| *c == color).count();
         assert_eq!(count(cloud::COLOR_ELECTRON_H), 400);
-        assert_eq!(count(cloud::COLOR_ELECTRON_INNER), 200);
+        assert_eq!(count(cloud::COLOR_ELECTRON_INNER), 100);
+        assert_eq!(count(cloud::COLOR_ELECTRON_INNER_CYAN), 100);
         assert_eq!(count(cloud::COLOR_ELECTRON_BOND), 400);
         assert_eq!(count(cloud::COLOR_ELECTRON_BLUE), 100);
         assert_eq!(count(cloud::COLOR_ELECTRON_GREEN), 100);
@@ -976,5 +1027,33 @@ mod tests {
         assert!(!sim.show_static_cloud);
         assert!(sim.static_cloud_visuals().is_empty());
         assert_eq!(sim.actions()[2].label, "显示静态电子云 (show static cloud)");
+    }
+
+    #[test]
+    fn bubble_toggle_starts_hidden_and_is_independent_from_other_toggles() {
+        let mut sim = make_sim();
+        assert!(!sim.show_bubbles);
+        sim.trigger_action("toggle_bubbles").expect("show bubbles");
+        assert!(sim.show_bubbles);
+        assert_eq!(sim.active_actions(), vec!["toggle_bubbles"]);
+        assert_eq!(sim.actions()[3].label, "隐藏原子泡泡 (hide bubbles)");
+        sim.trigger_action("pause").expect("pause");
+        sim.trigger_action("toggle_cloud").expect("cloud");
+        assert_eq!(
+            sim.active_actions(),
+            vec!["pause", "toggle_cloud", "toggle_bubbles"]
+        );
+        assert_eq!(sim.actions()[3].label, "隐藏原子泡泡 (hide bubbles)");
+        sim.trigger_action("restart").expect("restart");
+        assert!(sim.show_bubbles);
+        assert!(!sim.paused);
+        assert_eq!(sim.active_actions(), vec!["toggle_cloud", "toggle_bubbles"]);
+        sim.trigger_action("toggle_bubbles").expect("hide bubbles");
+        assert!(!sim.show_bubbles);
+        assert_eq!(sim.actions()[3].label, "显示原子泡泡 (show bubbles)");
+        sim.trigger_action("toggle_bubbles").expect("show again");
+        sim.reset(2);
+        assert!(!sim.show_bubbles);
+        assert!(!sim.show_static_cloud);
     }
 }

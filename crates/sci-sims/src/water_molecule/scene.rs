@@ -2,15 +2,18 @@
 //!
 //! A single H₂O molecule sits in the centre: orange oxygen nucleus at the
 //! origin, two slate hydrogen nuclei at the 104.5° V angle, two O–H bond
-//! sticks and a bond-angle arc. Ten colored dynamic electrons appear inside
-//! their own probability regions (plus fading afterimages), and a color
-//! legend card sits on the right side of the canvas.
+//! sticks and a bond-angle arc. Three translucent bubbles (classic water
+//! molecule proportions: one big blue bubble around O and two smaller white
+//! bubbles around the H atoms) wrap the atoms like the water phase-change
+//! simulation's big-ball-plus-two-small-balls model. Ten colored dynamic
+//! electrons appear inside their own probability regions (plus fading
+//! afterimages), and a color legend card sits on the right side of the canvas.
 
 use crate::water_molecule::WaterMoleculeSim;
 use crate::water_molecule::cloud::{
     BOND_LENGTH, COLOR_ELECTRON_BLUE, COLOR_ELECTRON_BOND, COLOR_ELECTRON_GRAY,
-    COLOR_ELECTRON_GREEN, COLOR_ELECTRON_H, COLOR_ELECTRON_INNER, COLOR_ELECTRON_PURPLE,
-    HOH_ANGLE_DEG, h_positions,
+    COLOR_ELECTRON_GREEN, COLOR_ELECTRON_H, COLOR_ELECTRON_INNER, COLOR_ELECTRON_INNER_CYAN,
+    COLOR_ELECTRON_PURPLE, HOH_ANGLE_DEG, h_positions,
 };
 use sci_core::{Label, Line, Rgba, Scene3D, Sphere, Vec3};
 
@@ -27,6 +30,10 @@ pub(crate) const COLOR_BOND: Rgba = Rgba::with_alpha(148, 163, 184, 210);
 pub(crate) const COLOR_ARC: Rgba = Rgba::with_alpha(226, 232, 240, 190);
 /// 标签文字。
 pub(crate) const COLOR_LABEL: Rgba = Rgba::rgb(241, 245, 249);
+/// 透明氧泡泡：沿用水的三态经典水分子配色（蓝），低透明度。
+pub(crate) const COLOR_O_BUBBLE: Rgba = Rgba::with_alpha(96, 165, 250, 38);
+/// 透明氢泡泡：沿用水的三态经典水分子配色（白），低透明度。
+pub(crate) const COLOR_H_BUBBLE: Rgba = Rgba::with_alpha(241, 245, 249, 30);
 
 // ---- 尺寸 ----
 /// 氧核半径（用户要求比初版 0.62 小一点）。
@@ -51,6 +58,11 @@ pub(crate) const ELECTRON_GLOW_RADIUS: f32 = 0.36 / 3.0;
 pub(crate) const STATIC_CLOUD_POINT_RADIUS: f32 = 0.07;
 /// 静态电子云图每个点的透明度（颜色 RGB 与动态电子完全一致）。
 pub(crate) const STATIC_CLOUD_ALPHA: u8 = 120;
+/// 透明氧泡泡半径：按水的三态经典水分子比例（O 球 0.60 / O–H 键长 0.9584）
+/// 缩放到本模拟的键长 3.4。
+pub(crate) const O_BUBBLE_RADIUS: f32 = BOND_LENGTH * 0.60 / 0.9584;
+/// 透明氢泡泡半径：按经典水分子比例（H 球 0.35 / O–H 键长 0.9584）缩放。
+pub(crate) const H_BUBBLE_RADIUS: f32 = BOND_LENGTH * 0.35 / 0.9584;
 
 // ---- 标签文案 ----
 /// 主标题。
@@ -68,7 +80,7 @@ pub(crate) const LEGEND_TITLE: &str = "图例：电子颜色 (legend)";
 /// 图例五行说明。
 pub(crate) const LEGEND_ROWS: [&str; 5] = [
     "白 = 氢电子 ×2",
-    "黄 = 氧内层 ×2（非自由）",
+    "黄 / 青 = 氧内层 ×2（非自由）",
     "红 = 氧成键 ×2（共用）",
     "蓝 / 绿 = 孤对 1 ×2",
     "灰 / 紫 = 孤对 2 ×2",
@@ -100,9 +112,10 @@ pub(crate) const LEGEND_TITLE_SIZE: f32 = 10.0;
 /// 图例行字号。
 pub(crate) const LEGEND_LABEL_SIZE: f32 = 8.5;
 /// 图例色球：`(行, 列, 颜色)`（第 0 行是标题）。
-pub(crate) const LEGEND_SWATCHES: [(usize, usize, Rgba); 7] = [
+pub(crate) const LEGEND_SWATCHES: [(usize, usize, Rgba); 8] = [
     (1, 0, COLOR_ELECTRON_H),
     (2, 0, COLOR_ELECTRON_INNER),
+    (2, 1, COLOR_ELECTRON_INNER_CYAN),
     (3, 0, COLOR_ELECTRON_BOND),
     (4, 0, COLOR_ELECTRON_BLUE),
     (4, 1, COLOR_ELECTRON_GREEN),
@@ -208,6 +221,15 @@ fn push_static_molecule(scene: &mut Scene3D) {
     push_angle_arc(scene);
 }
 
+/// Three translucent bubbles (classic big-ball + two-small-balls water model)
+/// wrapping the oxygen atom and each hydrogen atom.
+fn push_atom_bubbles(scene: &mut Scene3D) {
+    push_sphere(scene, Vec3::ZERO, O_BUBBLE_RADIUS, COLOR_O_BUBBLE);
+    for h in h_positions() {
+        push_sphere(scene, h, H_BUBBLE_RADIUS, COLOR_H_BUBBLE);
+    }
+}
+
 fn push_labels(scene: &mut Scene3D) {
     push_label(scene, TITLE_POS, TITLE, COLOR_LABEL, TITLE_SIZE);
     push_label(scene, SUBTITLE_POS, SUBTITLE, COLOR_LABEL, SUBTITLE_SIZE);
@@ -273,6 +295,9 @@ fn push_static_clouds(sim: &WaterMoleculeSim, scene: &mut Scene3D) {
 /// Fills the water molecule main 3D scene (reads `sim`, never mutates it).
 pub(crate) fn add_molecule_scene(sim: &WaterMoleculeSim, scene: &mut Scene3D) {
     push_static_molecule(scene);
+    if sim.show_bubbles {
+        push_atom_bubbles(scene);
+    }
     push_static_clouds(sim, scene);
     for (local, envelope, color) in sim.sampled_visuals() {
         push_electron(scene, Vec3::ZERO, local, color, envelope);
@@ -437,10 +462,11 @@ mod tests {
             .iter()
             .filter(|s| s.center.x >= 6.0 && (s.radius - LEGEND_SWATCH_RADIUS).abs() < 1e-6)
             .collect();
-        assert_eq!(swatches.len(), 7);
+        assert_eq!(swatches.len(), 8);
         for color in [
             COLOR_ELECTRON_H,
             COLOR_ELECTRON_INNER,
+            COLOR_ELECTRON_INNER_CYAN,
             COLOR_ELECTRON_BOND,
             COLOR_ELECTRON_BLUE,
             COLOR_ELECTRON_GREEN,
@@ -465,13 +491,14 @@ mod tests {
     }
 
     #[test]
-    fn all_seven_electron_colors_are_visible_over_a_cycle() {
+    fn all_eight_electron_colors_are_visible_over_a_cycle() {
         let mut sim = sim();
         let palette = electron_colors();
-        let mut seen = [false; 7];
-        let unique: [Rgba; 7] = [
+        let mut seen = [false; 8];
+        let unique: [Rgba; 8] = [
             COLOR_ELECTRON_H,
             COLOR_ELECTRON_INNER,
+            COLOR_ELECTRON_INNER_CYAN,
             COLOR_ELECTRON_BOND,
             COLOR_ELECTRON_BLUE,
             COLOR_ELECTRON_GREEN,
@@ -522,6 +549,7 @@ mod tests {
         let per_color = [
             COLOR_ELECTRON_H,
             COLOR_ELECTRON_INNER,
+            COLOR_ELECTRON_INNER_CYAN,
             COLOR_ELECTRON_BOND,
             COLOR_ELECTRON_BLUE,
             COLOR_ELECTRON_GREEN,
@@ -597,6 +625,7 @@ mod tests {
         let total: usize = [
             COLOR_ELECTRON_H,
             COLOR_ELECTRON_INNER,
+            COLOR_ELECTRON_INNER_CYAN,
             COLOR_ELECTRON_BOND,
             COLOR_ELECTRON_BLUE,
             COLOR_ELECTRON_GREEN,
@@ -675,7 +704,8 @@ mod tests {
         let on = scene_of(&sim);
         let expected_counts = [
             (COLOR_ELECTRON_H, 400),
-            (COLOR_ELECTRON_INNER, 200),
+            (COLOR_ELECTRON_INNER, 100),
+            (COLOR_ELECTRON_INNER_CYAN, 100),
             (COLOR_ELECTRON_BOND, 400),
             (COLOR_ELECTRON_BLUE, 100),
             (COLOR_ELECTRON_GREEN, 100),
@@ -725,5 +755,74 @@ mod tests {
         sim.trigger_action("toggle_cloud").expect("show again");
         sim.reset(3);
         assert!(!sim.show_static_cloud);
+    }
+
+    #[test]
+    fn three_translucent_atom_bubbles_wrap_oxygen_and_hydrogens() {
+        let mut sim = sim();
+        // Bubbles are hidden by default (user request).
+        let hidden = scene_of(&sim);
+        assert!(
+            !hidden
+                .spheres
+                .iter()
+                .any(|s| s.color == COLOR_O_BUBBLE || s.color == COLOR_H_BUBBLE),
+            "atom bubbles must be hidden by default"
+        );
+        assert!(!sim.show_bubbles);
+        sim.trigger_action("toggle_bubbles").expect("show bubbles");
+        assert!(sim.show_bubbles);
+        assert_eq!(sim.active_actions(), vec!["toggle_bubbles"]);
+        assert_eq!(sim.actions()[3].label, "隐藏原子泡泡 (hide bubbles)");
+        let scene = scene_of(&sim);
+        let bubbles: Vec<&Sphere> = scene
+            .spheres
+            .iter()
+            .filter(|s| s.color == COLOR_O_BUBBLE || s.color == COLOR_H_BUBBLE)
+            .collect();
+        assert_eq!(bubbles.len(), 3, "one O bubble + two H bubbles");
+        // Oxygen bubble: classic big blue translucent ball at the origin.
+        let o_bubble = bubbles
+            .iter()
+            .find(|s| s.color == COLOR_O_BUBBLE)
+            .expect("O bubble");
+        assert_eq!(o_bubble.center, Vec3::ZERO);
+        assert!((o_bubble.radius - O_BUBBLE_RADIUS).abs() < 1e-5);
+        assert!(o_bubble.color.a < 255 && o_bubble.color.a > 0);
+        // Two hydrogen bubbles at the H nuclei, white translucent, smaller.
+        let hs = h_positions();
+        for h in hs {
+            let hb = bubbles
+                .iter()
+                .find(|s| s.color == COLOR_H_BUBBLE && (s.center - h).length() < 1e-4)
+                .expect("H bubble at each hydrogen");
+            assert!((hb.radius - H_BUBBLE_RADIUS).abs() < 1e-5);
+            assert!(hb.color.a < 255 && hb.color.a > 0);
+            assert!(hb.radius < O_BUBBLE_RADIUS);
+        }
+        // Proportions follow the classic water model (0.60 / 0.35 radii for
+        // bond 0.9584): O bigger, H smaller, the two bubbles nearly touch.
+        assert!((O_BUBBLE_RADIUS / H_BUBBLE_RADIUS - 0.60 / 0.35).abs() < 1e-4);
+        assert!(
+            (O_BUBBLE_RADIUS + H_BUBBLE_RADIUS - BOND_LENGTH).abs() < 0.05,
+            "classic bubbles nearly touch at bond length"
+        );
+        // The bubbles do not replace or hide the nuclei or electron cores.
+        assert!(scene.spheres.iter().any(|s| s.center == Vec3::ZERO
+            && (s.radius - O_RADIUS).abs() < 1e-6
+            && s.color == COLOR_O_NUCLEUS));
+        // Toggling again hides them; reset restores the default hidden state.
+        sim.trigger_action("toggle_bubbles").expect("hide bubbles");
+        assert!(!sim.show_bubbles);
+        let hidden = scene_of(&sim);
+        assert!(
+            !hidden
+                .spheres
+                .iter()
+                .any(|s| s.color == COLOR_O_BUBBLE || s.color == COLOR_H_BUBBLE)
+        );
+        sim.trigger_action("toggle_bubbles").expect("show again");
+        sim.reset(5);
+        assert!(!sim.show_bubbles);
     }
 }

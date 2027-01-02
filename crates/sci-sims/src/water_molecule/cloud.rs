@@ -26,8 +26,11 @@ pub(crate) const INNER_CLOUD_RADIUS: f32 = 1.15;
 
 /// Hydrogen dynamic electron: white (user-pinned).
 pub(crate) const COLOR_ELECTRON_H: Rgba = Rgba::rgb(255, 255, 255);
-/// Oxygen inner-shell (non-free) electrons: yellow (user-pinned).
+/// Oxygen inner-shell (non-free) electron #1: yellow (user-pinned).
 pub(crate) const COLOR_ELECTRON_INNER: Rgba = Rgba::rgb(250, 204, 21);
+/// Oxygen inner-shell (non-free) electron #2: cyan, to tell the two inner
+/// electrons apart (2027-01-02 user request).
+pub(crate) const COLOR_ELECTRON_INNER_CYAN: Rgba = Rgba::rgb(34, 211, 238);
 /// Oxygen bonding electrons: red (user-pinned).
 pub(crate) const COLOR_ELECTRON_BOND: Rgba = Rgba::rgb(239, 68, 68);
 /// Lone-pair electron 1: blue (user-pinned).
@@ -41,7 +44,7 @@ pub(crate) const COLOR_ELECTRON_PURPLE: Rgba = Rgba::rgb(168, 85, 247);
 
 /// Region-cloud index each of the 10 electrons samples.
 /// Order: H1 white, H2 white, O–H1 bond red, O–H2 bond red,
-/// inner yellow #1, inner yellow #2, lone-pair blue, green, gray, purple.
+/// inner yellow, inner cyan, lone-pair blue, green, gray, purple.
 pub(crate) const ELECTRON_CLOUD: [usize; 10] = [0, 1, 2, 3, 4, 4, 5, 5, 6, 6];
 
 /// Colors of the 10 electrons, in the same order as [`ELECTRON_CLOUD`].
@@ -52,7 +55,7 @@ pub(crate) fn electron_colors() -> [Rgba; 10] {
         COLOR_ELECTRON_BOND,
         COLOR_ELECTRON_BOND,
         COLOR_ELECTRON_INNER,
-        COLOR_ELECTRON_INNER,
+        COLOR_ELECTRON_INNER_CYAN,
         COLOR_ELECTRON_BLUE,
         COLOR_ELECTRON_GREEN,
         COLOR_ELECTRON_GRAY,
@@ -227,7 +230,7 @@ mod tests {
                 COLOR_ELECTRON_BOND,
                 COLOR_ELECTRON_BOND,
                 COLOR_ELECTRON_INNER,
-                COLOR_ELECTRON_INNER,
+                COLOR_ELECTRON_INNER_CYAN,
                 COLOR_ELECTRON_BLUE,
                 COLOR_ELECTRON_GREEN,
                 COLOR_ELECTRON_GRAY,
@@ -236,6 +239,8 @@ mod tests {
         );
         assert_eq!(COLOR_ELECTRON_H, Rgba::rgb(255, 255, 255));
         assert_eq!(COLOR_ELECTRON_INNER, Rgba::rgb(250, 204, 21));
+        assert_eq!(COLOR_ELECTRON_INNER_CYAN, Rgba::rgb(34, 211, 238));
+        assert_ne!(COLOR_ELECTRON_INNER, COLOR_ELECTRON_INNER_CYAN);
         assert_eq!(COLOR_ELECTRON_BOND, Rgba::rgb(239, 68, 68));
         assert_eq!(COLOR_ELECTRON_BLUE, Rgba::rgb(59, 130, 246));
         assert_eq!(COLOR_ELECTRON_GREEN, Rgba::rgb(34, 197, 94));

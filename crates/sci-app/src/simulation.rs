@@ -3368,7 +3368,10 @@ mod tests {
             .iter()
             .map(|a| a.id)
             .collect();
-        assert_eq!(action_ids, vec!["pause", "restart", "toggle_cloud"]);
+        assert_eq!(
+            action_ids,
+            vec!["pause", "restart", "toggle_cloud", "toggle_bubbles"]
+        );
 
         // Max speed: rapid appearances accumulate colored afterimage clouds.
         session
@@ -3388,6 +3391,7 @@ mod tests {
         let palette = [
             (255, 255, 255),
             (250, 204, 21),
+            (34, 211, 238),
             (239, 68, 68),
             (59, 130, 246),
             (34, 197, 94),
@@ -3471,6 +3475,56 @@ mod tests {
             .sim_mut()
             .trigger_action("toggle_cloud")
             .expect("hide static cloud");
+
+        // Atom bubbles toggle: hidden by default, shows 3 translucent bubbles.
+        let bubbles_before = session
+            .runner
+            .sim()
+            .output()
+            .scene
+            .spheres
+            .iter()
+            .filter(|s| s.radius > 1.0 && s.color.a < 255)
+            .count();
+        assert_eq!(bubbles_before, 0, "bubbles hidden by default");
+        session
+            .runner
+            .sim_mut()
+            .trigger_action("toggle_bubbles")
+            .expect("show bubbles");
+        let mut frame_output = ctx.run_ui(egui::RawInput::default(), |ui| {
+            let back = show(ui, &mut session, 1.0 / 60.0);
+            assert!(!back);
+        });
+        frame_output.textures_delta.clear();
+        assert_eq!(
+            session.runner.sim().active_actions(),
+            vec!["toggle_bubbles"]
+        );
+        assert!(
+            session.runner.sim().actions()[3]
+                .label
+                .contains("隐藏原子泡泡")
+        );
+        let bubbles_after = session
+            .runner
+            .sim()
+            .output()
+            .scene
+            .spheres
+            .iter()
+            .filter(|s| {
+                s.radius > 1.0
+                    && (s.color == (sci_core::Rgba::with_alpha(96, 165, 250, 38))
+                        || s.color == (sci_core::Rgba::with_alpha(241, 245, 249, 30)))
+            })
+            .count();
+        assert_eq!(bubbles_after, 3, "three translucent atom bubbles");
+        session
+            .runner
+            .sim_mut()
+            .trigger_action("toggle_bubbles")
+            .expect("hide bubbles");
 
         // Pause freezes the frame and shows the resume label; restart clears ghosts.
         session
