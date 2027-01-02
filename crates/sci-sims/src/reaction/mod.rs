@@ -25,7 +25,7 @@ pub(crate) mod molecules;
 use molecules::{
     COLOR_SODIUM, INSET_CAPTION_REACTION, INSET_CAPTION_SODA, INSET_TITLE, RADIUS_NA,
     acid_hydrogen_position, build_inset_scene, push_citric_acid, push_co2, push_equation,
-    push_legend, push_molecule_cards, push_sodium_bicarbonate, push_water,
+    push_legend_scaled, push_molecule_cards, push_sodium_bicarbonate, push_water,
 };
 
 pub(crate) const METADATA: SimMetadata = SimMetadata {
@@ -732,7 +732,7 @@ impl BalloonReactionSim {
         // The atom color legend is always visible, and so are the three
         // molecule reference cards on the right (citric acid with the 3
         // acidic hydrogens in gold, baking soda, CO₂).
-        push_legend(scene);
+        push_legend_scaled(scene, 0.52, 15.0);
         push_equation(scene);
         push_molecule_cards(scene);
     }
@@ -1813,7 +1813,7 @@ mod tests {
             .scene
             .spheres
             .iter()
-            .filter(|s| (s.radius - 0.40).abs() < 1e-6)
+            .filter(|s| (s.radius - 0.52).abs() < 1e-6)
             .count();
         assert_eq!(legend, 4, "图例有 4 个原子球");
         assert_eq!(

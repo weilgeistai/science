@@ -611,6 +611,12 @@ impl Simulation for MitosisSim {
         METADATA
     }
 
+    /// The DNA-replication close-up carries a lot of tiny labels, so it is
+    /// shown in a window 1.5x larger than the default inset.
+    fn inset_scale(&self) -> f32 {
+        1.5
+    }
+
     fn initial_view(&self) -> Option<CameraPreset> {
         Some(CameraPreset {
             yaw: 0.16,
@@ -1802,5 +1808,11 @@ mod tests {
         a.step(f64::INFINITY);
         a.step(-1.0);
         assert_eq!(a.time, before);
+    }
+
+    #[test]
+    fn mitosis_inset_window_is_larger_than_default() {
+        let sim = MitosisSim::new();
+        assert_eq!(sim.inset_scale(), 1.5);
     }
 }

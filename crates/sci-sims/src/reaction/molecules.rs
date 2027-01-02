@@ -54,7 +54,9 @@ const COLOR_LABEL_TEXT: Rgba = Rgba::rgb(241, 245, 249);
 /// Gold of the three acidic hydrogens on the citric-acid reference card.
 const COLOR_ACIDIC_H: Rgba = Rgba::rgb(251, 191, 36);
 /// Display scale of the three molecule reference cards on the right.
-const CARD_SCALE: f32 = 0.55;
+const CARD_SCALE: f32 = 0.65;
+/// 卡片分子整体（原子位置）放大倍数——比原来稍大一点。
+const CARD_POSITION_SCALE: f32 = 1.25;
 /// Anchors of the three reference cards (right of the bottle, top to bottom).
 const CARD_ANCHOR_CITRIC: Vec3 = Vec3::new(19.5, 0.0, 21.0);
 const CARD_ANCHOR_SODA: Vec3 = Vec3::new(19.5, 0.0, 13.5);
@@ -64,8 +66,8 @@ const CARD_LABEL_GAP: f32 = 3.2;
 /// Height of the caption under the citric-acid card.
 const CARD_CAPTION_Z: f32 = 16.4;
 /// Font size of a card name label and of the acidic-H caption.
-const CARD_LABEL_SIZE: f32 = 9.0;
-const CARD_CAPTION_SIZE: f32 = 8.0;
+const CARD_LABEL_SIZE: f32 = 11.0;
+const CARD_CAPTION_SIZE: f32 = 10.0;
 /// Pinned texts of the card name labels and of the acidic-H caption.
 const CARD_LABEL_CITRIC: &str = "柠檬酸 C₆H₈O₇";
 const CARD_LABEL_SODA: &str = "小苏打 NaHCO₃";
@@ -299,9 +301,38 @@ pub(crate) fn acid_hydrogen_position(anchor: Vec3, slot: usize) -> Vec3 {
 /// the canvas: citric acid (with the 3 acidic hydrogens in gold), baking
 /// soda and carbon dioxide, each with its pinned name label.
 pub(crate) fn push_molecule_cards(scene: &mut Scene3D) {
-    push_citric_acid_hiding(scene, CARD_ANCHOR_CITRIC, &[], COLOR_ACIDIC_H, CARD_SCALE);
-    push_sodium_bicarbonate(scene, CARD_ANCHOR_SODA, CARD_SCALE);
-    push_co2(scene, CARD_ANCHOR_CO2, CARD_SCALE);
+    // Scale atom positions about each card anchor so the whole molecule model
+    // is a bit larger (atom radii use CARD_SCALE directly).
+    let draw_scaled =
+        |scene: &mut Scene3D, anchor: Vec3, draw: &dyn Fn(&mut Scene3D, Vec3, f32)| {
+            let mut temp = Scene3D::default();
+            draw(&mut temp, Vec3::ZERO, CARD_SCALE / CARD_POSITION_SCALE);
+            for s in temp.spheres {
+                scene.spheres.push(Sphere {
+                    center: anchor + s.center * CARD_POSITION_SCALE,
+                    radius: s.radius * CARD_POSITION_SCALE,
+                    color: s.color,
+                });
+            }
+            for line in temp.lines {
+                scene.lines.push(Line {
+                    from: anchor + line.from * CARD_POSITION_SCALE,
+                    to: anchor + line.to * CARD_POSITION_SCALE,
+                    color: line.color,
+                    width: line.width * CARD_POSITION_SCALE,
+                    dashed: line.dashed,
+                });
+            }
+        };
+    draw_scaled(scene, CARD_ANCHOR_CITRIC, &|scene, anchor, scale| {
+        push_citric_acid_hiding(scene, anchor, &[], COLOR_ACIDIC_H, scale)
+    });
+    draw_scaled(scene, CARD_ANCHOR_SODA, &|scene, anchor, scale| {
+        push_sodium_bicarbonate(scene, anchor, scale)
+    });
+    draw_scaled(scene, CARD_ANCHOR_CO2, &|scene, anchor, scale| {
+        push_co2(scene, anchor, scale)
+    });
     for (anchor, text) in [
         (CARD_ANCHOR_CITRIC, CARD_LABEL_CITRIC),
         (CARD_ANCHOR_SODA, CARD_LABEL_SODA),
@@ -351,6 +382,7 @@ pub(crate) fn push_equation(scene: &mut Scene3D) {
 }
 
 /// Draws the atom color legend on the left of the canvas.
+#[cfg(test)]
 pub(crate) fn push_legend(scene: &mut Scene3D) {
     push_legend_scaled(scene, 0.40, 13.0);
 }
@@ -717,8 +749,8 @@ mod tests {
         assert_eq!(gold.len(), 3, "卡区恰好 3 个金色的酸性 H");
         for sphere in &gold {
             assert!(
-                (sphere.radius - 0.55 * RADIUS_H).abs() < 1e-6,
-                "金色球是 0.55 倍的氢半径：{}",
+                (sphere.radius - CARD_SCALE * RADIUS_H).abs() < 1e-6,
+                "金色球半径 = CARD_SCALE × 氢半径：{}",
                 sphere.radius
             );
         }
@@ -755,7 +787,7 @@ mod tests {
                 .find(|l| l.text == text)
                 .expect("卡区名称标签逐字一致");
             assert!(
-                (label.size - 9.0).abs() < 1e-6,
+                (label.size - CARD_LABEL_SIZE).abs() < 1e-6,
                 "{} 的字号 {}",
                 text,
                 label.size
@@ -767,7 +799,7 @@ mod tests {
             .find(|l| l.text == "金色 = 3 个酸性 H+")
             .expect("柠檬酸卡下方有金色说明");
         assert!(
-            (caption.size - 8.0).abs() < 1e-6,
+            (caption.size - CARD_CAPTION_SIZE).abs() < 1e-6,
             "说明字号 {}",
             caption.size
         );
