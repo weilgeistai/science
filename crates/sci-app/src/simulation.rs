@@ -3524,7 +3524,7 @@ mod tests {
             .filter(|s| {
                 s.radius > 1.0
                     && (s.color == (sci_core::Rgba::with_alpha(96, 165, 250, 38))
-                        || s.color == (sci_core::Rgba::with_alpha(241, 245, 249, 30)))
+                        || s.color == (sci_core::Rgba::with_alpha(255, 255, 255, 30)))
             })
             .count();
         assert_eq!(bubbles_after, 3, "three translucent atom bubbles");

@@ -28,10 +28,10 @@ pub(crate) const COLOR_H_NUCLEUS: Rgba = Rgba::rgb(100, 116, 139);
 pub(crate) const COLOR_ARC: Rgba = Rgba::with_alpha(226, 232, 240, 190);
 /// 标签文字。
 pub(crate) const COLOR_LABEL: Rgba = Rgba::rgb(241, 245, 249);
-/// 透明氧泡泡：沿用水的三态经典水分子配色（蓝），低透明度。
+/// 透明氧泡泡：透明蓝色，低透明度（用户确认：氧泡泡蓝色）。
 pub(crate) const COLOR_O_BUBBLE: Rgba = Rgba::with_alpha(96, 165, 250, 38);
-/// 透明氢泡泡：沿用水的三态经典水分子配色（白），低透明度。
-pub(crate) const COLOR_H_BUBBLE: Rgba = Rgba::with_alpha(241, 245, 249, 30);
+/// 透明氢泡泡：透明白色，低透明度（用户确认：氢泡泡白色、氧泡泡蓝色）。
+pub(crate) const COLOR_H_BUBBLE: Rgba = Rgba::with_alpha(255, 255, 255, 30);
 
 // ---- 尺寸 ----
 /// 氧核半径（在 0.45 的基础上再缩小为现在的 1/3）。
