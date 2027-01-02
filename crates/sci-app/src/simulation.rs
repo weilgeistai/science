@@ -2184,4 +2184,121 @@ mod tests {
         frame_output.textures_delta.clear();
         assert!(readout(&session, "当前选中").contains("叶绿体"));
     }
+
+    #[test]
+    fn hydrogen_atom_screen_renders_headlessly_through_models() {
+        let ctx = egui::Context::default();
+        let catalog = sci_sims::catalog();
+        let descriptor = catalog
+            .iter()
+            .find(|d| d.metadata.id == "hydrogen_atom")
+            .expect("hydrogen_atom in catalog");
+        let mut session = SimSession::new(descriptor);
+        let preset = session
+            .runner
+            .sim()
+            .initial_view()
+            .expect("hydrogen_atom initial view");
+        assert!((preset.yaw - 0.35).abs() < 1e-6);
+        assert!((preset.pitch - 0.25).abs() < 1e-6);
+        assert!((preset.distance - 36.0).abs() < 1e-6);
+        assert_eq!(preset.target, sci_core::Vec3::new(0.0, 0.0, 0.0));
+        // Camera3D clamps the preset distance to its minimum zoom (40).
+        assert!((session.view.camera.yaw - 0.35).abs() < 1e-3);
+        assert!((session.view.camera.pitch - 0.25).abs() < 1e-3);
+        assert!((session.view.camera.distance - 40.0).abs() < 1e-3);
+        assert_eq!(
+            session.view.camera.target,
+            sci_core::Vec3::new(0.0, 0.0, 0.0)
+        );
+
+        let readout = |session: &SimSession, part: &str| {
+            session
+                .runner
+                .sim()
+                .output()
+                .readouts
+                .iter()
+                .find(|r| r.label.contains(part))
+                .map(|r| r.value.clone())
+                .expect("readout present")
+        };
+
+        // Default frame: Rutherford orbit on the left, 1s cloud on the right.
+        let mut frame_output = ctx.run_ui(egui::RawInput::default(), |ui| {
+            let back = show(ui, &mut session, 1.0 / 60.0);
+            assert!(!back);
+        });
+        frame_output.textures_delta.clear();
+        assert!(readout(&session, "卢瑟福模型").contains("确定的圆形轨道"));
+        assert!(readout(&session, "量子力学模型").contains("电子云"));
+        assert_eq!(readout(&session, "量子轨道"), "1s 基态 (1s ground state)");
+        let output = session.runner.sim().output();
+        assert!(
+            output
+                .scene
+                .labels
+                .iter()
+                .any(|l| l.text == "1s 基态 (ground state)")
+        );
+        assert!(output.inset.is_some());
+
+        // Switching to the 2p orbital updates readout, label and inset.
+        session
+            .runner
+            .sim_mut()
+            .trigger_action("orbital_2p")
+            .expect("2p action");
+        let mut frame_output = ctx.run_ui(egui::RawInput::default(), |ui| {
+            let back = show(ui, &mut session, 1.0 / 60.0);
+            assert!(!back);
+        });
+        frame_output.textures_delta.clear();
+        assert_eq!(readout(&session, "量子轨道"), "2p 轨道 (2p orbital)");
+        let output = session.runner.sim().output();
+        assert!(
+            output
+                .scene
+                .labels
+                .iter()
+                .any(|l| l.text == "2p 哑铃形 (p orbital)")
+        );
+
+        // Classical collapse: mid-animation readout, then completion, then restore.
+        session
+            .runner
+            .sim_mut()
+            .trigger_action("collapse")
+            .expect("collapse action");
+        let mut frame_output = ctx.run_ui(egui::RawInput::default(), |ui| {
+            let back = show(ui, &mut session, 1.0 / 60.0);
+            assert!(!back);
+        });
+        frame_output.textures_delta.clear();
+        assert!(readout(&session, "卢瑟福模型").contains("经典电磁预言"));
+        for _ in 0..60 {
+            session.runner.sim_mut().step(0.05);
+        }
+        let mut frame_output = ctx.run_ui(egui::RawInput::default(), |ui| {
+            let back = show(ui, &mut session, 1.0 / 60.0);
+            assert!(!back);
+        });
+        frame_output.textures_delta.clear();
+        assert!(readout(&session, "卢瑟福模型").contains("坠入原子核"));
+        assert!(session.runner.sim().output().scene.spheres.iter().any(|s| {
+            s.color.r == 248 && s.color.g == 113 && s.color.b == 113 && s.color.a < 255
+        }));
+
+        session
+            .runner
+            .sim_mut()
+            .trigger_action("collapse")
+            .expect("restore orbit");
+        let mut frame_output = ctx.run_ui(egui::RawInput::default(), |ui| {
+            let back = show(ui, &mut session, 1.0 / 60.0);
+            assert!(!back);
+        });
+        frame_output.textures_delta.clear();
+        assert!(readout(&session, "卢瑟福模型").contains("确定的圆形轨道"));
+    }
 }

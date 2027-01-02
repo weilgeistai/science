@@ -1,0 +1,660 @@
+//! Main 3D scene of the hydrogen atom simulation.
+//!
+//! Two models sit side by side on the x axis:
+//! - left (`x = -6.5`): Rutherford planetary model — a proton, a tilted 3D
+//!   circular orbit ring, the orbiting electron and its fading trail; when the
+//!   classical collapse demo is on the electron spirals into the nucleus and a
+//!   red flash replaces it at the end.
+//! - right (`x = +6.5`): quantum model — a tiny proton at the centre of the
+//!   sampled electron cloud `|ψ|²` for the selected orbital.
+//!
+//! The scene is a pure function of the model state (time, orbital, collapse).
+
+use crate::atomic::HydrogenAtomSim;
+use crate::atomic::cloud::push_cloud;
+use sci_core::{Label, Line, Rgba, Scene3D, Sphere, Vec3};
+
+// ---- 位置 ----
+/// 卢瑟福模型中心（左侧）。
+pub(crate) const RUTHERFORD_CENTER: Vec3 = Vec3::new(-6.5, 0.0, 0.0);
+/// 量子力学模型中心（右侧）。
+pub(crate) const QUANTUM_CENTER: Vec3 = Vec3::new(6.5, 0.0, 0.0);
+
+// ---- 配色 ----
+/// 原子核（质子，红橙色）。
+pub(crate) const COLOR_PROTON: Rgba = Rgba::rgb(248, 113, 113);
+/// 原子核淡光晕。
+pub(crate) const COLOR_PROTON_GLOW: Rgba = Rgba::with_alpha(248, 113, 113, 70);
+/// 卢瑟福电子（亮青蓝）。
+pub(crate) const COLOR_ELECTRON: Rgba = Rgba::rgb(56, 189, 248);
+/// 卢瑟福圆形轨道线（浅蓝）。
+pub(crate) const COLOR_ORBIT: Rgba = Rgba::with_alpha(125, 211, 252, 160);
+/// 标签文字（浅色）。
+pub(crate) const COLOR_LABEL: Rgba = Rgba::rgb(241, 245, 249);
+
+// ---- 钉死尺寸 ----
+/// 卢瑟福原子核半径。
+pub(crate) const NUCLEUS_RADIUS_RUTHERFORD: f32 = 0.55;
+/// 卢瑟福原子核光晕半径。
+const NUCLEUS_GLOW_RADIUS: f32 = 0.9;
+/// 量子模型里示意用的原子核半径（画大了，真实约 1/100000）。
+pub(crate) const NUCLEUS_RADIUS_QUANTUM: f32 = 0.30;
+/// 卢瑟福圆形轨道半径。
+pub(crate) const ORBIT_RADIUS: f32 = 3.0;
+/// 轨道线宽。
+const ORBIT_LINE_WIDTH: f32 = 0.07;
+/// 轨道分段数。
+const ORBIT_SEGMENTS: usize = 36;
+/// 电子半径。
+pub(crate) const ELECTRON_RADIUS: f32 = 0.32;
+/// 拖尾球数量。
+const TRAIL_POINTS: usize = 6;
+/// 拖尾相邻角间隔（弧度）。
+const TRAIL_STEP: f32 = 0.06;
+/// 电子公转角速度（rad/s，已放慢）。
+const ORBIT_ANGULAR_SPEED: f64 = 1.5;
+/// 坍缩时额外增加的角速度系数（× p²）。
+const COLLAPSE_SWIRL: f32 = 18.0;
+/// 坍缩完成时核处闪球半径。
+const FLASH_RADIUS: f32 = 0.85;
+
+/// 主标题字号。
+const TITLE_SIZE: f32 = 11.0;
+/// 副标题字号。
+const SUBTITLE_SIZE: f32 = 8.5;
+/// 器官/轨道小标签字号。
+const SMALL_LABEL_SIZE: f32 = 8.0;
+/// 轨道名称字号。
+const ORBITAL_LABEL_SIZE: f32 = 9.0;
+
+/// 轨道平面的正交基 `(u, v, normal)`；平面法线倾斜，让圆形轨道在 3D 中可见。
+pub(crate) fn orbit_basis() -> (Vec3, Vec3, Vec3) {
+    let normal = Vec3::new(0.35, -0.45, 0.82).normalized_or(Vec3::new(0.0, 0.0, 1.0));
+    let seed = Vec3::new(0.0, 1.0, 0.0);
+    let u = seed.cross(normal).normalized_or(Vec3::new(1.0, 0.0, 0.0));
+    let v = normal.cross(u).normalized_or(Vec3::new(0.0, 1.0, 0.0));
+    (u, v, normal)
+}
+
+fn push_sphere(scene: &mut Scene3D, center: Vec3, radius: f32, color: Rgba) {
+    scene.spheres.push(Sphere {
+        center,
+        radius,
+        color,
+    });
+}
+
+fn push_label(scene: &mut Scene3D, at: Vec3, text: &'static str, color: Rgba, size: f32) {
+    scene.labels.push(Label {
+        at,
+        text,
+        color,
+        size,
+    });
+}
+
+/// 圆周上角度 `theta`、半径 `radius` 的点（绕 `center`）。
+fn orbit_point(center: Vec3, u: Vec3, v: Vec3, theta: f32, radius: f32) -> Vec3 {
+    center + (u * theta.cos() + v * theta.sin()) * radius
+}
+
+/// 卢瑟福电子（正常/坍缩中）的当前位置与半径；坍缩完成返回 `None`。
+pub(crate) fn rutherford_electron(sim: &HydrogenAtomSim) -> Option<(Vec3, f32)> {
+    let progress = sim.collapse_progress();
+    if progress >= 1.0 {
+        return None;
+    }
+    let time = if sim.time.is_finite() { sim.time } else { 0.0 };
+    let theta = (time * ORBIT_ANGULAR_SPEED) as f32 + COLLAPSE_SWIRL * progress * progress;
+    let radius = ORBIT_RADIUS * (1.0 - progress).powf(1.5);
+    let (u, v, _) = orbit_basis();
+    Some((
+        orbit_point(RUTHERFORD_CENTER, u, v, theta, radius),
+        ELECTRON_RADIUS * (1.0 - progress).max(0.0).sqrt(),
+    ))
+}
+
+fn push_orbit_ring(scene: &mut Scene3D, u: Vec3, v: Vec3) {
+    let mut previous: Option<Vec3> = None;
+    for i in 0..=ORBIT_SEGMENTS {
+        let angle = std::f32::consts::TAU * i as f32 / ORBIT_SEGMENTS as f32;
+        let point = orbit_point(RUTHERFORD_CENTER, u, v, angle, ORBIT_RADIUS);
+        if let Some(from) = previous {
+            scene.lines.push(Line {
+                from,
+                to: point,
+                color: COLOR_ORBIT,
+                width: ORBIT_LINE_WIDTH,
+                dashed: false,
+            });
+        }
+        previous = Some(point);
+    }
+}
+
+fn push_rutherford(sim: &HydrogenAtomSim, scene: &mut Scene3D, time: f64) {
+    let progress = sim.collapse_progress();
+    let theta = (time * ORBIT_ANGULAR_SPEED) as f32 + COLLAPSE_SWIRL * progress * progress;
+    let (u, v, _) = orbit_basis();
+
+    // 原子核 + 淡光晕
+    push_sphere(
+        scene,
+        RUTHERFORD_CENTER,
+        NUCLEUS_RADIUS_RUTHERFORD,
+        COLOR_PROTON,
+    );
+    push_sphere(
+        scene,
+        RUTHERFORD_CENTER,
+        NUCLEUS_GLOW_RADIUS,
+        COLOR_PROTON_GLOW,
+    );
+
+    // 确定的圆形轨道（3D 倾斜平面）
+    push_orbit_ring(scene, u, v);
+
+    if progress >= 1.0 {
+        // 坍缩完成：电子消失，核处红色闪光脉动。
+        let pulse = 0.5 + 0.5 * (time * 8.0).sin() as f32;
+        let alpha = (90.0 + 80.0 * pulse).round().clamp(0.0, 255.0) as u8;
+        push_sphere(
+            scene,
+            RUTHERFORD_CENTER,
+            FLASH_RADIUS,
+            Rgba::with_alpha(248, 113, 113, alpha),
+        );
+        return;
+    }
+
+    // 拖尾：身后 6 个渐小渐淡的球。
+    for k in 1..=TRAIL_POINTS {
+        let kf = k as f32;
+        // 坍缩时拖尾沿更早的（更大的）轨道半径，形成向内的螺旋。
+        let trail_progress = if progress > 0.0 {
+            (progress - 0.025 * kf).max(0.0)
+        } else {
+            0.0
+        };
+        let trail_radius = ORBIT_RADIUS * (1.0 - trail_progress).powf(1.5);
+        let trail_angle = theta - TRAIL_STEP * kf;
+        let center = orbit_point(RUTHERFORD_CENTER, u, v, trail_angle, trail_radius);
+        let radius = ELECTRON_RADIUS * (1.0 - 0.1 * kf).max(0.2);
+        let alpha = (140.0 - 20.0 * kf).round().clamp(0.0, 255.0) as u8;
+        push_sphere(scene, center, radius, Rgba::with_alpha(56, 189, 248, alpha));
+    }
+
+    // 电子
+    if let Some((center, radius)) = rutherford_electron(sim)
+        && radius > 0.03
+    {
+        push_sphere(scene, center, radius, COLOR_ELECTRON);
+    }
+}
+
+fn push_quantum(sim: &HydrogenAtomSim, scene: &mut Scene3D) {
+    push_sphere(scene, QUANTUM_CENTER, NUCLEUS_RADIUS_QUANTUM, COLOR_PROTON);
+    push_cloud(scene, QUANTUM_CENTER, sim.cloud_points(), 1.0);
+}
+
+fn push_labels(sim: &HydrogenAtomSim, scene: &mut Scene3D) {
+    // 左侧：卢瑟福行星模型
+    push_label(
+        scene,
+        Vec3::new(RUTHERFORD_CENTER.x, 0.0, 6.2),
+        "卢瑟福模型 (Rutherford model)",
+        COLOR_LABEL,
+        TITLE_SIZE,
+    );
+    push_label(
+        scene,
+        Vec3::new(RUTHERFORD_CENTER.x, 0.0, 5.2),
+        "电子在确定的轨道上绕核运动",
+        COLOR_LABEL,
+        SUBTITLE_SIZE,
+    );
+    push_label(
+        scene,
+        RUTHERFORD_CENTER + Vec3::new(0.0, 0.0, 1.15),
+        "原子核 (nucleus)",
+        COLOR_LABEL,
+        SMALL_LABEL_SIZE,
+    );
+    if let Some((electron, radius)) = rutherford_electron(sim)
+        && radius > 0.03
+    {
+        push_label(
+            scene,
+            electron + Vec3::new(0.0, 0.0, 0.75),
+            "电子 (electron)",
+            COLOR_LABEL,
+            SMALL_LABEL_SIZE,
+        );
+    }
+
+    // 右侧：量子力学电子云
+    push_label(
+        scene,
+        Vec3::new(QUANTUM_CENTER.x, 0.0, 6.2),
+        "量子力学模型 (quantum model)",
+        COLOR_LABEL,
+        TITLE_SIZE,
+    );
+    push_label(
+        scene,
+        Vec3::new(QUANTUM_CENTER.x, 0.0, 5.2),
+        "电子云：亮度 = 电子出现的概率 (electron cloud |ψ|²)",
+        COLOR_LABEL,
+        SUBTITLE_SIZE,
+    );
+    push_label(
+        scene,
+        Vec3::new(QUANTUM_CENTER.x, 0.0, -5.6),
+        sim.orbital.short_label(),
+        COLOR_LABEL,
+        ORBITAL_LABEL_SIZE,
+    );
+    push_label(
+        scene,
+        Vec3::new(QUANTUM_CENTER.x - 1.4, 0.0, 0.95),
+        "原子核 (nucleus)",
+        COLOR_LABEL,
+        SMALL_LABEL_SIZE,
+    );
+}
+
+/// 填充氢原子主 3D 场景（纯读 `sim`，不修改模型状态）。
+pub(crate) fn add_atom_scene(sim: &HydrogenAtomSim, scene: &mut Scene3D) {
+    let time = if sim.time.is_finite() { sim.time } else { 0.0 };
+    push_rutherford(sim, scene, time);
+    push_quantum(sim, scene);
+    push_labels(sim, scene);
+}
+
+/// 当前轨道在场景里的云点（不计入量子原子核），供测试使用。
+#[cfg(test)]
+fn cloud_spheres(scene: &Scene3D) -> Vec<&Sphere> {
+    scene
+        .spheres
+        .iter()
+        .filter(|s| {
+            s.color != COLOR_PROTON
+                && s.color != COLOR_PROTON_GLOW
+                && (s.center - QUANTUM_CENTER).length() <= 4.8
+                && s.radius < 0.2
+        })
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::atomic::cloud::{CLOUD_MAX_RADIUS, CLOUD_POINTS};
+    use crate::atomic::{COLLAPSE_SECS, Orbital};
+    use sci_core::Simulation;
+
+    fn sim_of(orbital: Orbital) -> HydrogenAtomSim {
+        let mut sim = HydrogenAtomSim::new();
+        sim.reset(1);
+        match orbital {
+            Orbital::OneS => {}
+            Orbital::TwoS => sim.trigger_action("orbital_2s").expect("2s"),
+            Orbital::TwoP => sim.trigger_action("orbital_2p").expect("2p"),
+        }
+        sim
+    }
+
+    fn scene_of(sim: &HydrogenAtomSim) -> Scene3D {
+        let mut scene = Scene3D::default();
+        add_atom_scene(sim, &mut scene);
+        scene
+    }
+
+    fn electron_sphere(scene: &Scene3D) -> Option<&Sphere> {
+        scene.spheres.iter().find(|s| s.color == COLOR_ELECTRON)
+    }
+
+    fn move_sim(sim: &mut HydrogenAtomSim, seconds: f64) {
+        let mut left = seconds;
+        while left > 1e-12 {
+            let dt = left.min(0.05);
+            sim.step(dt);
+            left -= dt;
+        }
+    }
+
+    #[test]
+    fn default_scene_shows_both_models_with_pinned_geometry_and_labels() {
+        let sim = sim_of(Orbital::OneS);
+        let scene = scene_of(&sim);
+        // 卢瑟福：核 + 光晕 + 6 拖尾 + 电子 = 9；量子：核 + 560 云 = 561。
+        assert_eq!(scene.spheres.len(), 9 + 1 + CLOUD_POINTS);
+        assert_eq!(scene.lines.len(), ORBIT_SEGMENTS);
+        assert!(scene.polygons.is_empty());
+        assert_eq!(scene.labels.len(), 8);
+
+        // 左侧原子核
+        assert!(scene.spheres.iter().any(|s| s.center == RUTHERFORD_CENTER
+            && (s.radius - NUCLEUS_RADIUS_RUTHERFORD).abs() < 1e-6
+            && s.color == COLOR_PROTON));
+        assert!(scene.spheres.iter().any(|s| s.center == RUTHERFORD_CENTER
+            && (s.radius - NUCLEUS_GLOW_RADIUS).abs() < 1e-6
+            && s.color == COLOR_PROTON_GLOW));
+        // 右侧原子核
+        assert!(scene.spheres.iter().any(|s| s.center == QUANTUM_CENTER
+            && (s.radius - NUCLEUS_RADIUS_QUANTUM).abs() < 1e-6
+            && s.color == COLOR_PROTON));
+
+        // 轨道：36 段浅蓝线，闭合、半径 3、共面
+        let (_, _, normal) = orbit_basis();
+        for line in &scene.lines {
+            assert_eq!(line.color, COLOR_ORBIT);
+            assert!((line.width - ORBIT_LINE_WIDTH).abs() < 1e-6);
+            assert!(!line.dashed);
+            for point in [line.from, line.to] {
+                assert!(((point - RUTHERFORD_CENTER).length() - ORBIT_RADIUS).abs() < 1e-4);
+                assert!((point - RUTHERFORD_CENTER).dot(normal).abs() < 1e-4);
+            }
+        }
+        // 3D 倾斜：轨道点同时有 y、z 变化（不是平面圆）
+        let ys: Vec<f32> = scene.lines.iter().map(|l| l.from.y).collect();
+        let zs: Vec<f32> = scene.lines.iter().map(|l| l.from.z).collect();
+        assert!(ys.iter().any(|v| v.abs() > 1.0), "轨道应有 y 方向 3D 延伸");
+        assert!(zs.iter().any(|v| v.abs() > 1.0), "轨道应有 z 方向 3D 延伸");
+        assert!(normal.x.abs() > 0.1 && normal.y.abs() > 0.1 && normal.z.abs() > 0.1);
+
+        // 电子在轨道上
+        let electron = electron_sphere(&scene).expect("electron sphere");
+        let (u, _, _) = orbit_basis();
+        let expected = RUTHERFORD_CENTER + u * ORBIT_RADIUS;
+        assert!((electron.center - expected).length() < 1e-4);
+        assert!((electron.radius - ELECTRON_RADIUS).abs() < 1e-5);
+
+        // 拖尾 6 个，渐小渐淡
+        let trail: Vec<&Sphere> = scene
+            .spheres
+            .iter()
+            .filter(|s| s.color.r == 56 && s.color.g == 189 && s.color.b == 248 && s.color.a < 255)
+            .collect();
+        assert_eq!(trail.len(), TRAIL_POINTS);
+        for k in 1..=TRAIL_POINTS {
+            let expected_alpha = (140 - 20 * k) as u8;
+            let expected_radius = ELECTRON_RADIUS * (1.0 - 0.1 * k as f32);
+            assert!(
+                trail
+                    .iter()
+                    .any(|s| s.color.a == expected_alpha
+                        && (s.radius - expected_radius).abs() < 1e-5),
+                "缺少拖尾 k={k}"
+            );
+        }
+
+        // 量子云点
+        let cloud = cloud_spheres(&scene);
+        assert_eq!(cloud.len(), CLOUD_POINTS);
+        for point in &cloud {
+            assert!(point.center.is_finite());
+            assert!(
+                (point.center - QUANTUM_CENTER).length() <= CLOUD_MAX_RADIUS + 1e-3,
+                "云点越界 {:?}",
+                point.center
+            );
+            assert!(point.color.a >= 70 && point.color.a <= 170);
+        }
+
+        // 标签
+        let texts: Vec<&str> = scene.labels.iter().map(|l| l.text).collect();
+        for expected in [
+            "卢瑟福模型 (Rutherford model)",
+            "电子在确定的轨道上绕核运动",
+            "量子力学模型 (quantum model)",
+            "电子云：亮度 = 电子出现的概率 (electron cloud |ψ|²)",
+            "1s 基态 (ground state)",
+            "电子 (electron)",
+        ] {
+            assert!(texts.contains(&expected), "缺少标签 {expected}");
+        }
+        assert_eq!(
+            texts.iter().filter(|t| **t == "原子核 (nucleus)").count(),
+            2
+        );
+        // 标题在两侧上方
+        for title in [
+            "卢瑟福模型 (Rutherford model)",
+            "量子力学模型 (quantum model)",
+        ] {
+            let label = scene
+                .labels
+                .iter()
+                .find(|l| l.text == title)
+                .expect("title label");
+            assert_eq!(label.size, TITLE_SIZE);
+            assert!((label.at.z - 6.2).abs() < 1e-6);
+        }
+        let left_title = scene
+            .labels
+            .iter()
+            .find(|l| l.text == "卢瑟福模型 (Rutherford model)")
+            .expect("left title");
+        let right_title = scene
+            .labels
+            .iter()
+            .find(|l| l.text == "量子力学模型 (quantum model)")
+            .expect("right title");
+        assert!(left_title.at.x < 0.0 && right_title.at.x > 0.0);
+    }
+
+    #[test]
+    fn electron_orbits_in_3d_and_moves_with_time() {
+        let mut sim = sim_of(Orbital::OneS);
+        let (u, v, normal) = orbit_basis();
+        let start = electron_sphere(&scene_of(&sim))
+            .expect("electron at t=0")
+            .center;
+        move_sim(&mut sim, 0.5);
+        let scene = scene_of(&sim);
+        let moved = electron_sphere(&scene).expect("electron at t=0.5").center;
+        assert!(
+            (moved - start).length() > 1.5,
+            "电子应随时间公转: {start:?} -> {moved:?}"
+        );
+        assert!(((moved - RUTHERFORD_CENTER).length() - ORBIT_RADIUS).abs() < 1e-4);
+        assert!((moved - RUTHERFORD_CENTER).dot(normal).abs() < 1e-4);
+        // 电子标签跟随电子
+        let label = scene
+            .labels
+            .iter()
+            .find(|l| l.text == "电子 (electron)")
+            .expect("electron label");
+        assert!((label.at - (moved + Vec3::new(0.0, 0.0, 0.75))).length() < 1e-4);
+        // 轨道点覆盖 3D（与 u/v 基一致）
+        let theta = 0.5 * ORBIT_ANGULAR_SPEED as f32;
+        let expected = RUTHERFORD_CENTER + (u * theta.cos() + v * theta.sin()) * ORBIT_RADIUS;
+        assert!((moved - expected).length() < 1e-3);
+    }
+
+    #[test]
+    fn classical_collapse_spirals_electron_in_and_flashes() {
+        let mut sim = sim_of(Orbital::OneS);
+        sim.trigger_action("collapse").expect("collapse on");
+        move_sim(&mut sim, 1.2);
+        assert!((sim.collapse_progress() - 0.5).abs() < 1e-4);
+        let scene = scene_of(&sim);
+        let electron = electron_sphere(&scene).expect("electron mid-collapse");
+        let distance = (electron.center - RUTHERFORD_CENTER).length();
+        let expected_distance = ORBIT_RADIUS * 0.5_f32.powf(1.5);
+        assert!(
+            (distance - expected_distance).abs() < 1e-3,
+            "halfway distance {distance} vs {expected_distance}"
+        );
+        assert!(distance < ORBIT_RADIUS);
+        let expected_radius = ELECTRON_RADIUS * 0.5_f32.sqrt();
+        assert!((electron.radius - expected_radius).abs() < 1e-4);
+        // 轨道线仍可见
+        assert_eq!(scene.lines.len(), ORBIT_SEGMENTS);
+        // 标签仍在
+        assert!(scene.labels.iter().any(|l| l.text == "电子 (electron)"));
+
+        // 完成：电子消失，核处出现红色闪球，电子标签消失
+        move_sim(&mut sim, 1.2);
+        assert_eq!(sim.collapse_progress(), 1.0);
+        let collapsed = scene_of(&sim);
+        assert!(electron_sphere(&collapsed).is_none());
+        assert!(!collapsed.labels.iter().any(|l| l.text == "电子 (electron)"));
+        let flash = collapsed
+            .spheres
+            .iter()
+            .find(|s| {
+                s.center == RUTHERFORD_CENTER
+                    && s.color.r == 248
+                    && s.color.g == 113
+                    && s.color.b == 113
+                    && s.color.a < 255
+                    && (s.radius - FLASH_RADIUS).abs() < 1e-6
+            })
+            .expect("red flash at nucleus");
+        assert!(flash.color.a >= 90);
+        // 拖尾也消失了（坍缩完成只剩核、光晕、闪球、量子侧）
+        let trail_count = collapsed
+            .spheres
+            .iter()
+            .filter(|s| s.color.a < 255 && s.center.x < 0.0)
+            .count();
+        assert_eq!(trail_count, 2, "核光晕 + 闪球");
+
+        // 恢复稳定轨道
+        sim.trigger_action("collapse").expect("restore");
+        let restored = scene_of(&sim);
+        let electron = electron_sphere(&restored).expect("restored electron");
+        assert!(((electron.center - RUTHERFORD_CENTER).length() - ORBIT_RADIUS).abs() < 1e-4);
+        assert!((electron.radius - ELECTRON_RADIUS).abs() < 1e-5);
+        assert!(restored.labels.iter().any(|l| l.text == "电子 (electron)"));
+        assert!(
+            !restored
+                .spheres
+                .iter()
+                .any(|s| s.center == RUTHERFORD_CENTER
+                    && s.color.a < 255
+                    && (s.radius - FLASH_RADIUS).abs() < 1e-6)
+        );
+    }
+
+    #[test]
+    fn orbital_buttons_swap_the_cloud_shape_and_label() {
+        let expected_labels = [
+            (Orbital::OneS, "1s 基态 (ground state)"),
+            (Orbital::TwoS, "2s 激发态 (excited state)"),
+            (Orbital::TwoP, "2p 哑铃形 (p orbital)"),
+        ];
+        let mut point_sets: Vec<Vec<Vec3>> = Vec::new();
+        for (orbital, label) in expected_labels {
+            let sim = sim_of(orbital);
+            let scene = scene_of(&sim);
+            let cloud = cloud_spheres(&scene);
+            assert_eq!(cloud.len(), CLOUD_POINTS, "{orbital:?}");
+            assert!(
+                scene.labels.iter().any(|l| l.text == label),
+                "缺少轨道标签 {label}"
+            );
+            let points: Vec<Vec3> = cloud.iter().map(|s| s.center - QUANTUM_CENTER).collect();
+            match orbital {
+                Orbital::OneS => {
+                    let max = points.iter().map(|p| p.length()).fold(0.0_f32, f32::max);
+                    assert!(max <= 4.4 + 1e-3, "1s max radius {max}");
+                }
+                Orbital::TwoS => {
+                    let inner = points.iter().filter(|p| p.length() < 0.65).count();
+                    let outer = points.iter().filter(|p| p.length() > 1.4).count();
+                    assert!(inner > 10 && outer > 350, "2s inner {inner} outer {outer}");
+                    let max = points.iter().map(|p| p.length()).fold(0.0_f32, f32::max);
+                    assert!(max <= 4.6 + 1e-3 && max > 3.5, "2s max radius {max}");
+                }
+                Orbital::TwoP => {
+                    let upper = points.iter().filter(|p| p.z > 1.0).count();
+                    let lower = points.iter().filter(|p| p.z < -1.0).count();
+                    assert!(upper > 100 && lower > 100, "2p lobes {upper}/{lower}");
+                    let side = points.iter().filter(|p| p.x.abs() > 2.5).count();
+                    assert!(side < 30, "2p should not spread sideways: {side}");
+                }
+            }
+            point_sets.push(points);
+        }
+        assert_ne!(point_sets[0], point_sets[1]);
+        assert_ne!(point_sets[0], point_sets[2]);
+        assert_ne!(point_sets[1], point_sets[2]);
+
+        // 真正的 trigger_action 切换后场景同步变化
+        let mut sim = sim_of(Orbital::OneS);
+        let before = scene_of(&sim);
+        sim.trigger_action("orbital_2p").expect("switch to 2p");
+        let after = scene_of(&sim);
+        assert_ne!(before, after);
+        assert!(
+            after
+                .labels
+                .iter()
+                .any(|l| l.text == "2p 哑铃形 (p orbital)")
+        );
+        assert!(
+            !after
+                .labels
+                .iter()
+                .any(|l| l.text == "1s 基态 (ground state)")
+        );
+    }
+
+    fn assert_scene_finite(scene: &Scene3D, context: &str) {
+        for sphere in &scene.spheres {
+            assert!(
+                sphere.center.is_finite(),
+                "{context}: 球心非有限 {:?}",
+                sphere.center
+            );
+            assert!(
+                sphere.radius.is_finite() && sphere.radius >= 0.0,
+                "{context}: 球半径非有限 {}",
+                sphere.radius
+            );
+        }
+        for line in &scene.lines {
+            assert!(
+                line.from.is_finite() && line.to.is_finite(),
+                "{context}: 线端点非有限"
+            );
+            assert!(line.width.is_finite() && line.width >= 0.0);
+        }
+        for label in &scene.labels {
+            assert!(
+                label.at.is_finite(),
+                "{context}: 标签锚点非有限 {:?}",
+                label.at
+            );
+            assert!(label.size.is_finite() && label.size > 0.0);
+        }
+    }
+
+    #[test]
+    fn all_primitives_are_finite_across_states_and_non_finite_time() {
+        for orbital in [Orbital::OneS, Orbital::TwoS, Orbital::TwoP] {
+            for collapse in [false, true] {
+                let mut sim = sim_of(orbital);
+                if collapse {
+                    sim.trigger_action("collapse").expect("collapse on");
+                }
+                for time in [0.0, 0.05, 0.37, 1.2, 2.4, 4.2] {
+                    sim.time = time;
+                    sim.collapse_time = if collapse { time } else { 0.0 };
+                    assert_scene_finite(&scene_of(&sim), "normal");
+                }
+                // Non-finite state must not leak into geometry.
+                sim.time = f64::NAN;
+                sim.collapse_time = f64::NAN;
+                assert_scene_finite(&scene_of(&sim), "NaN time");
+                sim.time = f64::INFINITY;
+                sim.collapse_time = f64::INFINITY;
+                assert_scene_finite(&scene_of(&sim), "inf time");
+            }
+        }
+        let _ = COLLAPSE_SECS;
+    }
+}

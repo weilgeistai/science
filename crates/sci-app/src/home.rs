@@ -306,7 +306,10 @@ mod tests {
         assert_eq!(physics[2].0, "");
         let merged_physics_ids: Vec<&str> =
             physics[2].1.iter().map(|(_, d)| d.metadata.id).collect();
-        assert_eq!(merged_physics_ids, vec!["wind_tunnel", "sound_waves"]);
+        assert_eq!(
+            merged_physics_ids,
+            vec!["wind_tunnel", "sound_waves", "hydrogen_atom"]
+        );
         assert_eq!(physics[3].0, "光学 (Optics)");
         let optics_ids: Vec<&str> = physics[3].1.iter().map(|(_, d)| d.metadata.id).collect();
         assert_eq!(optics_ids, vec!["periscope", "prism"]);

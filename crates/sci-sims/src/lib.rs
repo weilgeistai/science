@@ -14,6 +14,7 @@
 )]
 
 pub mod acoustics;
+pub mod atomic;
 pub mod biology;
 pub mod cart;
 pub mod circuits;
@@ -61,6 +62,7 @@ pub fn catalog() -> Vec<SimDescriptor> {
         electrostatics::descriptor(),
         flow::descriptor(),
         acoustics::descriptor(),
+        atomic::descriptor(),
         optics::descriptor(),
         prism::descriptor(),
         space::descriptor(),
