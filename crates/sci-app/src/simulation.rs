@@ -783,7 +783,14 @@ mod tests {
             assert!(!back);
         });
         frame_output.textures_delta.clear();
-        assert!(session.runner.sim().output().scene.spheres.len() > 420);
+        // Blackout plasma sheath is drawn as unlit polygon shells, not bubbles.
+        let output = session.runner.sim().output();
+        assert!(
+            output.scene.unlit_polygons.len() >= 100,
+            "plasma sheath polygons missing: {}",
+            output.scene.unlit_polygons.len()
+        );
+        assert!(output.scene.spheres.len() >= 420);
     }
 
     #[test]

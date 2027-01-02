@@ -6,7 +6,10 @@
 //! a plant cell (10: adds cell wall, large vacuole and chloroplast).
 //!
 //! The model (cell type, selection, actions, readouts) lives here; the 3D
-//! scene and the inset close-up are added in `scene.rs` / `inset.rs`.
+//! scene is in `scene.rs` and the inset close-up in `inset.rs`.
+
+mod inset;
+mod scene;
 
 use crate::SimDescriptor;
 use sci_core::{
@@ -321,9 +324,11 @@ impl Simulation for CellStructureSim {
                 value: format!("{} 种", self.organelle_count()),
             },
         ];
+        let mut scene = Scene3D::default();
+        scene::add_cell_scene(self, &mut scene);
         SimOutput {
-            scene: Scene3D::default(),
-            inset: None,
+            scene,
+            inset: Some(inset::build_inset(self)),
             chart: None,
             histogram: None,
             panels: Vec::new(),
@@ -438,8 +443,10 @@ mod tests {
             assert_eq!(action.label, organelle.name);
             assert_eq!(action.description, organelle.function);
         }
-        assert_eq!(output.scene, Scene3D::default());
-        assert_eq!(output.inset, None);
+        let mut expected_scene = Scene3D::default();
+        scene::add_cell_scene(&sim, &mut expected_scene);
+        assert_eq!(output.scene, expected_scene);
+        assert_eq!(output.inset, Some(inset::build_inset(&sim)));
         assert_eq!(output.chart, None);
         assert_eq!(output.histogram, None);
         assert!(output.panels.is_empty());
@@ -768,8 +775,8 @@ mod tests {
         assert_eq!(readout(&output, SELECTED_LABEL), NONE_VALUE);
         assert_eq!(readout(&output, TYPE_LABEL), "动物细胞 (animal cell)");
         assert_eq!(readout(&output, COUNT_LABEL), "7 种");
-        assert_eq!(output.scene, Scene3D::default());
-        assert_eq!(output.inset, None);
+        assert!(!output.scene.spheres.is_empty());
+        assert!(output.inset.is_some());
         assert_eq!(output.chart, None);
     }
 }
