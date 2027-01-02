@@ -4,7 +4,7 @@
 //! translucent balloon that grows with every CO₂ molecule, the two ropes,
 //! flying CO₂ particles, leaking droplets / plug cross and the status labels.
 
-use sci_core::{Label, Line, Polygon, Rgba, Scene3D, Sphere, Vec3};
+use sci_core::{Label, Line, Polygon, Rgba, Scene3D, Shadow, Sphere, Vec3};
 
 use super::molecules::{push_bicarbonate, push_citric, push_co2 as push_co2_molecule};
 use super::{CO2_CAP, FLIGHT_SECS, LiftSim};
@@ -155,6 +155,14 @@ pub(crate) fn add_scene(sim: &LiftSim, scene: &mut Scene3D) {
     let radius = balloon_radius(sim.co2_in_balloon);
     let balloon_bottom = height + BALLOON_CENTER_OFFSET - radius;
     add_ground(scene);
+    // Contact shadow under the basket; its center.z carries the lift height so
+    // the renderer shrinks and fades it as the basket rises.
+    scene.shadows.push(Shadow {
+        center: Vec3::new(0.0, 0.0, height),
+        radius_x: BASKET_BOTTOM_HALF_WIDTH + 0.5,
+        radius_y: 1.4,
+        alpha: 90,
+    });
     add_basket(scene, height);
     add_bottle(sim, scene, height);
     add_pipe(scene, height, balloon_bottom);
@@ -1006,5 +1014,28 @@ mod tests {
             bonds_after > bonds_before,
             "acid molecules add bond lines: {bonds_before} -> {bonds_after}"
         );
+    }
+
+    #[test]
+    fn basket_shadow_sits_on_the_ground_and_rises_with_lift_off() {
+        let mut sim = LiftSim::new();
+        let grounded = sim.output().scene;
+        assert_eq!(grounded.shadows.len(), 1);
+        assert_eq!(grounded.shadows[0].center, Vec3::new(0.0, 0.0, 0.0));
+        assert!((grounded.shadows[0].radius_x - (BASKET_BOTTOM_HALF_WIDTH + 0.5)).abs() < 1e-4);
+        assert_eq!(grounded.shadows[0].alpha, 90);
+
+        start_reaction(&mut sim);
+        let mut guard = 0;
+        while sim.height <= 0.0 && guard < 800 {
+            sim.step(0.02);
+            guard += 1;
+        }
+        assert!(sim.height > 0.0, "lift-off happens with open leak holes");
+        let lifted = sim.output().scene;
+        assert_eq!(lifted.shadows.len(), 1);
+        // The renderer fades and shrinks shadows with height, so the lift
+        // height is carried in center.z.
+        assert!((lifted.shadows[0].center.z - sim.height as f32).abs() < 1e-4);
     }
 }

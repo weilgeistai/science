@@ -11,7 +11,7 @@ use crate::metals::{
     AtomKind, BLOCK_BASE_Z, LatticeAtom, Material, MetalRustSim, PASSIVATION_SECS, cell_dims,
     is_surface,
 };
-use sci_core::{Label, Line, Rgba, Scene3D, Sphere, Vec3};
+use sci_core::{Label, Line, Rgba, Scene3D, Shadow, Sphere, Vec3};
 
 // ---- 钉死配色（plan Task 2 Interfaces） ----
 /// 铁原子（未锈）：灰黑金属色。
@@ -464,6 +464,14 @@ fn push_acid_droplets(sim: &MetalRustSim, scene: &mut Scene3D) {
 
 /// 填充金属与生锈的主 3D 场景（纯读 `sim`，不修改模型状态）。
 pub(crate) fn add_scene(sim: &MetalRustSim, scene: &mut Scene3D) {
+    // Contact shadow under the crystal block resting on the ground plane.
+    let (hx, hy, _top) = block_bounds(sim.material);
+    scene.shadows.push(Shadow {
+        center: Vec3::new(0.0, 0.0, 0.0),
+        radius_x: hx * 1.05,
+        radius_y: hy * 1.05,
+        alpha: 90,
+    });
     push_lattice(sim, scene);
     push_fe2o3_products(sim, scene);
     push_cell_wireframes(sim, scene);
@@ -1172,5 +1180,19 @@ mod tests {
         // No product at all before anything rusts.
         let fresh = scene_of(&sim_of(Material::CarbonSteel));
         assert_eq!(count_color_radius(&fresh, COLOR_O, RADIUS_RUST_O), 0);
+    }
+
+    #[test]
+    fn block_has_ground_contact_shadow_matching_footprint() {
+        for material in [Material::Iron, Material::CarbonSteel, Material::Stainless] {
+            let scene = scene_of(&sim_of(material));
+            assert_eq!(scene.shadows.len(), 1, "{material:?}");
+            let shadow = scene.shadows[0];
+            let (hx, hy, _) = block_bounds(material);
+            assert_eq!(shadow.center, Vec3::new(0.0, 0.0, 0.0));
+            assert!((shadow.radius_x - hx * 1.05).abs() < 1e-4);
+            assert!((shadow.radius_y - hy * 1.05).abs() < 1e-4);
+            assert_eq!(shadow.alpha, 90);
+        }
     }
 }

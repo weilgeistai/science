@@ -20,7 +20,7 @@
 
 use crate::car_drivetrain::gear::{self, Gear, PLANE_AXIS_X, PLANE_AXIS_Y, WheelSide};
 use crate::car_drivetrain::{CarDrivetrainSim, Layout};
-use sci_core::{Label, Line, Polygon, Rgba, Scene3D, Sphere, Vec3};
+use sci_core::{Label, Line, Polygon, Rgba, Scene3D, Shadow, Sphere, Vec3};
 
 // ---- 位置（钉死尺寸） ----
 /// Front axle x coordinate.
@@ -782,6 +782,17 @@ pub(crate) fn add_drivetrain_scene(sim: &CarDrivetrainSim, scene: &mut Scene3D) 
     let time = gear::safe_time(sim.time);
     let layout = sim.layout;
     let turning = sim.turning;
+    // Contact shadows where the four tyres touch the road (z = 0).
+    for axle_x in [FRONT_AXLE_X, REAR_AXLE_X] {
+        for side in WheelSide::ALL {
+            scene.shadows.push(Shadow {
+                center: Vec3::new(axle_x, side.sign() * TRACK_HALF, 0.0),
+                radius_x: 0.8,
+                radius_y: 0.55,
+                alpha: 90,
+            });
+        }
+    }
     push_chassis(scene);
     push_engine(scene, time);
     push_gearbox(scene, time);
@@ -1477,5 +1488,33 @@ mod tests {
         let mut zero = sim_for(Layout::Fwd, true);
         zero.time = 0.0;
         assert_eq!(scene_of(&a), scene_of(&zero));
+    }
+
+    #[test]
+    fn each_tyre_has_a_ground_contact_shadow() {
+        for layout in [Layout::Fwd, Layout::Rwd, Layout::Awd] {
+            let scene = scene_of(&sim_for(layout, false));
+            assert_eq!(scene.shadows.len(), 4, "{layout:?}");
+            let mut spots: Vec<(f32, f32)> = scene
+                .shadows
+                .iter()
+                .map(|shadow| (shadow.center.x, shadow.center.y))
+                .collect();
+            spots.sort_by(|a, b| a.partial_cmp(b).expect("finite shadow centers"));
+            assert_eq!(
+                spots,
+                vec![
+                    (REAR_AXLE_X, -TRACK_HALF),
+                    (REAR_AXLE_X, TRACK_HALF),
+                    (FRONT_AXLE_X, -TRACK_HALF),
+                    (FRONT_AXLE_X, TRACK_HALF),
+                ]
+            );
+            for shadow in &scene.shadows {
+                assert_eq!(shadow.center.z, 0.0);
+                assert_eq!(shadow.alpha, 90);
+                assert!(shadow.radius_x > 0.0 && shadow.radius_y > 0.0);
+            }
+        }
     }
 }

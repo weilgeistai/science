@@ -742,4 +742,37 @@ mod tests {
         }
         assert_valid(&sim);
     }
+
+    #[test]
+    fn bottles_have_translucent_glass_walls_and_ground_shadows() {
+        use crate::mixtures::{
+            COLOR_GLASS_BOTTOM, COLOR_GLASS_WALL, GLASS_SIDES, LEFT_X, RIGHT_X, SHADOW_ALPHA,
+        };
+        let sim = make_sim(5);
+        let scene = sim.output().scene;
+        assert_eq!(
+            scene
+                .unlit_polygons
+                .iter()
+                .filter(|poly| poly.color == COLOR_GLASS_WALL)
+                .count(),
+            GLASS_SIDES * 2
+        );
+        assert_eq!(
+            scene
+                .unlit_polygons
+                .iter()
+                .filter(|poly| poly.color == COLOR_GLASS_BOTTOM)
+                .count(),
+            2
+        );
+        assert_eq!(scene.shadows.len(), 2);
+        assert!((scene.shadows[0].center.x - LEFT_X).abs() < 1e-4);
+        assert!((scene.shadows[1].center.x - RIGHT_X).abs() < 1e-4);
+        for shadow in &scene.shadows {
+            assert_eq!(shadow.alpha, SHADOW_ALPHA);
+            assert!(shadow.radius_x > crate::mixtures::BOTTLE_RADIUS);
+            assert_eq!(shadow.center.z, 0.0);
+        }
+    }
 }

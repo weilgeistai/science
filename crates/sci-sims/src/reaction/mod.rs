@@ -14,8 +14,8 @@ use std::collections::VecDeque;
 
 use sci_core::{
     ActionSpec, CameraPreset, Chart, InsetScene, Label, Line, ParamSet, ParamSpec, Polygon,
-    Readout, ReferenceLine, Rgba, Scene3D, Series, SimError, SimMetadata, SimOutput, SimRng,
-    Simulation, Sphere, Subject, Vec3,
+    Readout, ReferenceLine, Rgba, Scene3D, Series, Shadow, SimError, SimMetadata, SimOutput,
+    SimRng, Simulation, Sphere, Subject, Vec3,
 };
 
 use crate::SimDescriptor;
@@ -101,6 +101,18 @@ const COLOR_LIQUID: Rgba = Rgba::with_alpha(250, 240, 200, 130);
 const COLOR_LIQUID_SIDE: Rgba = Rgba::with_alpha(250, 240, 200, 36);
 const COLOR_SPOON: Rgba = Rgba::rgb(203, 213, 225);
 const COLOR_GLASS: Rgba = Rgba::rgb(148, 197, 231);
+/// Translucent glass side-wall tint (unlit polygon channel).
+const COLOR_GLASS_WALL: Rgba = Rgba::with_alpha(148, 197, 231, 22);
+/// Translucent shoulder collar tint.
+const COLOR_GLASS_SHOULDER: Rgba = Rgba::with_alpha(148, 197, 231, 16);
+/// Translucent glass bottom-disc tint.
+const COLOR_GLASS_BOTTOM: Rgba = Rgba::with_alpha(148, 197, 231, 38);
+/// Number of quads forming the translucent bottle wall.
+const GLASS_SIDES: usize = 16;
+/// Number of corners of the translucent bottle bottom disc.
+const GLASS_BOTTOM_SEGMENTS: usize = 20;
+/// Contact-shadow opacity under the bottle.
+const SHADOW_ALPHA: u8 = 90;
 const COLOR_BALLOON_FILL: Rgba = Rgba::with_alpha(252, 165, 165, 200);
 const COLOR_LABEL: Rgba = Rgba::rgb(241, 245, 249);
 /// Color of the powder waiting in the spoon.
@@ -534,6 +546,41 @@ impl BalloonReactionSim {
                 dashed: false,
             });
         }
+        // Translucent glass body wall, shoulder collar and bottom disc (unlit
+        // polygon channel) so the bottle reads as glass, not a wireframe cage.
+        let identity = |point: Vec3| point;
+        let body = crate::glass::GlassCylinder {
+            center_x: 0.0,
+            center_y: 0.0,
+            radius: BOTTLE_HALF_W,
+            z_bottom: 0.0,
+            z_top: BOTTLE_BODY_TOP,
+            sides: GLASS_SIDES,
+        };
+        crate::glass::push_glass_wall(scene, &identity, &body, COLOR_GLASS_WALL);
+        let shoulder = crate::glass::GlassFrustum {
+            center_x: 0.0,
+            center_y: 0.0,
+            r_bottom: BOTTLE_HALF_W,
+            z_bottom: BOTTLE_BODY_TOP,
+            r_top: NECK_HALF_W,
+            z_top: NECK_TOP_Z,
+            sides: GLASS_SIDES,
+        };
+        crate::glass::push_glass_frustum(scene, &identity, &shoulder, COLOR_GLASS_SHOULDER);
+        crate::glass::push_glass_bottom(
+            scene,
+            &identity,
+            &body,
+            GLASS_BOTTOM_SEGMENTS,
+            COLOR_GLASS_BOTTOM,
+        );
+        scene.shadows.push(Shadow {
+            center: Vec3::new(0.0, 0.0, 0.0),
+            radius_x: BOTTLE_HALF_W * 1.02,
+            radius_y: BOTTLE_HALF_W * 1.02,
+            alpha: SHADOW_ALPHA,
+        });
 
         // The acid solution once poured: a 3D column of liquid with a round
         // surface and twelve translucent side walls.
@@ -2170,5 +2217,40 @@ mod tests {
         );
         let sim = (catalog[index].factory)();
         assert_eq!(sim.metadata(), catalog[index].metadata);
+    }
+
+    #[test]
+    fn bottle_has_translucent_glass_walls_and_ground_shadow() {
+        let sim = BalloonReactionSim::new();
+        let scene = sim.output().scene;
+        assert_eq!(
+            scene
+                .unlit_polygons
+                .iter()
+                .filter(|poly| poly.color == COLOR_GLASS_WALL)
+                .count(),
+            GLASS_SIDES,
+            "translucent glass body wall quads"
+        );
+        assert_eq!(
+            scene
+                .unlit_polygons
+                .iter()
+                .filter(|poly| poly.color == COLOR_GLASS_SHOULDER)
+                .count(),
+            GLASS_SIDES,
+            "translucent shoulder collar quads"
+        );
+        assert!(
+            scene
+                .unlit_polygons
+                .iter()
+                .any(|poly| poly.color == COLOR_GLASS_BOTTOM)
+        );
+        assert_eq!(scene.shadows.len(), 1);
+        let shadow = scene.shadows[0];
+        assert_eq!(shadow.center, Vec3::new(0.0, 0.0, 0.0));
+        assert!((shadow.radius_x - BOTTLE_HALF_W * 1.02).abs() < 1e-4);
+        assert_eq!(shadow.alpha, SHADOW_ALPHA);
     }
 }

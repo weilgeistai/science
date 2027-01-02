@@ -8,7 +8,7 @@
 //! stays centered at x = 0 while the ground/ruler/barrier scroll left by
 //! `distance`.
 
-use sci_core::{Label, Line, Polygon, Rgba, Scene3D, Sphere, Vec3};
+use sci_core::{Label, Line, Polygon, Rgba, Scene3D, Shadow, Sphere, Vec3};
 
 use crate::reaction::molecules::{
     COLOR_SODIUM, RADIUS_NA, push_citric_acid, push_co2, push_equation, push_legend_scaled,
@@ -109,6 +109,12 @@ const COLOR_TIRE: Rgba = Rgba::rgb(38, 42, 48);
 const COLOR_HUB: Rgba = Rgba::rgb(241, 245, 249);
 const COLOR_SPOKE: Rgba = Rgba::rgb(241, 245, 249);
 const COLOR_GLASS: Rgba = Rgba::rgb(148, 197, 231);
+/// Translucent glass body tint (unlit polygon channel).
+const COLOR_GLASS_BODY: Rgba = Rgba::with_alpha(148, 197, 231, 22);
+/// Translucent glass neck tint (unlit polygon channel).
+const COLOR_GLASS_NECK: Rgba = Rgba::with_alpha(148, 197, 231, 18);
+/// Contact-shadow opacity under the cart.
+const SHADOW_ALPHA: u8 = 90;
 const COLOR_LIQUID: Rgba = Rgba::with_alpha(250, 240, 200, 130);
 const COLOR_LIQUID_SURFACE: Rgba = Rgba::rgb(148, 197, 231);
 
@@ -134,6 +140,14 @@ pub(crate) fn add_scene(sim: &CartSim, scene: &mut Scene3D) {
     add_barrier(scene, distance);
     add_cart(scene, distance);
     add_bottle(scene);
+    // Contact shadow under the cart (it stays centred at x = 0 while the
+    // ground and ruler scroll past).
+    scene.shadows.push(Shadow {
+        center: Vec3::new(0.0, 0.0, 0.0),
+        radius_x: CART_FRAME_HALF_WIDTH + 0.4,
+        radius_y: 1.9,
+        alpha: SHADOW_ALPHA,
+    });
     if sim.acid_present {
         add_liquid(scene);
     }
@@ -264,6 +278,52 @@ fn add_bottle(scene: &mut Scene3D) {
     let cz = BOTTLE_CENTER_Z;
     let top = cz + BOTTLE_RADIUS;
     let bottom = cz - BOTTLE_RADIUS;
+
+    // Translucent glass body silhouette (unlit polygon channel): straight top
+    // and bottom walls closed by the two semicircular end caps, plus a
+    // translucent neck quad. Drawn behind the outline lines so the bottle
+    // reads as glass rather than a bare wireframe capsule.
+    let mut body = vec![
+        Vec3::new(-BOTTLE_CAP_CENTER_X, 0.0, top),
+        Vec3::new(BOTTLE_CAP_CENTER_X, 0.0, top),
+    ];
+    for i in 1..BOTTLE_ARC_SEGMENTS {
+        let angle = std::f32::consts::FRAC_PI_2
+            - std::f32::consts::PI * i as f32 / BOTTLE_ARC_SEGMENTS as f32;
+        body.push(Vec3::new(
+            BOTTLE_CAP_CENTER_X + BOTTLE_RADIUS * angle.cos(),
+            0.0,
+            cz + BOTTLE_RADIUS * angle.sin(),
+        ));
+    }
+    body.push(Vec3::new(BOTTLE_CAP_CENTER_X, 0.0, bottom));
+    body.push(Vec3::new(-BOTTLE_CAP_CENTER_X, 0.0, bottom));
+    for i in 1..BOTTLE_ARC_SEGMENTS {
+        let angle = -std::f32::consts::FRAC_PI_2
+            - std::f32::consts::PI * i as f32 / BOTTLE_ARC_SEGMENTS as f32;
+        body.push(Vec3::new(
+            -BOTTLE_CAP_CENTER_X + BOTTLE_RADIUS * angle.cos(),
+            0.0,
+            cz + BOTTLE_RADIUS * angle.sin(),
+        ));
+    }
+    scene.unlit_polygons.push(Polygon {
+        corners: body,
+        color: COLOR_GLASS_BODY,
+    });
+    let shoulder_x = -BOTTLE_CAP_CENTER_X
+        - (BOTTLE_RADIUS * BOTTLE_RADIUS - NECK_HALF_HEIGHT * NECK_HALF_HEIGHT).sqrt();
+    let neck_top = MOUTH_POS.z + NECK_HALF_HEIGHT;
+    let neck_bottom = MOUTH_POS.z - NECK_HALF_HEIGHT;
+    scene.unlit_polygons.push(Polygon {
+        corners: vec![
+            Vec3::new(shoulder_x, 0.0, neck_top),
+            Vec3::new(MOUTH_POS.x, 0.0, neck_top),
+            Vec3::new(MOUTH_POS.x, 0.0, neck_bottom),
+            Vec3::new(shoulder_x, 0.0, neck_bottom),
+        ],
+        color: COLOR_GLASS_NECK,
+    });
 
     // Straight top and bottom walls of the body.
     push_glass_segment(
@@ -1252,5 +1312,29 @@ mod tests {
         for pos in after_water.iter().chain(after_ions.iter()) {
             assert!(in_bottle(*pos), "drifted molecule left the bottle: {pos:?}");
         }
+    }
+
+    #[test]
+    fn cart_has_contact_shadow_and_translucent_glass_bottle() {
+        let sim = CartSim::new();
+        let scene = sim.output().scene;
+        assert_eq!(scene.shadows.len(), 1);
+        let shadow = scene.shadows[0];
+        assert_eq!(shadow.center, Vec3::new(0.0, 0.0, 0.0));
+        assert!((shadow.radius_x - (CART_FRAME_HALF_WIDTH + 0.4)).abs() < 1e-4);
+        assert_eq!(shadow.alpha, SHADOW_ALPHA);
+        let body = scene
+            .unlit_polygons
+            .iter()
+            .find(|poly| poly.color == COLOR_GLASS_BODY)
+            .expect("translucent glass body silhouette");
+        assert!(body.corners.len() >= 12);
+        assert!(body.corners.iter().all(|corner| corner.y == 0.0));
+        assert!(
+            scene
+                .unlit_polygons
+                .iter()
+                .any(|poly| poly.color == COLOR_GLASS_NECK && poly.corners.len() == 4)
+        );
     }
 }

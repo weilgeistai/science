@@ -16,8 +16,8 @@ pub use solids::{ALL_KINDS, SolidKind};
 use crate::SimDescriptor;
 
 use sci_core::{
-    ActionSpec, CameraPreset, Label, Line, ParamSet, Polygon, Readout, Rgba, Scene3D, SimError,
-    SimMetadata, SimOutput, Simulation, Subject, Vec3,
+    ActionSpec, CameraPreset, Label, Line, ParamSet, Polygon, Readout, Rgba, Scene3D, Shadow,
+    SimError, SimMetadata, SimOutput, Simulation, Subject, Vec3,
 };
 
 use solids::{ConeNet, CylinderNet, PolyNet};
@@ -491,6 +491,12 @@ impl Simulation for NetSim {
             Model::Cone(cone) => self.emit_cone(cone, &mut scene),
             Model::Sphere(sphere) => self.emit_sphere(sphere, &mut scene),
         }
+        // Contact shadow under the solid / flat net resting on the floor:
+        // a soft ground ellipse covering the XY bounding box of the emitted
+        // geometry.
+        if let Some(shadow) = floor_shadow(&scene.polygons) {
+            scene.shadows.push(shadow);
+        }
         // 文字避让：名称标签在所有形状扫掠范围之上，「展开图」标签在展开图之外。
         scene.labels.push(Label {
             at: Vec3::new(0.0, 0.0, self.title_z),
@@ -563,6 +569,38 @@ impl Simulation for NetSim {
         }
         Err(SimError::UnknownAction(id.to_owned()))
     }
+}
+
+/// Builds the ground contact shadow from the XY bounding box of `polygons`.
+///
+/// Returns `None` when there is no finite geometry (so non-finite inputs can
+/// never leak into the shadow).
+fn floor_shadow(polygons: &[Polygon]) -> Option<Shadow> {
+    let mut min_x = f32::INFINITY;
+    let mut max_x = f32::NEG_INFINITY;
+    let mut min_y = f32::INFINITY;
+    let mut max_y = f32::NEG_INFINITY;
+    for polygon in polygons {
+        for corner in &polygon.corners {
+            if corner.x.is_finite() && corner.y.is_finite() {
+                min_x = min_x.min(corner.x);
+                max_x = max_x.max(corner.x);
+                min_y = min_y.min(corner.y);
+                max_y = max_y.max(corner.y);
+            }
+        }
+    }
+    if !(min_x.is_finite() && max_x.is_finite() && min_y.is_finite() && max_y.is_finite()) {
+        return None;
+    }
+    let radius_x = ((max_x - min_x) * 0.5 * 1.05).max(0.4);
+    let radius_y = ((max_y - min_y) * 0.5 * 1.05).max(0.4);
+    Some(Shadow {
+        center: Vec3::new((min_x + max_x) * 0.5, (min_y + max_y) * 0.5, 0.0),
+        radius_x,
+        radius_y,
+        alpha: 90,
+    })
 }
 
 const ACTIONS: [ActionSpec; 8] = [
@@ -1090,5 +1128,46 @@ mod tests {
             .map(|c| c.x)
             .fold(f32::MIN, f32::max);
         max_x - min_x
+    }
+
+    #[test]
+    fn every_solid_and_net_has_a_finite_floor_contact_shadow() {
+        let mut sim = make_sim();
+        for kind in ALL_KINDS {
+            sim.trigger_action(kind.id()).unwrap();
+            let folded = sim.output().scene;
+            assert_eq!(folded.shadows.len(), 1, "{kind:?} folded");
+            let shadow = folded.shadows[0];
+            assert!(shadow.center.is_finite());
+            assert!(shadow.radius_x.is_finite() && shadow.radius_x >= 0.4);
+            assert!(shadow.radius_y.is_finite() && shadow.radius_y >= 0.4);
+            assert_eq!(shadow.center.z, 0.0);
+            assert_eq!(shadow.alpha, 90);
+            // The shadow covers the XY extent of the emitted polygons.
+            let min_x = folded
+                .polygons
+                .iter()
+                .flat_map(|p| p.corners.iter())
+                .map(|c| c.x)
+                .fold(f32::INFINITY, f32::min);
+            let max_x = folded
+                .polygons
+                .iter()
+                .flat_map(|p| p.corners.iter())
+                .map(|c| c.x)
+                .fold(f32::NEG_INFINITY, f32::max);
+            assert!((shadow.center.x - (min_x + max_x) * 0.5).abs() < 1e-4);
+            assert!((shadow.radius_x - (max_x - min_x) * 0.525).abs() < 0.05);
+
+            // Flat nets also keep a single finite shadow.
+            run(&mut sim, 2.0);
+            let flat = sim.output().scene;
+            assert_eq!(flat.shadows.len(), 1, "{kind:?} unfolded");
+            assert!(flat.shadows[0].center.is_finite());
+            assert!(flat.shadows[0].radius_x.is_finite());
+            // Re-fold for the next solid.
+            sim.trigger_action("unfold_toggle").unwrap();
+            run(&mut sim, 2.0);
+        }
     }
 }

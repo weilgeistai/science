@@ -12,7 +12,8 @@ use std::collections::VecDeque;
 
 use sci_core::{
     Chart, Histogram, HistogramBin, InsetScene, Line, ParamSet, ParamSpec, Readout, ReferenceLine,
-    Rgba, Scene3D, Series, SimMetadata, SimOutput, SimRng, Simulation, Sphere, Subject, Vec3,
+    Rgba, Scene3D, Series, Shadow, SimMetadata, SimOutput, SimRng, Simulation, Sphere, Subject,
+    Vec3,
 };
 
 use super::lattice::{
@@ -43,6 +44,16 @@ const COLOR_HYDROGEN: Rgba = Rgba::rgb(241, 245, 249);
 const COLOR_BOND: Rgba = Rgba::rgb(203, 213, 225);
 const COLOR_BEAKER: Rgba = Rgba::with_alpha(148, 197, 255, 150);
 const COLOR_LID: Rgba = Rgba::with_alpha(203, 213, 225, 130);
+/// Translucent glass side wall tint (unlit polygon channel).
+const COLOR_GLASS_WALL: Rgba = Rgba::with_alpha(148, 197, 255, 24);
+/// Translucent glass bottom disc tint.
+const COLOR_GLASS_BOTTOM: Rgba = Rgba::with_alpha(148, 197, 255, 40);
+/// Contact-shadow opacity under the beaker.
+const SHADOW_ALPHA: u8 = 90;
+/// Number of quads forming the glass side wall.
+const GLASS_SIDES: usize = 24;
+/// Number of corners of the glass bottom disc.
+const GLASS_BOTTOM_SEGMENTS: usize = 32;
 const COLOR_CHART_LINE: Rgba = Rgba::rgb(251, 146, 60);
 const COLOR_REF_LINE: Rgba = Rgba::with_alpha(125, 211, 252, 200);
 // Heat-source visuals below the beaker (drawn with lines only, no atom-like spheres).
@@ -1026,6 +1037,13 @@ impl Simulation for WaterSim {
         let mut scene = Scene3D::default();
         let transform = |point: Vec3| self.local_to_world(point);
         add_beaker(&mut scene, &transform);
+        add_glass_walls(&mut scene, &transform);
+        scene.shadows.push(Shadow {
+            center: Vec3::new(0.0, 0.0, 0.0),
+            radius_x: BEAKER_RADIUS * 1.02,
+            radius_y: BEAKER_RADIUS * 1.02,
+            alpha: SHADOW_ALPHA,
+        });
         self.add_heat_source(&mut scene, &transform);
 
         for mol in &self.molecules {
@@ -1518,6 +1536,28 @@ fn add_beaker(scene: &mut Scene3D, transform: &impl Fn(Vec3) -> Vec3) {
             dashed: false,
         });
     }
+}
+
+/// Translucent glass side wall + bottom disc on the unlit polygon channel so
+/// the beaker reads as glass instead of a wireframe cage; the outline lines
+/// from [`add_beaker`] stay on top as the crisp rim.
+fn add_glass_walls(scene: &mut Scene3D, transform: &impl Fn(Vec3) -> Vec3) {
+    let beaker = crate::glass::GlassCylinder {
+        center_x: 0.0,
+        center_y: 0.0,
+        radius: BEAKER_RADIUS,
+        z_bottom: 0.0,
+        z_top: BEAKER_HEIGHT,
+        sides: GLASS_SIDES,
+    };
+    crate::glass::push_glass_wall(scene, transform, &beaker, COLOR_GLASS_WALL);
+    crate::glass::push_glass_bottom(
+        scene,
+        transform,
+        &beaker,
+        GLASS_BOTTOM_SEGMENTS,
+        COLOR_GLASS_BOTTOM,
+    );
 }
 
 fn push_ring(scene: &mut Scene3D, z: f32, color: Rgba, transform: &impl Fn(Vec3) -> Vec3) {
@@ -2658,5 +2698,32 @@ mod tests {
             rendered_mean_z < 30.0,
             "upside-down ice should render low in world space: {rendered_mean_z}"
         );
+    }
+
+    #[test]
+    fn beaker_has_translucent_glass_walls_and_ground_shadow() {
+        let sim = make_sim(7);
+        let output = sim.output();
+        let walls = output
+            .scene
+            .unlit_polygons
+            .iter()
+            .filter(|poly| poly.color == COLOR_GLASS_WALL)
+            .count();
+        assert_eq!(walls, GLASS_SIDES, "translucent glass side wall quads");
+        let bottom = output
+            .scene
+            .unlit_polygons
+            .iter()
+            .find(|poly| poly.color == COLOR_GLASS_BOTTOM)
+            .expect("translucent glass bottom disc");
+        assert_eq!(bottom.corners.len(), GLASS_BOTTOM_SEGMENTS);
+        assert!(bottom.corners.iter().all(|corner| corner.z.abs() < 1e-4));
+        assert_eq!(output.scene.shadows.len(), 1);
+        let shadow = output.scene.shadows[0];
+        assert_eq!(shadow.center, Vec3::new(0.0, 0.0, 0.0));
+        assert!((shadow.radius_x - BEAKER_RADIUS * 1.02).abs() < 1e-4);
+        assert!((shadow.radius_y - BEAKER_RADIUS * 1.02).abs() < 1e-4);
+        assert_eq!(shadow.alpha, SHADOW_ALPHA);
     }
 }

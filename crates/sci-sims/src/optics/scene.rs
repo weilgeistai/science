@@ -2,7 +2,7 @@
 //! object, eye behind the eyepiece, Z-shaped glass tube, two parallel plane
 //! mirrors, the law-of-reflection normal and the traced light ray.
 
-use sci_core::{Label, Line, Polygon, Rgba, Scene3D, Sphere, Vec3};
+use sci_core::{Label, Line, Polygon, Rgba, Scene3D, Shadow, Sphere, Vec3};
 
 use super::{
     EYE_X, EYE_Z, LOWER_MIRROR_X, LOWER_MIRROR_Z, MIRROR_HALF_LENGTH, OBJECT_X, OBJECT_Z,
@@ -82,6 +82,13 @@ pub(crate) fn add_scene(sim: &PeriscopeSim, scene: &mut Scene3D) {
     let trace = ray_trace(theta_deg);
     add_ground(scene);
     add_wall(scene);
+    // Contact shadow under the brick wall standing on the ground (z = 0).
+    scene.shadows.push(Shadow {
+        center: Vec3::new((WALL_X_MIN + WALL_X_MAX) * 0.5, 0.0, 0.0),
+        radius_x: (WALL_X_MAX - WALL_X_MIN) * 0.5 + 0.6,
+        radius_y: 1.8,
+        alpha: 90,
+    });
     add_object(scene);
     add_eye(scene);
     add_tube(scene);
@@ -853,5 +860,18 @@ mod tests {
                 assert_scene_finite(&inset.scene);
             }
         }
+    }
+
+    #[test]
+    fn brick_wall_has_ground_contact_shadow() {
+        let scene = sim_at(45.0, 0.0).output().scene;
+        assert_eq!(scene.shadows.len(), 1);
+        let shadow = scene.shadows[0];
+        assert_eq!(
+            shadow.center,
+            Vec3::new((WALL_X_MIN + WALL_X_MAX) * 0.5, 0.0, 0.0)
+        );
+        assert!((shadow.radius_x - ((WALL_X_MAX - WALL_X_MIN) * 0.5 + 0.6)).abs() < 1e-4);
+        assert_eq!(shadow.alpha, 90);
     }
 }

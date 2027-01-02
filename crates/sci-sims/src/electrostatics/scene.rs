@@ -1,7 +1,7 @@
 //! Main xz-plane scene of static electricity: table, rod, cloth, electron
 //! transfer animation, charge signs, and paper scraps attracted to the rod.
 
-use sci_core::{Label, Line, Polygon, Rgba, Scene3D, Sphere, Vec3};
+use sci_core::{Label, Line, Polygon, Rgba, Scene3D, Shadow, Sphere, Vec3};
 
 use super::{ELECTRONS_PER_RUB, RUB_SECS, StaticElectricitySim};
 
@@ -191,6 +191,13 @@ fn add_rod(sim: &StaticElectricitySim, scene: &mut Scene3D) {
         corners: rounded_rect_points(ROD_CX, ROD_CZ, ROD_HALF_LEN, ROD_HALF_H, ROD_CORNER),
         color,
     });
+    // Soft shadow on the table below the floating rod (fades with height).
+    scene.shadows.push(Shadow {
+        center: Vec3::new(ROD_CX, 0.0, ROD_CZ),
+        radius_x: ROD_HALF_LEN + 0.3,
+        radius_y: ROD_HALF_H + 0.2,
+        alpha: 90,
+    });
     scene.labels.push(Label {
         at: Vec3::new(ROD_CX, 0.0, ROD_LABEL_Z),
         text: label,
@@ -215,6 +222,13 @@ fn add_cloth(sim: &StaticElectricitySim, cloth_x: f32, scene: &mut Scene3D) {
             CLOTH_CORNER,
         ),
         color,
+    });
+    // Soft shadow on the table below the floating cloth (fades with height).
+    scene.shadows.push(Shadow {
+        center: Vec3::new(cloth_x, 0.0, CLOTH_REST_Z),
+        radius_x: CLOTH_HALF_W + 0.25,
+        radius_y: CLOTH_HALF_H + 0.2,
+        alpha: 90,
     });
     scene.labels.push(Label {
         at: Vec3::new(cloth_x, 0.0, CLOTH_LABEL_Z),
@@ -352,6 +366,14 @@ fn add_paper(sim: &StaticElectricitySim, scene: &mut Scene3D) {
         scene.polygons.push(Polygon {
             corners,
             color: COLOR_PAPER_FILL,
+        });
+        // Contact shadow on the table under each scrap; when the charged rod
+        // lifts a scrap the shadow fades and shrinks with its height.
+        scene.shadows.push(Shadow {
+            center: Vec3::new(cx, 0.0, cz),
+            radius_x: PAPER_HALF_W * 1.25,
+            radius_y: PAPER_HALF_H * 1.1,
+            alpha: 90,
         });
     }
     scene.labels.push(Label {
@@ -763,5 +785,52 @@ mod tests {
                 sim.trigger_action("rub").unwrap();
             }
         }
+    }
+
+    #[test]
+    fn rod_cloth_and_paper_scraps_cast_table_shadows() {
+        let mut sim = StaticElectricitySim::new();
+        let scene = sim.output().scene;
+        // One rod shadow + one cloth shadow + six paper scraps.
+        assert_eq!(scene.shadows.len(), 1 + 1 + sim.paper_rest.len());
+        assert!(
+            scene
+                .shadows
+                .iter()
+                .any(|shadow| (shadow.center.x - ROD_CX).abs() < 1e-4
+                    && (shadow.center.z - ROD_CZ).abs() < 1e-4)
+        );
+        assert!(scene.shadows.iter().all(|shadow| shadow.center.z >= 0.0));
+        assert!(scene.shadows.iter().all(|shadow| shadow.alpha == 90));
+
+        // Charging and testing the paper lifts the scraps: their shadows stay
+        // on the ground plane (z = 0) and rise with the scraps.
+        let max_paper_shadow_z = |scene: &Scene3D| {
+            scene
+                .shadows
+                .iter()
+                .filter(|shadow| shadow.radius_x < 1.0 && shadow.radius_y < 0.5)
+                .map(|shadow| shadow.center.z)
+                .fold(0.0_f32, f32::max)
+        };
+        let max_paper_shadow_z_before = max_paper_shadow_z(&scene);
+        sim.trigger_action("rub").unwrap();
+        advance(&mut sim, 1.0);
+        sim.trigger_action("test_paper").unwrap();
+        advance(&mut sim, 1.0);
+        let lifted = sim.output().scene;
+        let max_paper_shadow_z_after = max_paper_shadow_z(&lifted);
+        assert!(
+            max_paper_shadow_z_after > max_paper_shadow_z_before + 1.0,
+            "paper shadows follow the lifted scraps: {max_paper_shadow_z_before} -> {max_paper_shadow_z_after}"
+        );
+        // Shadow geometry stays on the ground plane because the renderer
+        // projects every ellipse onto z = 0 using center.z only as height.
+        assert!(
+            lifted
+                .shadows
+                .iter()
+                .all(|shadow| shadow.center.is_finite())
+        );
     }
 }

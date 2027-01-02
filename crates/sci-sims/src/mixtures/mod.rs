@@ -17,7 +17,7 @@ pub mod sim;
 
 pub use sim::MixturesSim;
 
-use sci_core::{Rgba, Scene3D, SimRng, Sphere, Vec3};
+use sci_core::{Rgba, Scene3D, Shadow, SimRng, Sphere, Vec3};
 
 use crate::SimDescriptor;
 
@@ -86,6 +86,16 @@ pub const COLOR_BOTTLE: Rgba = Rgba::with_alpha(148, 197, 255, 150);
 pub const COLOR_BOTTLE_LID: Rgba = Rgba::with_alpha(203, 213, 225, 130);
 /// Glass line width, Å.
 pub const BOTTLE_LINE_WIDTH: f32 = 0.16;
+/// Translucent glass side-wall tint (unlit polygon channel).
+pub const COLOR_GLASS_WALL: Rgba = Rgba::with_alpha(148, 197, 255, 24);
+/// Translucent glass bottom-disc tint.
+pub const COLOR_GLASS_BOTTOM: Rgba = Rgba::with_alpha(148, 197, 255, 40);
+/// Number of quads forming the translucent bottle wall.
+const GLASS_SIDES: usize = 20;
+/// Number of corners of the translucent bottle bottom disc.
+const GLASS_BOTTOM_SEGMENTS: usize = 24;
+/// Contact-shadow opacity under each bottle.
+const SHADOW_ALPHA: u8 = 90;
 
 // Motion tuning.
 /// Downward acceleration for water and ions, Å/s².
@@ -287,6 +297,31 @@ pub(super) fn add_bottle(scene: &mut Scene3D, center_x: f32) {
             dashed: false,
         });
     }
+    // Translucent glass side wall + bottom disc (unlit polygon channel) so the
+    // bottle reads as glass instead of a bare wireframe cage.
+    let identity = |point: Vec3| point;
+    let cylinder = crate::glass::GlassCylinder {
+        center_x,
+        center_y: 0.0,
+        radius: BOTTLE_RADIUS,
+        z_bottom: 0.0,
+        z_top: BOTTLE_HEIGHT,
+        sides: GLASS_SIDES,
+    };
+    crate::glass::push_glass_wall(scene, &identity, &cylinder, COLOR_GLASS_WALL);
+    crate::glass::push_glass_bottom(
+        scene,
+        &identity,
+        &cylinder,
+        GLASS_BOTTOM_SEGMENTS,
+        COLOR_GLASS_BOTTOM,
+    );
+    scene.shadows.push(Shadow {
+        center: Vec3::new(center_x, 0.0, 0.0),
+        radius_x: BOTTLE_RADIUS * 1.02,
+        radius_y: BOTTLE_RADIUS * 1.02,
+        alpha: SHADOW_ALPHA,
+    });
 }
 
 fn push_ring(scene: &mut Scene3D, center_x: f32, z: f32, color: Rgba) {

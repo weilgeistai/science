@@ -14,8 +14,8 @@ use std::collections::VecDeque;
 
 use sci_core::{
     ActionSpec, CameraPreset, Chart, Label, Line, ParamSet, ParamSpec, Polygon, Readout,
-    ReferenceLine, Rgba, Scene3D, Series, SimError, SimMetadata, SimOutput, SimRng, Simulation,
-    Sphere, Subject, Vec3,
+    ReferenceLine, Rgba, Scene3D, Series, Shadow, SimError, SimMetadata, SimOutput, SimRng,
+    Simulation, Sphere, Subject, Vec3,
 };
 
 use crate::SimDescriptor;
@@ -310,6 +310,13 @@ impl FireDrillSim {
     /// Renders the fire-drill scene: board, spindle with its pressure cap,
     /// socket, growing dust pile, smoke, ember, tinder bundle and flame.
     fn add_scene(&self, scene: &mut Scene3D) {
+        // Contact shadow under the wooden board resting on the ground (z = 0).
+        scene.shadows.push(Shadow {
+            center: Vec3::new(0.0, 0.0, 0.0),
+            radius_x: BOARD_HALF_X * 1.05,
+            radius_y: BOARD_HALF_Y * 1.05,
+            alpha: 90,
+        });
         // Board: inset top face + four bevel trapezoids + four side faces.
         let (hx, hy, zt) = (BOARD_HALF_X, BOARD_HALF_Y, BOARD_TOP_Z);
         let ix = hx - BOARD_BEVEL;
@@ -2316,5 +2323,17 @@ mod tests {
         );
         let sim = (catalog[index].factory)();
         assert_eq!(sim.metadata(), catalog[index].metadata);
+    }
+
+    #[test]
+    fn board_has_ground_contact_shadow() {
+        let sim = FireDrillSim::new();
+        let out = sim.output();
+        assert_eq!(out.scene.shadows.len(), 1);
+        let shadow = out.scene.shadows[0];
+        assert_eq!(shadow.center, Vec3::new(0.0, 0.0, 0.0));
+        assert!((shadow.radius_x - BOARD_HALF_X * 1.05).abs() < 1e-4);
+        assert!((shadow.radius_y - BOARD_HALF_Y * 1.05).abs() < 1e-4);
+        assert_eq!(shadow.alpha, 90);
     }
 }

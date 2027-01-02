@@ -16,7 +16,8 @@ use std::f64::consts::{PI, TAU};
 use crate::SimDescriptor;
 use sci_core::{
     ActionSpec, CameraPreset, Chart, Label, Line, ParamSet, PointerPhase, Polygon, Readout, Rgba,
-    Scene3D, Series, SimError, SimMetadata, SimOutput, Simulation, SoundState, Subject, Tone, Vec3,
+    Scene3D, Series, Shadow, SimError, SimMetadata, SimOutput, Simulation, SoundState, Subject,
+    Tone, Vec3,
 };
 
 pub(crate) const METADATA: SimMetadata = SimMetadata {
@@ -860,6 +861,13 @@ impl PianoWaveSim {
     /// z = [`BLACK_TOP`]）按 2-3 分组夹在白键之间。正在响的键（手动或歌曲）
     /// 填 [`COLOR_KEY_ACTIVE`]；描边细线 [`COLOR_KEY_EDGE`]。
     fn add_scene(&self, scene: &mut Scene3D) {
+        // Soft contact shadow under the piano keyboard lying on the z = 0 plane.
+        scene.shadows.push(Shadow {
+            center: Vec3::new(0.0, WHITE_LEN * 0.5, 0.0),
+            radius_x: KEYBOARD_WIDTH * 0.5 + 1.2,
+            radius_y: WHITE_LEN * 0.5 + 1.2,
+            alpha: 70,
+        });
         let lit = self.lit_keys();
         let boxes = key_boxes();
         for key in 0..KEY_COUNT {
@@ -3505,5 +3513,17 @@ mod tests {
         assert_eq!(readout(&manual, "和弦"), "未识别");
         pointer_release(&mut manual);
         assert_eq!(readout(&manual, "和弦"), "—");
+    }
+
+    #[test]
+    fn keyboard_lies_on_a_soft_ground_shadow() {
+        let sim = PianoWaveSim::new();
+        let scene = sim.output().scene;
+        assert_eq!(scene.shadows.len(), 1);
+        let shadow = scene.shadows[0];
+        assert_eq!(shadow.center, Vec3::new(0.0, WHITE_LEN * 0.5, 0.0));
+        assert!((shadow.radius_x - (KEYBOARD_WIDTH * 0.5 + 1.2)).abs() < 1e-4);
+        assert!((shadow.radius_y - (WHITE_LEN * 0.5 + 1.2)).abs() < 1e-4);
+        assert_eq!(shadow.alpha, 70);
     }
 }
