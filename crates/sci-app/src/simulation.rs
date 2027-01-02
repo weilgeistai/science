@@ -2486,4 +2486,153 @@ mod tests {
         frame_output.textures_delta.clear();
         assert_ne!(readout(&session, "曲轴转角"), before);
     }
+
+    #[test]
+    fn car_drivetrain_screen_renders_headlessly_through_layouts() {
+        let ctx = egui::Context::default();
+        let catalog = sci_sims::catalog();
+        let descriptor = catalog
+            .iter()
+            .find(|d| d.metadata.id == "car_drivetrain")
+            .expect("car_drivetrain in catalog");
+        let mut session = SimSession::new(descriptor);
+        let preset = session
+            .runner
+            .sim()
+            .initial_view()
+            .expect("car_drivetrain initial view");
+        assert!((preset.yaw - 0.66).abs() < 1e-6);
+        assert!((preset.pitch - 0.52).abs() < 1e-6);
+        assert!((preset.distance - 38.0).abs() < 1e-6);
+        assert_eq!(preset.target, sci_core::Vec3::new(0.0, 0.0, 1.5));
+        // Camera3D clamps the preset distance to its minimum zoom (40).
+        assert!((session.view.camera.yaw - 0.66).abs() < 1e-3);
+        assert!((session.view.camera.pitch - 0.52).abs() < 1e-3);
+        assert!((session.view.camera.distance - 40.0).abs() < 1e-3);
+
+        let readout = |session: &SimSession, part: &str| {
+            session
+                .runner
+                .sim()
+                .output()
+                .readouts
+                .iter()
+                .find(|r| r.label.contains(part))
+                .map(|r| r.value.clone())
+                .expect("readout present")
+        };
+
+        // Default: AWD drives all four wheels through transfer case + rear diff.
+        let mut frame_output = ctx.run_ui(egui::RawInput::default(), |ui| {
+            let back = show(ui, &mut session, 1.0 / 60.0);
+            assert!(!back);
+        });
+        frame_output.textures_delta.clear();
+        assert!(readout(&session, "驱动布局").contains("四驱"));
+        assert!(readout(&session, "动力传递路线").contains("分动箱"));
+        assert!(readout(&session, "动力传递路线").contains("后差速器"));
+        assert!(readout(&session, "齿轮组合").contains("16:32"));
+        assert!(readout(&session, "齿轮组合").contains("8:20"));
+        assert!(readout(&session, "齿轮组合").contains("5:1"));
+        assert!(readout(&session, "转速与传动比").contains("300 rpm"));
+        assert_eq!(session.runner.sim().active_actions(), vec!["awd"]);
+        let output = session.runner.sim().output();
+        assert!(
+            output
+                .scene
+                .labels
+                .iter()
+                .any(|l| l.text == "分动箱 (transfer case)")
+        );
+        assert!(
+            output
+                .scene
+                .labels
+                .iter()
+                .any(|l| l.text == "后差速器 (rear differential)")
+        );
+        assert!(output.inset.is_some());
+
+        // FWD: rear wheels passive, no transfer case or driveshaft.
+        session
+            .runner
+            .sim_mut()
+            .trigger_action("fwd")
+            .expect("fwd action");
+        let mut frame_output = ctx.run_ui(egui::RawInput::default(), |ui| {
+            let back = show(ui, &mut session, 1.0 / 60.0);
+            assert!(!back);
+        });
+        frame_output.textures_delta.clear();
+        assert!(readout(&session, "驱动布局").contains("前驱"));
+        assert!(readout(&session, "动力传递路线").contains("后轮从动"));
+        assert_eq!(session.runner.sim().active_actions(), vec!["fwd"]);
+        let fwd_output = session.runner.sim().output();
+        assert!(
+            !fwd_output
+                .scene
+                .labels
+                .iter()
+                .any(|l| l.text == "分动箱 (transfer case)")
+        );
+        assert!(
+            !fwd_output
+                .scene
+                .labels
+                .iter()
+                .any(|l| l.text == "传动轴 (driveshaft)")
+        );
+        assert!(
+            fwd_output
+                .scene
+                .labels
+                .iter()
+                .any(|l| l.text == "从动轮 (passive)")
+        );
+
+        // RWD: driveshaft to rear axle, front wheels passive.
+        session
+            .runner
+            .sim_mut()
+            .trigger_action("rwd")
+            .expect("rwd action");
+        let mut frame_output = ctx.run_ui(egui::RawInput::default(), |ui| {
+            let back = show(ui, &mut session, 1.0 / 60.0);
+            assert!(!back);
+        });
+        frame_output.textures_delta.clear();
+        assert!(readout(&session, "驱动布局").contains("后驱"));
+        assert!(readout(&session, "动力传递路线").contains("前轮从动"));
+        assert_eq!(session.runner.sim().active_actions(), vec!["rwd"]);
+        let rwd_output = session.runner.sim().output();
+        assert!(
+            rwd_output
+                .scene
+                .labels
+                .iter()
+                .any(|l| l.text == "传动轴 (driveshaft)")
+        );
+        assert!(
+            !rwd_output
+                .scene
+                .labels
+                .iter()
+                .any(|l| l.text == "分动箱 (transfer case)")
+        );
+
+        // Turning shows the differential letting outer/inner wheels differ.
+        session
+            .runner
+            .sim_mut()
+            .trigger_action("turn")
+            .expect("turn action");
+        let mut frame_output = ctx.run_ui(egui::RawInput::default(), |ui| {
+            let back = show(ui, &mut session, 1.0 / 60.0);
+            assert!(!back);
+        });
+        frame_output.textures_delta.clear();
+        assert!(readout(&session, "转速与传动比").contains("360 rpm"));
+        assert!(readout(&session, "转速与传动比").contains("240 rpm"));
+        assert_eq!(session.runner.sim().active_actions(), vec!["rwd", "turn"]);
+    }
 }

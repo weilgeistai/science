@@ -16,6 +16,7 @@
 pub mod acoustics;
 pub mod atomic;
 pub mod biology;
+pub mod car_drivetrain;
 pub mod cart;
 pub mod circuits;
 pub mod combustion_engine;
@@ -67,6 +68,7 @@ pub fn catalog() -> Vec<SimDescriptor> {
         acoustics::descriptor(),
         tone_vs_noise::descriptor(),
         atomic::descriptor(),
+        car_drivetrain::descriptor(),
         optics::descriptor(),
         prism::descriptor(),
         space::descriptor(),
