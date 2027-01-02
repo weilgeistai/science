@@ -18,6 +18,7 @@ pub mod atomic;
 pub mod biology;
 pub mod cart;
 pub mod circuits;
+pub mod combustion_engine;
 pub mod earth;
 pub mod electrostatics;
 pub mod fire;
@@ -30,6 +31,7 @@ pub mod optics;
 pub mod prism;
 pub mod reaction;
 pub mod space;
+pub mod tone_vs_noise;
 pub mod water;
 
 use sci_core::{SimMetadata, Simulation};
@@ -51,6 +53,7 @@ pub fn catalog() -> Vec<SimDescriptor> {
     vec![
         water::descriptor(),
         fire::descriptor(),
+        combustion_engine::descriptor(),
         mixtures::descriptor(),
         reaction::descriptor(),
         metals::descriptor(),
@@ -62,6 +65,7 @@ pub fn catalog() -> Vec<SimDescriptor> {
         electrostatics::descriptor(),
         flow::descriptor(),
         acoustics::descriptor(),
+        tone_vs_noise::descriptor(),
         atomic::descriptor(),
         optics::descriptor(),
         prism::descriptor(),

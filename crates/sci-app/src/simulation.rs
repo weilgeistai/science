@@ -2301,4 +2301,189 @@ mod tests {
         frame_output.textures_delta.clear();
         assert!(readout(&session, "卢瑟福模型").contains("确定的圆形轨道"));
     }
+
+    #[test]
+    fn tone_vs_noise_screen_renders_headlessly_through_tones_and_noise() {
+        let ctx = egui::Context::default();
+        let catalog = sci_sims::catalog();
+        let descriptor = catalog
+            .iter()
+            .find(|d| d.metadata.id == "tone_vs_noise")
+            .expect("tone_vs_noise in catalog");
+        let mut session = SimSession::new(descriptor);
+        let preset = session
+            .runner
+            .sim()
+            .initial_view()
+            .expect("tone_vs_noise initial view");
+        assert!((preset.yaw - 0.35).abs() < 1e-6);
+        assert!((preset.pitch - 0.30).abs() < 1e-6);
+        assert!((preset.distance - 36.0).abs() < 1e-6);
+        assert_eq!(preset.target, sci_core::Vec3::new(0.0, 1.5, 0.8));
+        assert!((session.view.camera.distance - 40.0).abs() < 1e-3);
+
+        let readout = |session: &SimSession, part: &str| {
+            session
+                .runner
+                .sim()
+                .output()
+                .readouts
+                .iter()
+                .find(|r| r.label.contains(part))
+                .map(|r| r.value.clone())
+                .expect("readout present")
+        };
+
+        // Default: tuning fork is a musical tone with a definite pitch.
+        let mut frame_output = ctx.run_ui(egui::RawInput::default(), |ui| {
+            let back = show(ui, &mut session, 1.0 / 60.0);
+            assert!(!back);
+        });
+        frame_output.textures_delta.clear();
+        assert!(readout(&session, "当前例子").contains("音叉"));
+        assert!(readout(&session, "类别").contains("乐音"));
+        assert!(readout(&session, "波形特征").contains("周期性"));
+        let output = session.runner.sim().output();
+        assert!(output.chart.is_some());
+        assert!(output.histogram.is_some());
+        assert!(output.inset.is_some());
+        assert_eq!(session.runner.sim().active_actions(), vec!["tuning_fork"]);
+
+        // Switch to a noise example: classification and readouts flip.
+        session
+            .runner
+            .sim_mut()
+            .trigger_action("white_noise")
+            .expect("white_noise action");
+        let mut frame_output = ctx.run_ui(egui::RawInput::default(), |ui| {
+            let back = show(ui, &mut session, 1.0 / 60.0);
+            assert!(!back);
+        });
+        frame_output.textures_delta.clear();
+        assert!(readout(&session, "当前例子").contains("白噪声"));
+        assert!(readout(&session, "类别").contains("非乐音"));
+        assert!(readout(&session, "波形特征").contains("杂乱"));
+        assert_eq!(session.runner.sim().active_actions(), vec!["white_noise"]);
+
+        // Another tone and another noise render cleanly.
+        for id in ["violin", "thunder", "chalk", "glass"] {
+            session
+                .runner
+                .sim_mut()
+                .trigger_action(id)
+                .expect("example action");
+            let mut frame_output = ctx.run_ui(egui::RawInput::default(), |ui| {
+                let back = show(ui, &mut session, 1.0 / 60.0);
+                assert!(!back);
+            });
+            frame_output.textures_delta.clear();
+        }
+    }
+
+    #[test]
+    fn combustion_engine_screen_renders_headlessly_through_strokes() {
+        let ctx = egui::Context::default();
+        let catalog = sci_sims::catalog();
+        let descriptor = catalog
+            .iter()
+            .find(|d| d.metadata.id == "combustion_engine")
+            .expect("combustion_engine in catalog");
+        let mut session = SimSession::new(descriptor);
+        let preset = session
+            .runner
+            .sim()
+            .initial_view()
+            .expect("combustion_engine initial view");
+        assert!((preset.yaw - 0.4).abs() < 1e-6);
+        assert!((preset.pitch - 0.3).abs() < 1e-6);
+        assert!((preset.distance - 40.0).abs() < 1e-6);
+        assert_eq!(preset.target, sci_core::Vec3::new(0.6, 0.0, 4.7));
+
+        let readout = |session: &SimSession, part: &str| {
+            session
+                .runner
+                .sim()
+                .output()
+                .readouts
+                .iter()
+                .find(|r| r.label.contains(part))
+                .map(|r| r.value.clone())
+                .expect("readout present")
+        };
+
+        let mut frame_output = ctx.run_ui(egui::RawInput::default(), |ui| {
+            let back = show(ui, &mut session, 1.0 / 60.0);
+            assert!(!back);
+        });
+        frame_output.textures_delta.clear();
+        assert_eq!(readout(&session, "当前冲程"), "吸气冲程 (intake)");
+        assert!(readout(&session, "曲轴转角").contains("/ 720°"));
+        assert!(readout(&session, "气门状态").contains("进气门开"));
+        assert!(readout(&session, "能量转化").contains("混合气"));
+        assert!(readout(&session, "循环规律").contains("720°"));
+        let output = session.runner.sim().output();
+        assert!(output.chart.is_some());
+        assert!(output.inset.is_some());
+
+        // Jump to each stroke and check the readout + label.
+        for (id, name) in [
+            ("compression", "压缩冲程 (compression)"),
+            ("power", "做功冲程 (power)"),
+            ("exhaust", "排气冲程 (exhaust)"),
+            ("intake", "吸气冲程 (intake)"),
+        ] {
+            session
+                .runner
+                .sim_mut()
+                .trigger_action(id)
+                .expect("stroke action");
+            let mut frame_output = ctx.run_ui(egui::RawInput::default(), |ui| {
+                let back = show(ui, &mut session, 1.0 / 60.0);
+                assert!(!back);
+            });
+            frame_output.textures_delta.clear();
+            assert_eq!(readout(&session, "当前冲程"), name);
+            assert_eq!(session.runner.sim().active_actions(), vec![id]);
+        }
+
+        // Pause freezes the crank angle; resume advances it again.
+        session
+            .runner
+            .sim_mut()
+            .trigger_action("pause")
+            .expect("pause action");
+        let paused_label = session
+            .runner
+            .sim()
+            .actions()
+            .iter()
+            .find(|a| a.id == "pause")
+            .expect("pause action spec")
+            .label;
+        assert_eq!(paused_label, "继续动画 (play)");
+        let before = readout(&session, "曲轴转角");
+        for _ in 0..5 {
+            let mut frame_output = ctx.run_ui(egui::RawInput::default(), |ui| {
+                let back = show(ui, &mut session, 1.0 / 60.0);
+                assert!(!back);
+            });
+            frame_output.textures_delta.clear();
+        }
+        assert_eq!(readout(&session, "曲轴转角"), before);
+        assert_eq!(
+            session.runner.sim().active_actions(),
+            vec!["intake", "pause"]
+        );
+        session
+            .runner
+            .sim_mut()
+            .trigger_action("pause")
+            .expect("resume action");
+        let mut frame_output = ctx.run_ui(egui::RawInput::default(), |ui| {
+            let back = show(ui, &mut session, 1.0 / 60.0);
+            assert!(!back);
+        });
+        frame_output.textures_delta.clear();
+        assert_ne!(readout(&session, "曲轴转角"), before);
+    }
 }
