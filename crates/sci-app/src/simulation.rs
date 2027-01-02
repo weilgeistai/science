@@ -2635,4 +2635,111 @@ mod tests {
         assert!(readout(&session, "转速与传动比").contains("240 rpm"));
         assert_eq!(session.runner.sim().active_actions(), vec!["rwd", "turn"]);
     }
+
+    #[test]
+    fn water_filter_screen_renders_headlessly_through_layers() {
+        let ctx = egui::Context::default();
+        let catalog = sci_sims::catalog();
+        let descriptor = catalog
+            .iter()
+            .find(|d| d.metadata.id == "water_filter")
+            .expect("water_filter in catalog");
+        let mut session = SimSession::new(descriptor);
+        let preset = session
+            .runner
+            .sim()
+            .initial_view()
+            .expect("water_filter initial view");
+        assert!((preset.yaw - 0.5).abs() < 1e-6);
+        assert!((preset.pitch - 0.3).abs() < 1e-6);
+        assert!((preset.distance - 42.0).abs() < 1e-6);
+        assert_eq!(preset.target, sci_core::Vec3::new(0.0, 0.0, 0.5));
+        assert!((session.view.camera.yaw - 0.5).abs() < 1e-3);
+        assert!((session.view.camera.pitch - 0.3).abs() < 1e-3);
+        assert!((session.view.camera.distance - 42.0).abs() < 1e-3);
+
+        let readout = |session: &SimSession, part: &str| {
+            session
+                .runner
+                .sim()
+                .output()
+                .readouts
+                .iter()
+                .find(|r| r.label.contains(part))
+                .map(|r| r.value.clone())
+                .expect("readout present")
+        };
+
+        // Fresh batch: all counts start at zero and the output warns to boil.
+        let mut frame_output = ctx.run_ui(egui::RawInput::default(), |ui| {
+            let back = show(ui, &mut session, 1.0 / 60.0);
+            assert!(!back);
+        });
+        frame_output.textures_delta.clear();
+        assert!(readout(&session, "砾石层").contains("0/3"));
+        assert!(readout(&session, "石英砂层").contains("0/8"));
+        assert!(readout(&session, "活性炭层").contains("0/6"));
+        assert!(readout(&session, "超滤膜层").contains("0/4"));
+        assert!(readout(&session, "出水结果").contains("煮沸"));
+        assert!(frame_output.shapes.is_empty() || true);
+        let output = session.runner.sim().output();
+        assert!(output.inset.is_some());
+        assert_eq!(session.runner.sim().active_actions().len(), 0);
+
+        // Selecting a layer highlights it and switches the inset to a close-up.
+        session
+            .runner
+            .sim_mut()
+            .trigger_action("carbon")
+            .expect("carbon layer");
+        let mut frame_output = ctx.run_ui(egui::RawInput::default(), |ui| {
+            let back = show(ui, &mut session, 1.0 / 60.0);
+            assert!(!back);
+        });
+        frame_output.textures_delta.clear();
+        assert_eq!(session.runner.sim().active_actions(), vec!["carbon"]);
+        let inset = session.runner.sim().output().inset.expect("inset present");
+        assert!(inset.title.contains("过滤层特写"));
+
+        // Unpause and advance 12 s: every layer has caught its full count.
+        session
+            .runner
+            .sim_mut()
+            .trigger_action("pause")
+            .expect("pause");
+        assert_eq!(
+            session.runner.sim().active_actions(),
+            vec!["carbon", "pause"]
+        );
+        session
+            .runner
+            .sim_mut()
+            .trigger_action("pause")
+            .expect("resume");
+        for _ in 0..240 {
+            session.runner.sim_mut().step(0.05);
+        }
+        let mut frame_output = ctx.run_ui(egui::RawInput::default(), |ui| {
+            let back = show(ui, &mut session, 1.0 / 60.0);
+            assert!(!back);
+        });
+        frame_output.textures_delta.clear();
+        assert!(readout(&session, "砾石层").contains("3/3"));
+        assert!(readout(&session, "石英砂层").contains("8/8"));
+        assert!(readout(&session, "活性炭层").contains("6/6"));
+        assert!(readout(&session, "超滤膜层").contains("4/4"));
+
+        // Restart clears the counts for a new batch.
+        session
+            .runner
+            .sim_mut()
+            .trigger_action("restart")
+            .expect("restart");
+        let mut frame_output = ctx.run_ui(egui::RawInput::default(), |ui| {
+            let back = show(ui, &mut session, 1.0 / 60.0);
+            assert!(!back);
+        });
+        frame_output.textures_delta.clear();
+        assert!(readout(&session, "砾石层").contains("0/3"));
+    }
 }

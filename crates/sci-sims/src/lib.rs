@@ -34,6 +34,7 @@ pub mod reaction;
 pub mod space;
 pub mod tone_vs_noise;
 pub mod water;
+pub mod water_filter;
 
 use sci_core::{SimMetadata, Simulation};
 
@@ -56,6 +57,7 @@ pub fn catalog() -> Vec<SimDescriptor> {
         fire::descriptor(),
         combustion_engine::descriptor(),
         mixtures::descriptor(),
+        water_filter::descriptor(),
         reaction::descriptor(),
         metals::descriptor(),
         cart::descriptor(),
