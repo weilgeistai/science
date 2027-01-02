@@ -54,13 +54,20 @@ fn push_anchors(scene: &mut Scene3D, half: f32) {
 pub(crate) fn build_inset(sim: &HydrogenAtomSim) -> InsetScene {
     let mut scene = Scene3D::default();
     push_anchors(&mut scene, INSET_ANCHOR_HALF);
-    push_cloud(
-        &mut scene,
-        Vec3::ZERO,
-        sim.cloud_points(),
-        INSET_CLOUD_SCALE,
-    );
+    // Dynamic-electron mode hides the static probability cloud: the small
+    // sampled electron (and its afterimages when fast) stands in for it.
+    if !sim.sample_electron {
+        push_cloud(
+            &mut scene,
+            Vec3::ZERO,
+            sim.cloud_points(),
+            INSET_CLOUD_SCALE,
+        );
+    }
     if let Some((local, envelope)) = sim.sampled_electron_visual() {
+        push_sampled_electron(&mut scene, Vec3::ZERO, local, envelope, INSET_CLOUD_SCALE);
+    }
+    for (local, envelope) in sim.sample_afterimages() {
         push_sampled_electron(&mut scene, Vec3::ZERO, local, envelope, INSET_CLOUD_SCALE);
     }
     scene.spheres.push(Sphere {
@@ -260,7 +267,9 @@ mod tests {
             sim.step(0.05);
         }
         let inset = build_inset(&sim);
-        assert_eq!(inset.scene.spheres.len(), CLOUD_POINTS + 1 + 6 + 2);
+        // Dynamic-electron mode hides the 560-point cloud: 6 anchors + nucleus
+        // + sampled core + glow.
+        assert_eq!(inset.scene.spheres.len(), 6 + 1 + 2);
         let core = inset
             .scene
             .spheres
@@ -287,6 +296,41 @@ mod tests {
         // Sampling off removes the two dynamic-electron spheres again.
         sim.trigger_action("sample_electron").expect("sampling off");
         assert_eq!(build_inset(&sim).scene.spheres.len(), CLOUD_POINTS + 1 + 6);
+    }
+
+    #[test]
+    fn fast_dynamic_electron_in_inset_stays_framed_with_many_dots() {
+        let mut sim = sim_of(Orbital::OneS);
+        sim.trigger_action("sample_electron").expect("sampling on");
+        sim.param_set_mut()
+            .set(
+                crate::atomic::PARAM_APPEAR_RATE,
+                crate::atomic::APPEAR_RATE_MAX,
+            )
+            .expect("max rate");
+        for _ in 0..4 {
+            sim.step(0.05);
+        }
+        let inset = build_inset(&sim);
+        let cores: Vec<&Sphere> = inset
+            .scene
+            .spheres
+            .iter()
+            .filter(|s| s.color.r == 255 && s.color.g == 250 && s.color.b == 200)
+            .collect();
+        assert!(
+            cores.len() > 5,
+            "fast sampling leaves several afterimage dots in the inset: {}",
+            cores.len()
+        );
+        for core in &cores {
+            assert!(
+                core.center.length() + core.radius <= INSET_ANCHOR_HALF + 1e-3,
+                "dynamic electron dot must stay inside the anchor cube: {:?}",
+                core.center
+            );
+        }
+        assert_scene_finite(&inset.scene, "fast inset dynamic electron");
     }
 
     #[test]

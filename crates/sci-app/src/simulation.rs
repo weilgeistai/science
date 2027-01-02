@@ -2347,6 +2347,39 @@ mod tests {
         });
         frame_output.textures_delta.clear();
         assert!(readout(&session, "动态采样").contains("2.0 次/秒"));
+
+        // Max speed: rapid appearances accumulate afterimages like a cloud.
+        session
+            .runner
+            .sim_mut()
+            .param_set_mut()
+            .set("appear_rate", 120.0)
+            .expect("max appearance speed");
+        for _ in 0..6 {
+            let mut frame_output = ctx.run_ui(egui::RawInput::default(), |ui| {
+                let back = show(ui, &mut session, 1.0 / 60.0);
+                assert!(!back);
+            });
+            frame_output.textures_delta.clear();
+        }
+        assert!(
+            readout(&session, "动态采样").contains("120.0 次/秒"),
+            "max speed readout: {}",
+            readout(&session, "动态采样")
+        );
+        let cores = session
+            .runner
+            .sim()
+            .output()
+            .scene
+            .spheres
+            .iter()
+            .filter(|s| s.color.r == 255 && s.color.g == 250 && s.color.b == 200)
+            .count();
+        assert!(
+            cores > 3,
+            "max-speed dynamic electron should leave several cloud dots: {cores}"
+        );
     }
 
     #[test]

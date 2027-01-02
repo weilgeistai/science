@@ -72,7 +72,8 @@ impl InsetView {
         let mut camera = Camera3D::framing_scene(scene);
         let base = camera.distance;
         if base.is_finite() && base > 0.0 {
-            camera.min_distance = (base * 0.45).max(0.2);
+            // Zoom-in up to 2× of the framed inset view.
+            camera.min_distance = (base * 0.5).max(0.2);
             camera.max_distance = (base * 2.6).max(camera.min_distance + 1.0);
         }
         self.camera = camera;
@@ -336,5 +337,23 @@ mod tests {
             Camera3D::default().yaw,
             "inset camera should have rotated"
         );
+    }
+
+    #[test]
+    fn inset_zooms_in_up_to_twice_its_framed_view() {
+        let inset = sample_inset();
+        let mut view = InsetView::default();
+        view.frame_to(&inset.scene);
+        let framed = view.camera.distance;
+        assert!(framed.is_finite() && framed > 0.0);
+        view.camera.zoom(1e9);
+        assert!((view.camera.distance - framed / 2.0).abs() < 1e-4);
+        assert!((framed / view.camera.distance - 2.0).abs() < 1e-4);
+        view.camera.zoom(-1e9);
+        assert!((view.camera.distance - framed * 2.6).abs() < 1e-3);
+
+        // Re-framing on double-click restores the 2× zoom-in limit.
+        view.frame_to(&inset.scene);
+        assert!((view.camera.min_distance - framed / 2.0).abs() < 1e-4);
     }
 }

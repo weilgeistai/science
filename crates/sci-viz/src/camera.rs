@@ -11,6 +11,18 @@ const NEAR_PLANE: f32 = 0.05;
 const ORBIT_SENSITIVITY: f32 = 0.008;
 /// Zoom sensitivity per scroll point.
 const ZOOM_SENSITIVITY: f32 = 0.0015;
+/// Default camera distance (the framing used when a simulation declares no
+/// preferred `initial_view`).
+const DEFAULT_DISTANCE: f32 = 116.0;
+/// Maximum zoom-in magnification relative to the default view: the closest
+/// zoom (minimum distance) is `default_distance / MAX_ZOOM_IN`, i.e. 2×.
+pub const MAX_ZOOM_IN: f32 = 2.0;
+/// Historical framing clamp applied to a simulation's preset distance before
+/// computing its zoom range (keeps every simulation's default view identical
+/// to what learners are used to).
+const PRESET_MIN_DISTANCE: f32 = 40.0;
+/// Farthest zoom-out distance (unchanged from the original default camera).
+const PRESET_MAX_DISTANCE: f32 = 320.0;
 
 /// A point projected onto the screen.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -36,7 +48,8 @@ pub struct Camera3D {
     pub distance: f32,
     /// Vertical field of view in radians.
     pub fov_y: f32,
-    /// Minimum zoom distance.
+    /// Minimum zoom distance (closest zoom-in; default allows 2× magnification
+    /// of the default view).
     pub min_distance: f32,
     /// Maximum zoom distance.
     pub max_distance: f32,
@@ -48,10 +61,10 @@ impl Default for Camera3D {
             target: Vec3::new(0.0, 0.0, 31.0),
             yaw: 0.6,
             pitch: 0.22,
-            distance: 116.0,
+            distance: DEFAULT_DISTANCE,
             fov_y: 45.0_f32.to_radians(),
-            min_distance: 40.0,
-            max_distance: 320.0,
+            min_distance: DEFAULT_DISTANCE / MAX_ZOOM_IN,
+            max_distance: PRESET_MAX_DISTANCE,
         }
     }
 }
@@ -136,10 +149,16 @@ impl Camera3D {
         if preset.pitch.is_finite() {
             camera.pitch = preset.pitch.clamp(-MAX_PITCH, MAX_PITCH);
         }
-        let (min_d, max_d) = camera.distance_bounds();
+        // Keep the historical default framing clamp so presets below 40 still
+        // open at the familiar on-screen size, then scale the closest zoom-in
+        // distance to half of the shown default: at most 2× magnification.
         if preset.distance.is_finite() && preset.distance > 0.0 {
-            camera.distance = preset.distance.clamp(min_d, max_d);
+            camera.distance = preset
+                .distance
+                .clamp(PRESET_MIN_DISTANCE, PRESET_MAX_DISTANCE);
         }
+        camera.min_distance = (camera.distance / MAX_ZOOM_IN).max(1.0);
+        camera.max_distance = PRESET_MAX_DISTANCE.max(camera.min_distance);
         camera
     }
 
@@ -619,5 +638,44 @@ mod tests {
 
         camera.reset();
         assert_eq!(camera, Camera3D::default());
+    }
+
+    #[test]
+    fn default_camera_zooms_in_to_twice_the_default_view() {
+        let mut camera = Camera3D::default();
+        let base = camera.distance;
+        camera.zoom(1e9);
+        assert!(approx(camera.distance, base / 2.0, 1e-4));
+        assert!(approx(base / camera.distance, 2.0, 1e-4));
+        // Zooming out keeps the historical farthest distance.
+        camera.zoom(-1e9);
+        assert!(approx(camera.distance, 320.0, 1e-4));
+    }
+
+    #[test]
+    fn preset_camera_keeps_default_framing_and_zooms_in_twice() {
+        for preset_distance in [30.0_f32, 36.0, 40.0, 42.0, 46.0, 58.0, 230.0] {
+            let mut camera = Camera3D::from_preset(CameraPreset {
+                yaw: 0.0,
+                pitch: 0.3,
+                distance: preset_distance,
+                target: Vec3::ZERO,
+            });
+            // Default framing is unchanged: presets below 40 still clamp to 40,
+            // presets within range keep their distance exactly.
+            let shown = preset_distance.clamp(PRESET_MIN_DISTANCE, PRESET_MAX_DISTANCE);
+            assert!(
+                approx(camera.distance, shown, 1e-4),
+                "preset {preset_distance} must open at {shown}"
+            );
+            camera.zoom(1e9);
+            assert!(
+                approx(camera.distance, shown / 2.0, 1e-4),
+                "preset {preset_distance} must zoom in to half of its default distance"
+            );
+            assert!(approx(shown / camera.distance, 2.0, 1e-4));
+            camera.zoom(-1e9);
+            assert!(approx(camera.distance, PRESET_MAX_DISTANCE, 1e-4));
+        }
     }
 }

@@ -35,10 +35,10 @@ pub(crate) const COLOR_LABEL: Rgba = Rgba::rgb(241, 245, 249);
 pub(crate) const COLOR_SAMPLED_CORE: Rgba = Rgba::rgb(255, 250, 200);
 /// 动态采样电子的光晕（亮黄色）。
 pub(crate) const COLOR_SAMPLED_GLOW: Rgba = Rgba::rgb(253, 224, 71);
-/// 动态采样电子亮核半径（主场景尺度）。
-pub(crate) const SAMPLED_CORE_RADIUS: f32 = 0.24;
+/// 动态采样电子亮核半径（主场景尺度）：小一点的电子亮点。
+pub(crate) const SAMPLED_CORE_RADIUS: f32 = 0.15;
 /// 动态采样电子光晕半径（主场景尺度）。
-pub(crate) const SAMPLED_GLOW_RADIUS: f32 = 0.55;
+pub(crate) const SAMPLED_GLOW_RADIUS: f32 = 0.34;
 
 // ---- 钉死尺寸 ----
 /// 卢瑟福原子核半径。
@@ -253,8 +253,16 @@ fn push_rutherford(sim: &HydrogenAtomSim, scene: &mut Scene3D, time: f64) {
 
 fn push_quantum(sim: &HydrogenAtomSim, scene: &mut Scene3D) {
     push_sphere(scene, QUANTUM_CENTER, NUCLEUS_RADIUS_QUANTUM, COLOR_PROTON);
-    push_cloud(scene, QUANTUM_CENTER, sim.cloud_points(), 1.0);
+    // In dynamic-electron mode the static probability cloud is hidden: only
+    // the small sampled electron (plus fading afterimages at high speeds)
+    // shows where the electron appears.
+    if !sim.sample_electron {
+        push_cloud(scene, QUANTUM_CENTER, sim.cloud_points(), 1.0);
+    }
     if let Some((local, envelope)) = sim.sampled_electron_visual() {
+        push_sampled_electron(scene, QUANTUM_CENTER, local, envelope, 1.0);
+    }
+    for (local, envelope) in sim.sample_afterimages() {
         push_sampled_electron(scene, QUANTUM_CENTER, local, envelope, 1.0);
     }
 }
@@ -333,7 +341,7 @@ pub(crate) fn add_atom_scene(sim: &HydrogenAtomSim, scene: &mut Scene3D) {
     push_labels(sim, scene);
 }
 
-/// 当前轨道在场景里的云点（不计入量子原子核），供测试使用。
+/// 当前轨道在场景里的云点（不计入量子原子核与动态电子），供测试使用。
 #[cfg(test)]
 fn cloud_spheres(scene: &Scene3D) -> Vec<&Sphere> {
     scene
@@ -342,6 +350,12 @@ fn cloud_spheres(scene: &Scene3D) -> Vec<&Sphere> {
         .filter(|s| {
             s.color != COLOR_PROTON
                 && s.color != COLOR_PROTON_GLOW
+                && !(s.color.r == COLOR_SAMPLED_CORE.r
+                    && s.color.g == COLOR_SAMPLED_CORE.g
+                    && s.color.b == COLOR_SAMPLED_CORE.b)
+                && !(s.color.r == COLOR_SAMPLED_GLOW.r
+                    && s.color.g == COLOR_SAMPLED_GLOW.g
+                    && s.color.b == COLOR_SAMPLED_GLOW.b)
                 && (s.center - QUANTUM_CENTER).length() <= 4.8
                 && s.radius < 0.2
         })
@@ -726,7 +740,11 @@ mod tests {
             .expect("core");
         assert_eq!(core.color.a, 255);
         assert!((core.radius - SAMPLED_CORE_RADIUS).abs() < 1e-4);
-        assert_eq!(cloud_spheres(&scene).len(), CLOUD_POINTS);
+        assert_eq!(
+            cloud_spheres(&scene).len(),
+            0,
+            "dynamic-electron mode hides the static probability cloud"
+        );
 
         // Early fade-in is translucent and smaller; near the period end it fades out.
         sim.sample_time = 0.08;
@@ -756,7 +774,7 @@ mod tests {
                 .contains(&sim.sampled_cloud_point().expect("point"))
         );
 
-        // Sampling off removes the dynamic electron entirely.
+        // Sampling off removes the dynamic electron and restores the cloud.
         sim.trigger_action("sample_electron").expect("sampling off");
         let off = scene_of(&sim);
         assert!(
@@ -764,6 +782,53 @@ mod tests {
                 .iter()
                 .any(|s| s.color.r == 255 && s.color.g == 250 && s.color.b == 200)
         );
+        assert_eq!(cloud_spheres(&off).len(), CLOUD_POINTS);
+    }
+
+    #[test]
+    fn fast_dynamic_electron_afterimages_form_a_cloud_without_static_cloud() {
+        let mut sim = sim_of(Orbital::OneS);
+        sim.trigger_action("sample_electron").expect("sampling on");
+        sim.param_set_mut()
+            .set(
+                crate::atomic::PARAM_APPEAR_RATE,
+                crate::atomic::APPEAR_RATE_MAX,
+            )
+            .expect("max rate");
+        move_sim(&mut sim, 0.5);
+        let scene = scene_of(&sim);
+        assert_eq!(
+            cloud_spheres(&scene).len(),
+            0,
+            "static probability cloud stays hidden"
+        );
+        let cores = scene
+            .spheres
+            .iter()
+            .filter(|s| s.color.r == 255 && s.color.g == 250 && s.color.b == 200)
+            .collect::<Vec<_>>();
+        let glows = scene
+            .spheres
+            .iter()
+            .filter(|s| s.color.r == 253 && s.color.g == 224 && s.color.b == 71 && s.color.a < 255)
+            .collect::<Vec<_>>();
+        assert!(
+            cores.len() > 30,
+            "rapid appearances should accumulate into a cloud: {} dots",
+            cores.len()
+        );
+        assert_eq!(cores.len(), glows.len());
+        for core in &cores {
+            assert!(core.radius <= SAMPLED_CORE_RADIUS + 1e-4);
+            let local = core.center - QUANTUM_CENTER;
+            assert!(
+                sim.cloud_points()
+                    .iter()
+                    .any(|p| (*p - local).length() < 1e-4),
+                "every dynamic-electron dot must sit on a |ψ|² cloud point"
+            );
+        }
+        assert_scene_finite(&scene, "fast dynamic electron");
     }
 
     #[test]

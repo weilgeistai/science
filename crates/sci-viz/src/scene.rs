@@ -15,13 +15,17 @@ pub const DEFAULT_HINT: &str = "Shift/右键拖拽旋转视角 · 滚轮缩放 �
 pub(crate) const SMALL_SPHERE_PX: f32 = 12.0;
 /// Projected radius (px) above which a mesh sphere uses the detailed tessellation.
 pub(crate) const DETAIL_SPHERE_PX: f32 = 40.0;
+/// Projected radius (px) above which a mesh sphere uses the finest
+/// tessellation (large spheres when zoomed in close, up to 2×).
+pub(crate) const FINE_SPHERE_PX: f32 = 90.0;
 /// Maximum number of mesh spheres drawn in one frame; the smallest spheres
 /// beyond the budget fall back to the analytic path.
 pub(crate) const MESH_SPHERE_BUDGET: usize = 300;
 /// Number of triangles in the radial background gradient fan.
 pub(crate) const BACKGROUND_FAN_TRIANGLES: usize = 32;
-/// Number of sides of a contact shadow's projected ground ellipse.
-pub(crate) const SHADOW_SIDES: usize = 16;
+/// Number of sides of a contact shadow's projected ground ellipse (smooth
+/// even when zoomed in).
+pub(crate) const SHADOW_SIDES: usize = 32;
 /// Height (world units) above the ground at which a shadow's radius and
 /// opacity halve.
 pub(crate) const SHADOW_FALLOFF_HEIGHT: f32 = 4.0;
@@ -40,6 +44,8 @@ pub(crate) enum SphereMode {
 pub(crate) fn sphere_render_mode(radius_px: f32) -> SphereMode {
     if !radius_px.is_finite() || radius_px <= SMALL_SPHERE_PX {
         SphereMode::Analytic
+    } else if radius_px > FINE_SPHERE_PX {
+        SphereMode::Mesh { lon: 36, lat: 24 }
     } else if radius_px > DETAIL_SPHERE_PX {
         SphereMode::Mesh { lon: 24, lat: 16 }
     } else {
@@ -1493,7 +1499,7 @@ mod tests {
             shadows: vec![shadow],
             ..Scene3D::default()
         };
-        // A camera whose eye nears the ground plane sees the 16-gon shadow
+        // A camera whose eye nears the ground plane sees the polygon shadow
         // ellipse almost edge-on, with needle-like tips.
         for pitch_deg in [-15.5_f32, -15.6, -15.0] {
             let camera = Camera3D {
@@ -1795,6 +1801,38 @@ mod tests {
             .filter(|s| matches!(s, egui::Shape::Mesh(_)))
             .count();
         assert_eq!(meshes, 2, "each large sphere must be its own mesh");
+    }
+
+    #[test]
+    fn very_large_spheres_use_fine_mesh() {
+        assert_eq!(
+            sphere_render_mode(FINE_SPHERE_PX),
+            SphereMode::Mesh { lon: 24, lat: 16 }
+        );
+        assert_eq!(
+            sphere_render_mode(FINE_SPHERE_PX + 0.1),
+            SphereMode::Mesh { lon: 36, lat: 24 }
+        );
+
+        let camera = Camera3D::default();
+        // World radius 16 projects to > 90 px at the default camera distance.
+        let scene = sphere_scene(&[(camera.target, 16.0, Rgba::rgb(200, 40, 40))]);
+        let items = collect_items(&scene, &camera, viewport());
+        assert_eq!(items.len(), 1);
+        let (sphere, radius) = sphere_from_item(&items[0]);
+        assert!(
+            radius > FINE_SPHERE_PX,
+            "projected radius {radius} must be fine"
+        );
+        let mode = sphere_render_mode(radius);
+        assert_eq!(mode, SphereMode::Mesh { lon: 36, lat: 24 });
+        let shapes = sphere_shapes(&sphere, &camera, viewport(), mode);
+        assert_eq!(shapes.len(), 1);
+        let egui::Shape::Mesh(mesh) = &shapes[0] else {
+            panic!("a very large sphere must use the mesh path");
+        };
+        assert_eq!(mesh.vertices.len(), 37 * 25);
+        assert_eq!(mesh.indices.len(), 36 * 24 * 2 * 3);
     }
 
     #[test]
