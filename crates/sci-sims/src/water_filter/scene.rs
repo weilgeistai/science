@@ -14,11 +14,12 @@
 //! deterministic batch timeline in `batch.rs`.
 
 use crate::water_filter::batch::{
-    BEAKER_BOTTOM_Z, BEAKER_RADIUS, BEAKER_TOP_Z, CARBON_BAND, CLEAN_DROPLET_RADIUS,
-    COLUMN_BOTTOM_Z, COLUMN_RADIUS, COLUMN_TOP_Z, Contaminant, ContaminantShape, DIRTY_POUR_SECS,
-    Layout, MEMBRANE_RADIUS, MEMBRANE_Z, NOZZLE_RADIUS, NOZZLE_Z, SAND_BAND, beaker_fill,
-    beaker_water_level, clean_droplet_position, clean_droplet_progress, contaminant_position,
-    cycle_time, dirty_pool_alpha, layer_band, layer_center_z, layout,
+    ADSORBATE_COLORS, BEAKER_BOTTOM_Z, BEAKER_RADIUS, BEAKER_TOP_Z, CARBON_BAND,
+    CLEAN_DROPLET_RADIUS, COLUMN_BOTTOM_Z, COLUMN_RADIUS, COLUMN_TOP_Z, Contaminant,
+    ContaminantShape, DEBRIS_COLORS, DIRTY_POUR_SECS, GERM_COLORS, Layout, MEMBRANE_RADIUS,
+    MEMBRANE_Z, NOZZLE_RADIUS, NOZZLE_Z, SAND_BAND, SILT_COLORS, beaker_fill, beaker_water_level,
+    clean_droplet_position, clean_droplet_progress, contaminant_position, cycle_time,
+    dirty_pool_alpha, layer_band, layer_center_z, layout,
 };
 use crate::water_filter::{Layer, WaterFilterSim};
 use sci_core::{Label, Line, Polygon, Rgba, Scene3D, Sphere, Vec3};
@@ -62,6 +63,37 @@ pub(crate) const LABEL_TITLE: &str = "滤水器 (water filter)";
 pub(crate) const LABEL_SUBTITLE: &str = "每层挡住什么 → 看读数";
 pub(crate) const LABEL_DIRTY: &str = "脏水 (dirty water)";
 pub(crate) const LABEL_CLEAN: &str = "净水 (clean water)";
+/// 图例标题与各行说明（主场景右侧常驻，标明彩色小球代表的杂质）。
+pub(crate) const LEGEND_TITLE: &str = "图例：彩色小球 = 什么杂质 (legend)";
+pub(crate) const LEGEND_LABELS: [&str; 5] = [
+    "绿=树叶 · 深棕=树枝 · 褐=大颗粒泥沙",
+    "棕色小点 = 细小泥沙 / 悬浮颗粒",
+    "品红/黄/青小点 = 色素、异味、余氯",
+    "亮绿双球 = 细菌 / 微生物",
+    "浅蓝白 = 干净水滴（净水）",
+];
+/// 图例行 z 坐标（标题 + 5 行）。
+pub(crate) const LEGEND_ZS: [f32; 6] = [6.35, 5.25, 4.15, 3.05, 1.95, 0.85];
+/// 图例色球 x 起点与间距、半径。
+pub(crate) const LEGEND_SWATCH_X: f32 = 4.75;
+pub(crate) const LEGEND_SWATCH_GAP: f32 = 0.68;
+pub(crate) const LEGEND_SWATCH_RADIUS: f32 = 0.24;
+/// 图例文字中心 x（在色球右侧）。
+pub(crate) const LEGEND_LABEL_X: f32 = 8.85;
+pub(crate) const LEGEND_TITLE_SIZE: f32 = 9.5;
+pub(crate) const LEGEND_LABEL_SIZE: f32 = 8.2;
+/// 图例色球：`(行 z, 第几个色球, 颜色)`，与真实污染物颜色一致。
+pub(crate) const LEGEND_SWATCHES: [(usize, usize, Rgba); 9] = [
+    (1, 0, DEBRIS_COLORS[0]),
+    (1, 1, DEBRIS_COLORS[1]),
+    (1, 2, DEBRIS_COLORS[2]),
+    (2, 0, SILT_COLORS[0]),
+    (3, 0, ADSORBATE_COLORS[0]),
+    (3, 1, ADSORBATE_COLORS[1]),
+    (3, 2, ADSORBATE_COLORS[2]),
+    (4, 0, GERM_COLORS[1]),
+    (5, 0, COLOR_CLEAN_DROPLET),
+];
 
 pub(crate) const TITLE_POS: Vec3 = Vec3::new(0.0, 0.0, 14.5);
 const SUBTITLE_POS: Vec3 = Vec3::new(0.0, 0.0, 13.5);
@@ -552,6 +584,36 @@ fn push_labels(sim: &WaterFilterSim, scene: &mut Scene3D) {
             size,
         );
     }
+    // Right-hand colour legend: swatches sit left of each label row.
+    push_label(
+        scene,
+        Vec3::new(LEGEND_LABEL_X, 0.0, LEGEND_ZS[0]),
+        LEGEND_TITLE,
+        COLOR_LABEL,
+        LEGEND_TITLE_SIZE,
+    );
+    for (index, text) in LEGEND_LABELS.into_iter().enumerate() {
+        push_label(
+            scene,
+            Vec3::new(LEGEND_LABEL_X, 0.0, LEGEND_ZS[index + 1]),
+            text,
+            COLOR_LABEL,
+            LEGEND_LABEL_SIZE,
+        );
+    }
+}
+
+/// 主场景右侧的常驻图例色球（标明每种颜色小球是什么杂质）。
+fn push_legend_swatches(scene: &mut Scene3D) {
+    for &(row, column, color) in &LEGEND_SWATCHES {
+        let x = LEGEND_SWATCH_X + LEGEND_SWATCH_GAP * column as f32;
+        push_sphere(
+            scene,
+            Vec3::new(x, 0.0, LEGEND_ZS[row]),
+            LEGEND_SWATCH_RADIUS,
+            color,
+        );
+    }
 }
 
 /// 填充滤水器的主 3D 场景（纯读 `sim`，不修改模型状态）。
@@ -584,6 +646,7 @@ pub(crate) fn add_filter_scene(sim: &WaterFilterSim, scene: &mut Scene3D) {
     }
     push_dirty_inlet(scene, t);
     push_clean_droplets(scene, layout, t);
+    push_legend_swatches(scene);
     push_labels(sim, scene);
 }
 
@@ -620,6 +683,16 @@ mod tests {
         let mut scene = Scene3D::default();
         add_filter_scene(sim, &mut scene);
         scene
+    }
+
+    /// Legend swatches reuse real impurity colours; tests of the live scene
+    /// ignore these fixed right-hand legend spheres.
+    fn is_legend_swatch(s: &Sphere) -> bool {
+        s.center.y == 0.0
+            && (s.radius - LEGEND_SWATCH_RADIUS).abs() < 1e-6
+            && s.center.x >= LEGEND_SWATCH_X - 1e-4
+            && s.center.x <= LEGEND_SWATCH_X + 2.0 * LEGEND_SWATCH_GAP + 1e-4
+            && LEGEND_ZS.iter().any(|z| (s.center.z - *z).abs() < 1e-4)
     }
 
     fn scene_at(time: f64, selected: Option<Layer>) -> Scene3D {
@@ -817,6 +890,58 @@ mod tests {
     }
 
     #[test]
+    fn legend_lists_every_impurity_colour_with_matching_swatches() {
+        let scene = scene_at(0.0, None);
+        let texts: Vec<&str> = scene.labels.iter().map(|l| l.text).collect();
+        assert!(texts.contains(&LEGEND_TITLE));
+        for line in LEGEND_LABELS {
+            let l = scene
+                .labels
+                .iter()
+                .find(|l| l.text == line)
+                .unwrap_or_else(|| panic!("缺少图例 {line}"));
+            assert_eq!(l.color, COLOR_LABEL);
+            assert_eq!(l.size, LEGEND_LABEL_SIZE);
+            assert!(l.at.x > COLUMN_RADIUS, "图例应在滤柱右侧: {:?}", l.at);
+        }
+        // Every legend swatch matches the real impurity colour and sits at its row.
+        for &(row, column, color) in &LEGEND_SWATCHES {
+            let x = LEGEND_SWATCH_X + LEGEND_SWATCH_GAP * column as f32;
+            assert!(
+                scene.spheres.iter().any(|s| s.color == color
+                    && s.center == Vec3::new(x, 0.0, LEGEND_ZS[row])
+                    && (s.radius - LEGEND_SWATCH_RADIUS).abs() < 1e-6),
+                "缺少图例色球 row={row} col={column} color={color:?}"
+            );
+        }
+        // Swatches cover the real contaminant palettes: leaf/twig/chunk,
+        // silt brown, magenta/yellow/cyan adsorbate, germ and clean droplet.
+        for color in [
+            DEBRIS_COLORS[0],
+            DEBRIS_COLORS[1],
+            DEBRIS_COLORS[2],
+            SILT_COLORS[0],
+            ADSORBATE_COLORS[0],
+            ADSORBATE_COLORS[1],
+            ADSORBATE_COLORS[2],
+            GERM_COLORS[1],
+            COLOR_CLEAN_DROPLET,
+        ] {
+            assert!(
+                LEGEND_SWATCHES.iter().any(|(_, _, c)| *c == color),
+                "图例缺少颜色 {color:?}"
+            );
+        }
+        // Legend rows stack top-to-bottom and stay right of the filter column.
+        for pair in LEGEND_ZS.windows(2) {
+            assert!(pair[0] > pair[1]);
+        }
+        const {
+            assert!(LEGEND_SWATCH_X - LEGEND_SWATCH_RADIUS > COLUMN_RADIUS);
+        }
+    }
+
+    #[test]
     fn scene_has_column_beaker_membrane_and_pinned_labels() {
         let scene = scene_at(0.0, None);
         // 标签：标题 + 副标题 + 脏水 + 净水 + 四个层名。
@@ -827,11 +952,13 @@ mod tests {
             LABEL_SUBTITLE,
             LABEL_DIRTY,
             LABEL_CLEAN,
+            LEGEND_TITLE,
             "砾石 · 粗滤 (gravel)",
             "石英砂 · 细滤 (sand)",
             "活性炭 · 吸附 (carbon)",
             "超滤膜 · 精滤 (membrane)",
         ];
+        expected.extend(LEGEND_LABELS);
         expected.sort_unstable();
         assert_eq!(texts, expected);
         let label = |text: &str| {
@@ -977,7 +1104,12 @@ mod tests {
                 .iter()
                 .any(|p| p.color == COLOR_CLEAN_WATER_TOP)
         );
-        assert!(!scene.spheres.iter().any(|s| s.color == COLOR_CLEAN_DROPLET));
+        assert!(
+            !scene
+                .spheres
+                .iter()
+                .any(|s| s.color == COLOR_CLEAN_DROPLET && !is_legend_swatch(s))
+        );
         // 烧杯底部圆盘。
         assert!(
             scene
@@ -1019,7 +1151,10 @@ mod tests {
                 continue;
             }
             assert!(
-                !start.spheres.iter().any(|s| palette.contains(&s.color)),
+                !start
+                    .spheres
+                    .iter()
+                    .any(|s| palette.contains(&s.color) && !is_legend_swatch(s)),
                 "t=0 不应出现污染物 {palette:?}"
             );
         }
@@ -1038,7 +1173,7 @@ mod tests {
             !pouring_done
                 .spheres
                 .iter()
-                .any(|s| s.color == COLOR_CLEAN_DROPLET)
+                .any(|s| s.color == COLOR_CLEAN_DROPLET && !is_legend_swatch(s))
         );
         assert_eq!(beaker_fill(7.5), 0.0);
 
@@ -1047,7 +1182,7 @@ mod tests {
         let drops: Vec<&Sphere> = early
             .spheres
             .iter()
-            .filter(|s| s.color == COLOR_CLEAN_DROPLET)
+            .filter(|s| s.color == COLOR_CLEAN_DROPLET && !is_legend_swatch(s))
             .collect();
         assert_eq!(drops.len(), 1);
         let first = drops[0];
@@ -1065,7 +1200,7 @@ mod tests {
         let drops: Vec<&Sphere> = mid
             .spheres
             .iter()
-            .filter(|s| s.color == COLOR_CLEAN_DROPLET)
+            .filter(|s| s.color == COLOR_CLEAN_DROPLET && !is_legend_swatch(s))
             .collect();
         assert_eq!(drops.len(), 4);
         let in_beaker: Vec<&&Sphere> = drops
@@ -1145,7 +1280,12 @@ mod tests {
         );
         // t=23.9：所有净水滴都已经滴完，烧杯仍满。
         let late = scene_at(23.9, None);
-        assert!(!late.spheres.iter().any(|s| s.color == COLOR_CLEAN_DROPLET));
+        assert!(
+            !late
+                .spheres
+                .iter()
+                .any(|s| s.color == COLOR_CLEAN_DROPLET && !is_legend_swatch(s))
+        );
         assert!(
             late.polygons
                 .iter()
@@ -1180,7 +1320,7 @@ mod tests {
                 let spheres_of_color: Vec<&Sphere> = scene
                     .spheres
                     .iter()
-                    .filter(|s| s.color == c.color)
+                    .filter(|s| s.color == c.color && !is_legend_swatch(s))
                     .collect();
                 match pos {
                     None => {
@@ -1258,7 +1398,7 @@ mod tests {
         let gravel_debris: Vec<&Sphere> = early
             .spheres
             .iter()
-            .filter(|s| DEBRIS_COLORS.contains(&s.color))
+            .filter(|s| DEBRIS_COLORS.contains(&s.color) && !is_legend_swatch(s))
             .collect();
         assert_eq!(gravel_debris.len(), 3);
         for s in &gravel_debris {
@@ -1272,7 +1412,7 @@ mod tests {
         let count = |palette: &[Rgba]| -> Vec<&Sphere> {
             full.spheres
                 .iter()
-                .filter(|s| palette.contains(&s.color))
+                .filter(|s| palette.contains(&s.color) && !is_legend_swatch(s))
                 .collect()
         };
         let debris = count(&DEBRIS_COLORS);

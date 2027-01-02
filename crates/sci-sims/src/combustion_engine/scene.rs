@@ -18,7 +18,7 @@
 //! particle layout); non-finite times or angles never leak into geometry.
 
 use crate::combustion_engine::{
-    CombustionEngineSim, GasParticle, STROKE_DEG, Stroke, normalize_angle,
+    CombustionEngineSim, GasParticle, IgnitionStage, STROKE_DEG, Stroke, normalize_angle,
 };
 use sci_core::{Label, Line, Polygon, Rgba, Scene3D, Sphere, Vec3};
 
@@ -90,6 +90,8 @@ const WALL_SEGMENTS: usize = 8;
 const STROKE_LABEL_X: f32 = 6.45;
 /// Vertical positions of the four stroke labels (cycle order).
 const STROKE_LABEL_Z: [f32; 4] = [8.5, 7.15, 5.8, 4.45];
+/// Vertical positions of the five ignition-stage labels during the demo.
+const STAGE_LABEL_Z: [f32; 5] = [8.5, 7.15, 5.8, 4.45, 3.1];
 
 // ---- 粒子运动参数 ----
 /// Particles stay this far above the piston crown / below the head.
@@ -163,6 +165,9 @@ const COLOR_ARROW_INTAKE: Rgba = Rgba::rgb(56, 189, 248);
 const COLOR_ARROW_COMPRESSION: Rgba = Rgba::rgb(250, 204, 21);
 const COLOR_ARROW_POWER: Rgba = Rgba::rgb(251, 146, 60);
 const COLOR_ARROW_EXHAUST: Rgba = Rgba::rgb(148, 163, 184);
+
+/// One flame layer's radial layout entries `(radial, azimuth, height_frac, radius)`.
+type FlameLayout = &'static [(f32, f32, f32, f32)];
 
 // ---- 火焰布局（径向比例, 方位角, 高度比例, 基础半径） ----
 /// Bright core spheres near the spark plug / chamber centre.
@@ -792,6 +797,110 @@ fn push_flame(scene: &mut Scene3D, angle: f64, strength: f32) {
     push_flame_layer(scene, angle, strength, &FLAME_CORE, core, 195.0);
 }
 
+/// Extra lightning arcs and pulsing glow drawn during the demo's spark stage.
+/// (Normal-cycle sparks stay exactly the standard rays checked by tests.)
+fn push_ignition_spark(scene: &mut Scene3D, time: f64, progress: f32) {
+    push_spark_flash(scene);
+    let pulse = 0.75 + 0.25 * (time * 18.0).sin() as f32;
+    let p = progress.clamp(0.0, 1.0);
+    let grow = (0.55 + 0.45 * p) * pulse;
+    let ground = SPARK_TIP + Vec3::new(0.52, 0.0, -0.34);
+    // Two jagged arcs hopping across the electrode gap.
+    for (offset, width) in [(0.0_f32, 0.11_f32), (0.16, 0.07)] {
+        let points = [
+            SPARK_TIP,
+            SPARK_TIP + Vec3::new(0.14, 0.05, -0.10 + offset * 0.4),
+            SPARK_TIP + Vec3::new(0.30, -0.05, -0.16 - offset * 0.3),
+            ground + Vec3::new(0.0, 0.0, offset),
+        ];
+        for pair in points.windows(2) {
+            push_line(scene, pair[0], pair[1], COLOR_SPARK, width * grow);
+        }
+    }
+    push_sphere(
+        scene,
+        SPARK_TIP + Vec3::new(0.24, 0.0, -0.14),
+        0.10 * grow,
+        COLOR_SPARK_CORE,
+    );
+}
+
+/// Small bright flame kernel growing around the spark tip (demo kernel stage).
+fn push_flame_kernel(scene: &mut Scene3D, progress: f32) {
+    let p = progress.clamp(0.0, 1.0);
+    let offsets: [(f32, f32, f32, f32); 4] = [
+        (0.0, 0.0, 0.0, 0.30),
+        (0.22, 0.05, -0.24, 0.24),
+        (-0.20, -0.06, -0.26, 0.23),
+        (0.05, 0.12, -0.46, 0.20),
+    ];
+    let spread = 0.25 + 0.75 * p;
+    let radius_scale = 0.35 + 0.65 * p;
+    let alpha = (120.0 + 110.0 * p).round().clamp(0.0, 255.0) as u8;
+    for (dx, dy, dz, base) in offsets {
+        let center = SPARK_TIP + Vec3::new(dx, dy, dz) * spread;
+        let heat = 0.55 + 0.45 * p;
+        let color = hot_color(heat);
+        push_sphere(
+            scene,
+            center,
+            base * radius_scale,
+            Rgba::with_alpha(color.r, color.g, color.b, alpha),
+        );
+    }
+}
+
+/// Glowing kernel at the spark tip used by the inset (same five-ish shapes).
+pub(crate) fn push_flame_kernel_inset(scene: &mut Scene3D, tip: Vec3, progress: f32, scale: f32) {
+    let p = progress.clamp(0.0, 1.0);
+    let offsets: [(f32, f32, f32, f32); 4] = [
+        (0.0, 0.0, 0.0, 0.34),
+        (0.18, 0.04, -0.20, 0.27),
+        (-0.17, -0.04, -0.22, 0.26),
+        (0.04, 0.10, -0.38, 0.22),
+    ];
+    let spread = 0.25 + 0.75 * p;
+    let radius_scale = (0.35 + 0.65 * p) * scale;
+    let alpha = (120.0 + 110.0 * p).round().clamp(0.0, 255.0) as u8;
+    for (dx, dy, dz, base) in offsets {
+        let center = tip + Vec3::new(dx, dy, dz) * spread;
+        let heat = 0.55 + 0.45 * p;
+        let color = hot_color(heat);
+        push_sphere(
+            scene,
+            center,
+            base * radius_scale,
+            Rgba::with_alpha(color.r, color.g, color.b, alpha),
+        );
+    }
+}
+
+/// Flame front spreading outward from the spark tip during propagation.
+fn push_flame_front(scene: &mut Scene3D, angle: f64, progress: f32) {
+    let p = progress.clamp(0.0, 1.0);
+    let front = 0.25 + 0.75 * p;
+    let grow = 0.4 + 0.6 * p;
+    let lo = piston_top(angle) + FLAME_Z_MARGIN;
+    let hi = CHAMBER_TOP - FLAME_Z_MARGIN - 0.05;
+    let height = (hi - lo).max(0.1);
+    let layers: [(FlameLayout, Rgba, f32); 3] = [
+        (&FLAME_OUTER, COLOR_HOT_RED, 115.0),
+        (&FLAME_MID, COLOR_HOT_ORANGE, 160.0),
+        (&FLAME_CORE, COLOR_HOT_YELLOW, 205.0),
+    ];
+    for (layout, color, base_alpha) in layers {
+        let alpha = (base_alpha * (0.45 + 0.55 * p)).round().clamp(0.0, 255.0) as u8;
+        let fill = Rgba::with_alpha(color.r, color.g, color.b, alpha);
+        for &(radial, azimuth, height_frac, base_radius) in layout {
+            let r = radial * 0.95;
+            let z = lo + height * (0.12 + 0.76 * height_frac);
+            let full = Vec3::new(r * azimuth.cos(), r * azimuth.sin(), z);
+            let center = SPARK_TIP + (full - SPARK_TIP) * front;
+            push_sphere(scene, center, base_radius * grow, fill);
+        }
+    }
+}
+
 /// Piston motion arrow (down/up, colour and length by stroke).
 fn push_piston_arrow(scene: &mut Scene3D, angle: f64) {
     let (from, tip, color, _) = piston_arrow(angle);
@@ -819,7 +928,14 @@ fn push_gas(scene: &mut Scene3D, angle: f64, gas: &[GasParticle]) {
 }
 
 /// Component labels plus the four stroke labels with the active one lit up.
-fn push_labels(scene: &mut Scene3D, angle: f64, stroke: Stroke) {
+/// During the ignition demo an extra left-hand list of the five stages is shown
+/// with the active stage highlighted.
+fn push_labels(
+    scene: &mut Scene3D,
+    angle: f64,
+    stroke: Stroke,
+    demo_stage: Option<(IgnitionStage, f32)>,
+) {
     push_label(
         scene,
         Vec3::new(0.0, 0.0, 11.9),
@@ -888,24 +1004,60 @@ fn push_labels(scene: &mut Scene3D, angle: f64, stroke: Stroke) {
             size,
         );
     }
+    if let Some((stage, _)) = demo_stage {
+        push_label(
+            scene,
+            Vec3::new(-STROKE_LABEL_X, 0.0, 9.8),
+            "点火过程模拟 (ignition)",
+            COLOR_LABEL,
+            10.0,
+        );
+        for (index, candidate) in IgnitionStage::ALL.into_iter().enumerate() {
+            let active = candidate == stage;
+            let color = if active { COLOR_HIGHLIGHT } else { COLOR_DIM };
+            let size = if active { 10.0 } else { 8.2 };
+            push_label(
+                scene,
+                Vec3::new(-STROKE_LABEL_X, 0.0, STAGE_LABEL_Z[index]),
+                candidate.name_zh(),
+                color,
+                size,
+            );
+        }
+    }
 }
 
 /// Fills the main 3D scene for the current crank angle (pure read of `sim`).
 pub(crate) fn add_engine_scene(sim: &CombustionEngineSim, scene: &mut Scene3D) {
-    let angle = sim.safe_angle();
-    let stroke = sim.stroke();
-    let strength = combustion_strength(angle);
+    let angle = sim.effective_angle();
+    let stroke = Stroke::from_angle(angle);
+    let time = if sim.time.is_finite() { sim.time } else { 0.0 };
+    let demo = sim.ignition_stage();
+    let normal_strength = combustion_strength(angle);
     push_cylinder(scene);
     push_head(scene);
     push_crank(scene, angle);
     push_rod(scene, angle);
     push_piston(scene, angle);
     push_gas(scene, angle, &sim.gas);
-    if strength > 0.0 {
-        push_flame(scene, angle, strength);
-    }
-    if is_sparking(angle) {
-        push_spark_flash(scene);
+    if let Some((stage, progress)) = demo {
+        match stage {
+            IgnitionStage::CompressionEnd => {}
+            IgnitionStage::Spark => push_ignition_spark(scene, time, progress),
+            IgnitionStage::Kernel => push_flame_kernel(scene, progress),
+            IgnitionStage::Propagation => push_flame_front(scene, angle, progress),
+            IgnitionStage::Expansion => {
+                let strength = (0.95 - 0.45 * progress).clamp(0.1, 1.0);
+                push_flame(scene, angle, strength);
+            }
+        }
+    } else {
+        if normal_strength > 0.0 {
+            push_flame(scene, angle, normal_strength);
+        }
+        if is_sparking(angle) {
+            push_spark_flash(scene);
+        }
     }
     push_valve(
         scene,
@@ -922,7 +1074,7 @@ pub(crate) fn add_engine_scene(sim: &CombustionEngineSim, scene: &mut Scene3D) {
     push_ports(scene);
     push_spark_plug(scene);
     push_piston_arrow(scene, angle);
-    push_labels(scene, angle, stroke);
+    push_labels(scene, angle, stroke, demo);
 }
 
 #[cfg(test)]
@@ -1327,6 +1479,184 @@ mod tests {
                 flame_spheres(&scene).is_empty(),
                 "flame outside power at {angle}"
             );
+        }
+    }
+
+    fn sim_demo_at(time: f64) -> CombustionEngineSim {
+        let mut sim = CombustionEngineSim::new();
+        sim.reset(21);
+        sim.trigger_action("ignite").expect("start ignition demo");
+        let mut left = time;
+        while left > 1e-9 {
+            let dt = left.min(crate::combustion_engine::MAX_DT);
+            sim.step(dt);
+            left -= dt;
+        }
+        sim
+    }
+
+    fn demo_scene_at(time: f64) -> Scene3D {
+        let sim = sim_demo_at(time);
+        let mut scene = Scene3D::default();
+        add_engine_scene(&sim, &mut scene);
+        scene
+    }
+
+    #[test]
+    fn ignition_demo_stages_show_spark_kernel_front_and_expansion() {
+        let spark_lines = |scene: &Scene3D| -> usize {
+            scene
+                .lines
+                .iter()
+                .filter(|l| l.color == COLOR_SPARK)
+                .count()
+        };
+        // Compression end: no spark, no flame; demo header + 5 stage labels.
+        let pre = demo_scene_at(0.75);
+        assert_eq!(spark_lines(&pre), 0);
+        assert!(flame_spheres(&pre).is_empty());
+        let texts: Vec<&str> = pre.labels.iter().map(|l| l.text).collect();
+        assert_eq!(pre.labels.len(), 18, "12 base + ignition header + 5 stages");
+        assert!(texts.contains(&"点火过程模拟 (ignition)"));
+        for stage in IgnitionStage::ALL {
+            assert!(
+                texts.contains(&stage.name_zh()),
+                "missing stage label {}",
+                stage.name_zh()
+            );
+        }
+        let active = pre
+            .labels
+            .iter()
+            .find(|l| l.text == IgnitionStage::CompressionEnd.name_zh())
+            .expect("compression stage label");
+        assert_eq!(active.color, COLOR_HIGHLIGHT);
+        let inactive = pre
+            .labels
+            .iter()
+            .find(|l| l.text == IgnitionStage::Spark.name_zh())
+            .expect("spark stage label");
+        assert_eq!(inactive.color, COLOR_DIM);
+
+        // Spark stage: standard rays + extra jagged arcs, bright core, no flame yet.
+        let spark = demo_scene_at(2.35);
+        assert!(
+            spark_lines(&spark) > SPARK_RAY_DIRS.len(),
+            "demo spark adds arcs: {}",
+            spark_lines(&spark)
+        );
+        assert!(
+            spark
+                .spheres
+                .iter()
+                .any(|s| s.center == SPARK_TIP && s.color == COLOR_SPARK_CORE)
+        );
+        assert!(flame_spheres(&spark).is_empty());
+        let active_spark = spark
+            .labels
+            .iter()
+            .find(|l| l.text == IgnitionStage::Spark.name_zh())
+            .expect("spark label");
+        assert_eq!(active_spark.color, COLOR_HIGHLIGHT);
+
+        // Kernel stage: four growing spheres clustered at the spark tip, no spark lines.
+        let early_kernel = demo_scene_at(3.35);
+        let late_kernel = demo_scene_at(4.65);
+        let early = flame_spheres(&early_kernel);
+        let late = flame_spheres(&late_kernel);
+        assert_eq!(early.len(), 4);
+        assert_eq!(late.len(), 4);
+        assert_eq!(spark_lines(&late_kernel), 0);
+        for s in &late {
+            assert!(
+                (s.center - SPARK_TIP).length() < 2.0,
+                "kernel should sit near the spark tip: {:?}",
+                s.center
+            );
+        }
+        let max_radius = |scene: &Scene3D| -> f32 {
+            flame_spheres(scene)
+                .iter()
+                .map(|s| s.radius)
+                .fold(0.0_f32, f32::max)
+        };
+        assert!(
+            max_radius(&late_kernel) > max_radius(&early_kernel),
+            "kernel must grow: {} -> {}",
+            max_radius(&early_kernel),
+            max_radius(&late_kernel)
+        );
+
+        // Propagation: full flame layers spreading outward from the spark tip.
+        let early_front = demo_scene_at(4.95);
+        let late_front = demo_scene_at(6.45);
+        assert_eq!(flame_spheres(&early_front).len(), FLAME_TOTAL);
+        assert_eq!(flame_spheres(&late_front).len(), FLAME_TOTAL);
+        let mean_dist = |scene: &Scene3D| -> f32 {
+            let list = flame_spheres(scene);
+            list.iter()
+                .map(|s| (s.center - SPARK_TIP).length())
+                .sum::<f32>()
+                / list.len() as f32
+        };
+        assert!(
+            mean_dist(&late_front) > mean_dist(&early_front),
+            "flame front must spread: {} -> {}",
+            mean_dist(&early_front),
+            mean_dist(&late_front)
+        );
+
+        // Expansion: piston moves down, flame fades, stage label highlights expansion.
+        let expand_early = sim_demo_at(6.7);
+        let expand_late = sim_demo_at(8.9);
+        assert!(
+            piston_pin_height(expand_early.effective_angle())
+                > piston_pin_height(expand_late.effective_angle()),
+            "piston moves down during expansion"
+        );
+        let early_scene = scene_of_demo(&expand_early);
+        let late_scene = scene_of_demo(&expand_late);
+        assert_eq!(flame_spheres(&early_scene).len(), FLAME_TOTAL);
+        let max_alpha = |scene: &Scene3D| -> u8 {
+            flame_spheres(scene)
+                .iter()
+                .map(|s| s.color.a)
+                .max()
+                .unwrap_or(0)
+        };
+        assert!(max_alpha(&early_scene) > max_alpha(&late_scene));
+        let expand_label = late_scene
+            .labels
+            .iter()
+            .find(|l| l.text == IgnitionStage::Expansion.name_zh())
+            .expect("expansion label");
+        assert_eq!(expand_label.color, COLOR_HIGHLIGHT);
+        assert_eq!(spark_lines(&late_scene), 0);
+    }
+
+    fn scene_of_demo(sim: &CombustionEngineSim) -> Scene3D {
+        let mut scene = Scene3D::default();
+        add_engine_scene(sim, &mut scene);
+        scene
+    }
+
+    #[test]
+    fn ignition_demo_primitives_stay_finite_and_bounded() {
+        for time in [0.0, 0.75, 1.5, 2.35, 3.2, 4.0, 4.8, 5.7, 6.6, 7.8, 9.0] {
+            let sim = sim_demo_at(time);
+            let scene = scene_of_demo(&sim);
+            assert_scene_finite(&scene, &format!("demo t={time}"));
+            assert_eq!(scene.labels.len(), 18);
+            assert!(scene.spheres.len() < 400);
+            assert!(scene.lines.len() < 400);
+        }
+        for bad in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+            let mut sim = sim_demo_at(4.0);
+            sim.ignition_time = bad;
+            sim.time = bad;
+            let scene = scene_of_demo(&sim);
+            assert_scene_finite(&scene, "demo non-finite");
+            assert_eq!(scene.labels.len(), 18);
         }
     }
 

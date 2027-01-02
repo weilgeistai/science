@@ -19,9 +19,12 @@ use crate::tone_vs_noise::{COLOR_NOISE, COLOR_TONE, Kind, ToneVsNoiseSim};
 
 /// Inset title (pinned copy).
 pub(crate) const INSET_TITLE: &str = "乐音 vs 非乐音 (tone vs noise)";
-/// Inset caption (pinned copy): periodic vs irregular.
-pub(crate) const INSET_CAPTION: &str =
-    "上：乐音波形有规律地周期性重复 (periodic)；下：非乐音波形杂乱、没有规律 (irregular)";
+/// Inset caption (pinned copy): the three ways to tell them apart.
+pub(crate) const INSET_CAPTION: &str = "区分三步：1) 看波形是否周期性重复 (periodic) 2) 看有没有确定音高 3) 看频谱是分立谐波还是连续宽带。上：乐音有规律地重复；下：非乐音杂乱无规律 (irregular)";
+/// Bottom hint label inside the inset.
+pub(crate) const HOW_TO_LABEL: &str = "区分三步：看波形 · 听音高 · 看频谱";
+/// z of the how-to hint label.
+pub(crate) const HOW_TO_LABEL_Z: f32 = -3.9;
 
 /// Top reference tone label.
 pub(crate) const TONE_LABEL: &str = "乐音：有规律 (periodic)";
@@ -206,6 +209,12 @@ pub(crate) fn build_inset(sim: &ToneVsNoiseSim) -> InsetScene {
         color: COLOR_LABEL,
         size: CURRENT_LABEL_SIZE,
     });
+    scene.labels.push(Label {
+        at: Vec3::new(0.0, 0.0, HOW_TO_LABEL_Z),
+        text: HOW_TO_LABEL,
+        color: COLOR_LABEL,
+        size: 8.2,
+    });
 
     InsetScene {
         title: INSET_TITLE.to_owned(),
@@ -384,14 +393,15 @@ mod tests {
                 "reference noise must not repeat: {noise_diff}"
             );
 
-            // Labels: both comparison labels plus the selected example name.
+            // Labels: both comparison labels, example name and how-to hint.
             let texts: Vec<&str> = inset.scene.labels.iter().map(|l| l.text).collect();
-            assert_eq!(texts.len(), 3);
+            assert_eq!(texts.len(), 4);
             assert!(texts.contains(&TONE_LABEL));
             assert!(texts.contains(&NOISE_LABEL));
             assert_eq!(texts.iter().filter(|t| **t == TONE_LABEL).count(), 1);
             assert_eq!(texts.iter().filter(|t| **t == NOISE_LABEL).count(), 1);
             assert!(texts.contains(&example.info().inset_label));
+            assert!(texts.contains(&HOW_TO_LABEL));
             assert_scene_finite(&inset.scene, "inset");
         }
     }

@@ -334,7 +334,7 @@ mod tests {
         let chemistry_ids: Vec<&str> = chemistry[0].1.iter().map(|(_, d)| d.metadata.id).collect();
         assert_eq!(
             chemistry_ids,
-            vec!["mixtures", "water_filter", "metal_rust"]
+            vec!["mixtures", "metal_rust", "water_filter"]
         );
         assert_eq!(chemistry[1].0, "化学反应 (Chemical Reactions)");
         let reaction_ids: Vec<&str> = chemistry[1].1.iter().map(|(_, d)| d.metadata.id).collect();

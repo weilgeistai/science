@@ -18,8 +18,8 @@ mod scene;
 
 use crate::SimDescriptor;
 use sci_core::{
-    ActionSpec, CameraPreset, ParamSet, Readout, Scene3D, SimError, SimMetadata, SimOutput,
-    Simulation, Subject, Vec3,
+    ActionSpec, CameraPreset, ParamSet, ParamSpec, Readout, Scene3D, SimError, SimMetadata,
+    SimOutput, SimRng, Simulation, Subject, Vec3,
 };
 
 /// Collapse animation duration in seconds (shared with the scene).
@@ -36,9 +36,9 @@ pub(crate) const METADATA: SimMetadata = SimMetadata {
         "电子云 (electron cloud)",
         "量子力学 (quantum mechanics)",
     ],
-    summary: "比较氢原子的两种模型：左边是卢瑟福的行星模型——电子在确定的圆形轨道上绕原子核转（3D 倾斜轨道）；右边是量子力学的电子云模型——电子没有确定轨道，只有概率分布 |ψ|²。可以切换 1s、2s、2p 电子云，还能点按钮看经典电磁理论预言的「电子坍缩」。",
-    hint: "拖动旋转 3D 视角，对比左边卢瑟福模型和右边量子力学模型；点「1s / 2s / 2p 轨道」切换右边电子云的形状（球形 / 两层 / 哑铃形）；点「经典预言：电子坍缩」看卢瑟福模型的电子为什么不稳定，再点一次恢复轨道。右上角小窗放大显示当前电子云。",
-    note: "小知识：氢原子是最简单的原子，原子核里只有 1 个质子，核外只有 1 个电子。卢瑟福行星模型 (Rutherford model) 根据 α 粒子散射实验提出：原子中心有一个很小、很重的原子核，带负电的电子像行星绕太阳一样在确定的圆形轨道上绕核运动。但按经典电磁理论，电子绕核做圆周运动有加速度，会不断向外辐射电磁波、失去能量，轨道越来越小，很快螺旋坠入原子核——这就是卢瑟福模型的困难（经典电磁预言的不稳定）。量子力学 (quantum mechanics) 用波函数 ψ 描述电子：电子没有确定轨道，也不能同时确定位置和速度，只有电子云 (electron cloud)：越亮的地方电子出现的概率密度 |ψ|² 越大。1s 轨道（基态，能量最低）电子云呈球形，电子最常出现在靠近原子核处；2s 是激发态，电子云分内层和外层，中间有一个概率为零的径向节面；2p 是激发态，电子云呈双叶哑铃形，两叶沿 z 轴分布。能量量子化：氢原子的能量只能取分立的能级 (quantized energy levels)，电子在定态上不辐射能量，所以原子稳定。教学简化：电子云是用波函数概率密度抽样出的 560 个发光点做 3D 示意（不是电子轨迹！也不代表单个电子同时出现在所有点上）；每种轨道都重新缩放到相近的画面半径；原子核尺寸画大了（真实原子核半径约为原子的十万分之一，即 ~10^-15 m 对比 ~10^-10 m）；电子轨道运动的角速度、坍缩动画的时间都被大幅放慢；只展示单电子氢原子的 1s/2s/2p 轨道，不涉及电子自旋、精细结构、多电子原子或薛定谔方程实时求解。",
+    summary: "比较氢原子的两种模型：左边是卢瑟福的行星模型——电子在确定的圆形轨道上绕原子核转（3D 倾斜轨道）；右边是量子力学的电子云模型——电子没有确定轨道，只有概率分布 |ψ|²。可以切换 1s、2s、2p 电子云，点「动态电子：按概率随机出现」让亮电子按 |ψ|² 概率在不同位置平滑浮现再淡出（出现快慢可用滑块调节），还能点按钮看经典电磁理论预言的「电子坍缩」。",
+    hint: "拖动旋转 3D 视角，对比左边卢瑟福模型和右边量子力学模型；点「1s / 2s / 2p 轨道」切换右边电子云的形状（球形 / 两层 / 哑铃形）；点「动态电子：按概率随机出现」看亮电子按 |ψ|² 概率随机出现在电子云各处（缓慢淡入淡出，不会闪），用「电子出现快慢」滑块调节它换位置的快慢；点「经典预言：电子坍缩」看卢瑟福模型的电子为什么不稳定，再点一次恢复轨道。右上角小窗放大显示当前电子云。",
+    note: "小知识：氢原子是最简单的原子，原子核里只有 1 个质子，核外只有 1 个电子。卢瑟福行星模型 (Rutherford model) 根据 α 粒子散射实验提出：原子中心有一个很小、很重的原子核，带负电的电子像行星绕太阳一样在确定的圆形轨道上绕核运动。但按经典电磁理论，电子绕核做圆周运动有加速度，会不断向外辐射电磁波、失去能量，轨道越来越小，很快螺旋坠入原子核——这就是卢瑟福模型的困难（经典电磁预言的不稳定）。量子力学 (quantum mechanics) 用波函数 ψ 描述电子：电子没有确定轨道，也不能同时确定位置和速度，只有电子云 (electron cloud)：越亮的地方电子出现的概率密度 |ψ|² 越大。1s 轨道（基态，能量最低）电子云呈球形，电子最常出现在靠近原子核处；2s 是激发态，电子云分内层和外层，中间有一个概率为零的径向节面；2p 是激发态，电子云呈双叶哑铃形，两叶沿 z 轴分布。能量量子化：氢原子的能量只能取分立的能级 (quantized energy levels)，电子在定态上不辐射能量，所以原子稳定。点「动态电子：按概率随机出现」时，会按 |ψ|² 概率随机抽一个位置让亮电子平滑浮现再淡出——这是在模拟「测量时电子在哪里出现」，不是电子在轨道上运动；「电子出现快慢」滑块 0.4–2.0 次/秒（默认 0.8 次/秒，约 1.25 秒换一次位置），淡入淡出用平滑曲线，避免闪烁。教学简化：电子云是用波函数概率密度抽样出的 560 个发光点做 3D 示意（不是电子轨迹！也不代表单个电子同时出现在所有点上）；动态电子只是在抽样点中按概率随机挑位置作示意；每种轨道都重新缩放到相近的画面半径；原子核尺寸画大了（真实原子核半径约为原子的十万分之一，即 ~10^-15 m 对比 ~10^-10 m）；电子轨道运动的角速度、坍缩动画的时间都被大幅放慢；只展示单电子氢原子的 1s/2s/2p 轨道，不涉及电子自旋、精细结构、多电子原子或薛定谔方程实时求解。",
     canvas_hint: "Shift/右键拖拽旋转视角 · 滚轮缩放 · 双击复位",
 };
 
@@ -54,6 +54,18 @@ const ACTION_COLLAPSE: &str = "collapse";
 const ACTION_ORBITAL_1S: &str = "orbital_1s";
 const ACTION_ORBITAL_2S: &str = "orbital_2s";
 const ACTION_ORBITAL_2P: &str = "orbital_2p";
+const ACTION_SAMPLE: &str = "sample_electron";
+
+/// Slider id for how often the dynamic electron appears at a new sampled point.
+pub(crate) const PARAM_APPEAR_RATE: &str = "appear_rate";
+/// Slowest allowed appearance rate (appearances per second).
+pub(crate) const APPEAR_RATE_MIN: f64 = 0.4;
+/// Fastest allowed appearance rate (still comfortable for the eye).
+pub(crate) const APPEAR_RATE_MAX: f64 = 2.0;
+/// Default appearance rate in appearances per second (1.25 s per point).
+pub(crate) const APPEAR_RATE_DEFAULT: f64 = 0.8;
+/// Slider step for the appearance rate.
+pub(crate) const APPEAR_RATE_STEP: f64 = 0.1;
 
 const ACTION_COLLAPSE_OPEN: ActionSpec = ActionSpec {
     id: ACTION_COLLAPSE,
@@ -67,7 +79,13 @@ const ACTION_COLLAPSE_RESTORE: ActionSpec = ActionSpec {
     description: "关闭经典坍缩演示，恢复卢瑟福电子的稳定圆形轨道",
 };
 
-const ACTIONS_OPEN: [ActionSpec; 4] = [
+const ACTION_SAMPLE_BUTTON: ActionSpec = ActionSpec {
+    id: ACTION_SAMPLE,
+    label: "动态电子：按概率随机出现 (dynamic electron)",
+    description: "打开后，一个亮电子会按电子云的概率 |ψ|² 随机出现在不同位置，平滑淡入再淡出（不是轨道运动）；出现快慢用「电子出现快慢」滑块调节",
+};
+
+const ACTIONS_OPEN: [ActionSpec; 5] = [
     ACTION_COLLAPSE_OPEN,
     ActionSpec {
         id: ACTION_ORBITAL_1S,
@@ -84,13 +102,15 @@ const ACTIONS_OPEN: [ActionSpec; 4] = [
         label: "2p 轨道（哑铃形电子云）(2p orbital)",
         description: "电子云呈沿竖直轴的哑铃形双叶（激发态）",
     },
+    ACTION_SAMPLE_BUTTON,
 ];
 
-const ACTIONS_RESTORE: [ActionSpec; 4] = [
+const ACTIONS_RESTORE: [ActionSpec; 5] = [
     ACTION_COLLAPSE_RESTORE,
     ACTIONS_OPEN[1],
     ACTIONS_OPEN[2],
     ACTIONS_OPEN[3],
+    ACTIONS_OPEN[4],
 ];
 
 /// The quantum orbital shown on the right-hand side.
@@ -155,6 +175,15 @@ impl Orbital {
     }
 }
 
+fn smoothstep(x: f32) -> f32 {
+    let t = if x.is_finite() {
+        x.clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
+    t * t * (3.0 - 2.0 * t)
+}
+
 const RUTHERFORD_NORMAL: &str = "电子在确定的圆形轨道上绕核运动（像行星）";
 const RUTHERFORD_COLLAPSING: &str = "经典电磁预言：电子加速辐射能量，螺旋坠向原子核…";
 const RUTHERFORD_COLLAPSED: &str =
@@ -172,6 +201,10 @@ pub struct HydrogenAtomSim {
     pub(crate) collapse_active: bool,
     pub(crate) collapse_time: f64,
     pub(crate) clouds: [Vec<Vec3>; 3],
+    pub(crate) sample_electron: bool,
+    pub(crate) sample_time: f64,
+    pub(crate) sample_index: usize,
+    rng: SimRng,
 }
 
 impl Default for HydrogenAtomSim {
@@ -183,8 +216,19 @@ impl Default for HydrogenAtomSim {
 impl HydrogenAtomSim {
     /// Create the simulation with the 1s orbital selected and cached clouds.
     pub fn new() -> Self {
+        let params = ParamSet::new(vec![ParamSpec {
+            id: PARAM_APPEAR_RATE,
+            label: "电子出现快慢 (appear speed)",
+            description: "动态电子每隔多久按概率随机换一个出现位置：数值越大换得越快；默认 0.8 次/秒（约 1.25 秒一次），最慢 0.4 次/秒，平滑淡入淡出避免闪烁",
+            min: APPEAR_RATE_MIN,
+            max: APPEAR_RATE_MAX,
+            default: APPEAR_RATE_DEFAULT,
+            step: APPEAR_RATE_STEP,
+            unit: "次/秒",
+        }])
+        .unwrap_or_default();
         Self {
-            params: ParamSet::new(Vec::new()).unwrap_or_default(),
+            params,
             time: 0.0,
             orbital: Orbital::OneS,
             collapse_active: false,
@@ -194,7 +238,91 @@ impl HydrogenAtomSim {
                 cloud::sample_cloud(Orbital::TwoS),
                 cloud::sample_cloud(Orbital::TwoP),
             ],
+            sample_electron: false,
+            sample_time: 0.0,
+            sample_index: 0,
+            rng: SimRng::from_seed(0),
         }
+    }
+
+    /// Current appearance rate in appearances per second (clamped, finite).
+    pub(crate) fn appear_rate(&self) -> f64 {
+        self.params
+            .get(PARAM_APPEAR_RATE)
+            .filter(|value| value.is_finite())
+            .map(|value| value.clamp(APPEAR_RATE_MIN, APPEAR_RATE_MAX))
+            .unwrap_or(APPEAR_RATE_DEFAULT)
+    }
+
+    /// Seconds between two sampled electron positions.
+    pub(crate) fn sample_period(&self) -> f64 {
+        1.0 / self.appear_rate()
+    }
+
+    fn pick_sample_point(&mut self) {
+        let len = self.clouds[self.orbital.index()].len();
+        if len == 0 {
+            self.sample_index = 0;
+            return;
+        }
+        let pick = (self.rng.unit() * len as f64).floor() as usize;
+        self.sample_index = pick.min(len - 1);
+    }
+
+    /// Phase 0..=1 within the current appearance cycle (0 when sampling is off).
+    pub(crate) fn sample_phase(&self) -> f64 {
+        if !self.sample_electron {
+            return 0.0;
+        }
+        let period = self.sample_period();
+        if !period.is_finite() || period <= 0.0 {
+            return 0.0;
+        }
+        let t = if self.sample_time.is_finite() {
+            self.sample_time.max(0.0)
+        } else {
+            0.0
+        };
+        (t % period) / period
+    }
+
+    /// Smooth visibility envelope 0..=1 for the dynamic electron: gentle fade-in,
+    /// hold, then gentle fade-out (no hard flashing).
+    pub(crate) fn sample_envelope(&self) -> f32 {
+        if !self.sample_electron {
+            return 0.0;
+        }
+        let phase = self.sample_phase() as f32;
+        if !phase.is_finite() {
+            return 0.0;
+        }
+        const FADE_IN: f32 = 0.18;
+        const HOLD_END: f32 = 0.68;
+        if phase < FADE_IN {
+            smoothstep(phase / FADE_IN)
+        } else if phase < HOLD_END {
+            1.0
+        } else {
+            smoothstep(((1.0 - phase) / (1.0 - HOLD_END)).clamp(0.0, 1.0))
+        }
+    }
+
+    /// Local sampled cloud point for the dynamic electron (None when off).
+    pub(crate) fn sampled_cloud_point(&self) -> Option<Vec3> {
+        if !self.sample_electron {
+            return None;
+        }
+        self.cloud_points().get(self.sample_index).copied()
+    }
+
+    /// `(local point, envelope)` when the dynamic electron is visible.
+    pub(crate) fn sampled_electron_visual(&self) -> Option<(Vec3, f32)> {
+        let point = self.sampled_cloud_point()?;
+        let envelope = self.sample_envelope();
+        if !point.is_finite() || envelope <= 0.005 {
+            return None;
+        }
+        Some((point, envelope))
     }
 
     /// Current cloud points for the selected orbital.
@@ -237,11 +365,16 @@ impl Simulation for HydrogenAtomSim {
         &mut self.params
     }
 
-    fn reset(&mut self, _seed: u64) {
+    fn reset(&mut self, seed: u64) {
         self.time = 0.0;
         self.orbital = Orbital::OneS;
         self.collapse_active = false;
         self.collapse_time = 0.0;
+        self.sample_electron = false;
+        self.sample_time = 0.0;
+        self.sample_index = 0;
+        self.rng = SimRng::from_seed(seed);
+        let _ = self.params.set(PARAM_APPEAR_RATE, APPEAR_RATE_DEFAULT);
     }
 
     fn step(&mut self, dt: f64) {
@@ -259,6 +392,24 @@ impl Simulation for HydrogenAtomSim {
                 self.collapse_time = 0.0;
             }
             self.collapse_time = self.collapse_time.min(COLLAPSE_SECS);
+        }
+        if self.sample_electron {
+            self.sample_time += dt;
+            if !self.sample_time.is_finite() {
+                self.sample_time = 0.0;
+            }
+            let period = self.sample_period();
+            if self.sample_time >= period {
+                let mut guard = 0;
+                while self.sample_time >= period && guard < 64 {
+                    self.sample_time -= period;
+                    self.pick_sample_point();
+                    guard += 1;
+                }
+                if self.sample_time >= period {
+                    self.sample_time %= period;
+                }
+            }
         }
     }
 
@@ -283,6 +434,18 @@ impl Simulation for HydrogenAtomSim {
             Readout {
                 label: "尺度 (size)".to_owned(),
                 value: SIZE_READOUT.to_owned(),
+            },
+            Readout {
+                label: "动态采样 (sampling)".to_owned(),
+                value: if self.sample_electron {
+                    format!(
+                        "开启：电子按 |ψ|² 概率随机出现，每 {:.2} s 换一个位置（{:.1} 次/秒，平滑淡入淡出）",
+                        self.sample_period(),
+                        self.appear_rate()
+                    )
+                } else {
+                    "关闭：点「动态电子：按概率随机出现」按钮，看电子按 |ψ|² 随机出现".to_owned()
+                },
             },
         ];
         let mut scene = Scene3D::default();
@@ -318,6 +481,18 @@ impl Simulation for HydrogenAtomSim {
         }
         if let Some(orbital) = Orbital::from_action_id(id) {
             self.orbital = orbital;
+            if self.sample_electron {
+                self.sample_time = 0.0;
+                self.pick_sample_point();
+            }
+            return Ok(());
+        }
+        if id == ACTION_SAMPLE {
+            self.sample_electron = !self.sample_electron;
+            self.sample_time = 0.0;
+            if self.sample_electron {
+                self.pick_sample_point();
+            }
             return Ok(());
         }
         Err(SimError::UnknownAction(id.to_owned()))
@@ -327,6 +502,9 @@ impl Simulation for HydrogenAtomSim {
         let mut active = vec![self.orbital.action_id()];
         if self.collapse_active {
             active.push(ACTION_COLLAPSE);
+        }
+        if self.sample_electron {
+            active.push(ACTION_SAMPLE);
         }
         active
     }
@@ -366,12 +544,15 @@ mod tests {
     const ORBITAL_LABEL: &str = "量子轨道 (orbital)";
     const ENERGY_LABEL: &str = "能量观点 (energy)";
     const SIZE_LABEL: &str = "尺度 (size)";
+    const SAMPLING_LABEL: &str = "动态采样 (sampling)";
+    const SAMPLING_OFF_VALUE: &str =
+        "关闭：点「动态电子：按概率随机出现」按钮，看电子按 |ψ|² 随机出现";
 
     #[test]
     fn default_readouts_actions_and_active_actions_are_pinned() {
         let sim = make_sim();
         let output = sim.output();
-        assert_eq!(output.readouts.len(), 5);
+        assert_eq!(output.readouts.len(), 6);
         let pairs: Vec<(&str, &str)> = output
             .readouts
             .iter()
@@ -385,18 +566,35 @@ mod tests {
                 (ORBITAL_LABEL, "1s 基态 (1s ground state)"),
                 (ENERGY_LABEL, ENERGY_READOUT),
                 (SIZE_LABEL, SIZE_READOUT),
+                (SAMPLING_LABEL, SAMPLING_OFF_VALUE),
             ]
         );
-        assert!(sim.param_set().specs().is_empty());
+        let specs = sim.param_set().specs();
+        assert_eq!(specs.len(), 1);
+        assert_eq!(specs[0].id, "appear_rate");
+        assert_eq!(specs[0].label, "电子出现快慢 (appear speed)");
+        assert_eq!(specs[0].min, APPEAR_RATE_MIN);
+        assert_eq!(specs[0].max, APPEAR_RATE_MAX);
+        assert_eq!(specs[0].default, APPEAR_RATE_DEFAULT);
+        assert_eq!(specs[0].step, APPEAR_RATE_STEP);
+        assert_eq!(specs[0].unit, "次/秒");
+        assert_eq!(sim.param_set().get(PARAM_APPEAR_RATE), Some(0.8));
         assert_eq!(sim.orbital, Orbital::OneS);
         assert!(!sim.collapse_active);
+        assert!(!sim.sample_electron);
         assert_eq!(sim.collapse_progress(), 0.0);
         assert_eq!(sim.active_actions(), vec!["orbital_1s"]);
-        assert_eq!(sim.actions().len(), 4);
+        assert_eq!(sim.actions().len(), 5);
         let ids: Vec<&str> = sim.actions().iter().map(|a| a.id).collect();
         assert_eq!(
             ids,
-            vec!["collapse", "orbital_1s", "orbital_2s", "orbital_2p"]
+            vec![
+                "collapse",
+                "orbital_1s",
+                "orbital_2s",
+                "orbital_2p",
+                "sample_electron"
+            ]
         );
         assert_eq!(
             sim.actions()[0].label,
@@ -407,6 +605,10 @@ mod tests {
         assert_eq!(
             sim.actions()[3].label,
             "2p 轨道（哑铃形电子云）(2p orbital)"
+        );
+        assert_eq!(
+            sim.actions()[4].label,
+            "动态电子：按概率随机出现 (dynamic electron)"
         );
         let mut expected_scene = Scene3D::default();
         scene::add_atom_scene(&sim, &mut expected_scene);
@@ -519,14 +721,25 @@ mod tests {
 
         sim.trigger_action("orbital_2s").expect("select 2s");
         sim.trigger_action("collapse").expect("collapse on");
+        sim.trigger_action("sample_electron").expect("sample on");
+        sim.param_set_mut()
+            .set(PARAM_APPEAR_RATE, 2.0)
+            .expect("set speed");
         sim.step(0.05);
         sim.step(0.05);
         assert!(sim.collapse_time > 0.0);
+        assert!(sim.sample_electron);
 
         sim.reset(99);
         assert_eq!(sim.time, 0.0);
         assert_eq!(sim.orbital, Orbital::OneS);
         assert!(!sim.collapse_active);
+        assert!(!sim.sample_electron);
+        assert_eq!(sim.sample_time, 0.0);
+        assert_eq!(
+            sim.param_set().get(PARAM_APPEAR_RATE),
+            Some(APPEAR_RATE_DEFAULT)
+        );
         assert_eq!(sim.collapse_time, 0.0);
         assert_eq!(sim.active_actions(), vec!["orbital_1s"]);
         sim.step(f64::MAX);
@@ -569,6 +782,180 @@ mod tests {
     }
 
     #[test]
+    fn dynamic_sample_action_toggles_readout_and_active_actions() {
+        let mut sim = make_sim();
+        sim.trigger_action("sample_electron")
+            .expect("turn sampling on");
+        assert!(sim.sample_electron);
+        assert_eq!(sim.sample_time, 0.0);
+        assert_eq!(sim.active_actions(), vec!["orbital_1s", "sample_electron"]);
+        let output = sim.output();
+        assert_eq!(
+            readout(&output, SAMPLING_LABEL),
+            "开启：电子按 |ψ|² 概率随机出现，每 1.25 s 换一个位置（0.8 次/秒，平滑淡入淡出）"
+        );
+        assert!(sim.sampled_cloud_point().is_some());
+        assert_eq!(sim.sample_envelope(), 0.0, "phase 0 starts invisible");
+
+        // Toggling off clears the marker and readout.
+        sim.trigger_action("sample_electron")
+            .expect("turn sampling off");
+        assert!(!sim.sample_electron);
+        assert_eq!(sim.sample_time, 0.0);
+        assert_eq!(sim.sample_envelope(), 0.0);
+        assert!(sim.sampled_cloud_point().is_none());
+        assert!(sim.sampled_electron_visual().is_none());
+        assert_eq!(sim.active_actions(), vec!["orbital_1s"]);
+        assert_eq!(readout(&sim.output(), SAMPLING_LABEL), SAMPLING_OFF_VALUE);
+
+        // Sampling and collapse can be on together; order: orbital, collapse, sample.
+        let mut both = make_sim();
+        both.trigger_action("collapse").expect("collapse");
+        both.trigger_action("sample_electron").expect("sample");
+        assert_eq!(
+            both.active_actions(),
+            vec!["orbital_1s", "collapse", "sample_electron"]
+        );
+    }
+
+    #[test]
+    fn appearance_envelope_is_smooth_and_speed_slider_changes_period() {
+        let mut sim = make_sim();
+        sim.trigger_action("sample_electron").expect("sample on");
+        // Default 0.8/s -> 1.25 s period; envelope rises, holds, fades out.
+        assert!((sim.sample_period() - 1.25).abs() < 1e-12);
+        assert_eq!(sim.sample_envelope(), 0.0);
+        let mut previous = sim.sample_envelope();
+        let mut peak = 0.0_f32;
+        let mut max_step = 0.0_f32;
+        for _ in 0..25 {
+            sim.step(0.05);
+            let env = sim.sample_envelope();
+            assert!((0.0..=1.0).contains(&env));
+            max_step = max_step.max((env - previous).abs());
+            previous = env;
+            peak = peak.max(env);
+        }
+        assert!((peak - 1.0).abs() < 1e-6, "peak {peak}");
+        assert!(
+            max_step < 0.4,
+            "envelope should fade gently, max step {max_step}"
+        );
+        // Phase in the hold window shows the electron fully.
+        sim.sample_time = 0.625;
+        assert_eq!(sim.sample_envelope(), 1.0);
+        assert!(sim.sampled_electron_visual().is_some());
+        // Near the end of the period it fades out smoothly toward 0.
+        sim.sample_time = 1.24;
+        assert!(sim.sample_envelope() < 0.05);
+
+        // Slider controls the period and clamps to [0.4, 2.0] appearances/s.
+        assert_eq!(sim.param_set_mut().set(PARAM_APPEAR_RATE, 2.0), Ok(2.0));
+        assert!((sim.sample_period() - 0.5).abs() < 1e-12);
+        assert_eq!(sim.param_set_mut().set(PARAM_APPEAR_RATE, 9.0), Ok(2.0));
+        assert_eq!(sim.param_set_mut().set(PARAM_APPEAR_RATE, 0.0), Ok(0.4));
+        assert!((sim.sample_period() - 2.5).abs() < 1e-12);
+        assert_eq!(
+            readout(&sim.output(), SAMPLING_LABEL),
+            "开启：电子按 |ψ|² 概率随机出现，每 2.50 s 换一个位置（0.4 次/秒，平滑淡入淡出）"
+        );
+        assert!(matches!(
+            sim.param_set_mut().set(PARAM_APPEAR_RATE, f64::NAN),
+            Err(SimError::NonFiniteValue { .. })
+        ));
+    }
+
+    #[test]
+    fn sampled_electron_uses_cloud_points_deterministically() {
+        let mut a = make_sim();
+        let mut b = make_sim();
+        a.trigger_action("sample_electron").expect("a sample");
+        b.trigger_action("sample_electron").expect("b sample");
+        assert_eq!(a.sample_index, b.sample_index);
+        let first_point = a.sampled_cloud_point().expect("point");
+        assert!(
+            a.cloud_points().contains(&first_point),
+            "sampled point must come from the |ψ|² cloud"
+        );
+        // Fast slider (2/s): advance across several periods and collect positions.
+        a.param_set_mut().set(PARAM_APPEAR_RATE, 2.0).expect("fast");
+        b.param_set_mut().set(PARAM_APPEAR_RATE, 2.0).expect("fast");
+        let mut seen = vec![a.sample_index];
+        for _ in 0..60 {
+            a.step(0.05);
+            b.step(0.05);
+            assert_eq!(a.sample_time, b.sample_time);
+            assert_eq!(a.sample_index, b.sample_index);
+            let point = a.sampled_cloud_point().expect("point");
+            assert!(a.cloud_points().contains(&point));
+            if !seen.contains(&a.sample_index) {
+                seen.push(a.sample_index);
+            }
+        }
+        assert!(seen.len() > 1, "electron should move to new sampled points");
+        // Slow slider (0.4/s): 0.5 s is still within the first appearance.
+        let mut slow = make_sim();
+        slow.trigger_action("sample_electron").expect("slow sample");
+        slow.param_set_mut()
+            .set(PARAM_APPEAR_RATE, APPEAR_RATE_MIN)
+            .expect("slow");
+        let start_index = slow.sample_index;
+        for _ in 0..10 {
+            slow.step(0.05);
+        }
+        assert_eq!(slow.sample_index, start_index);
+        assert!((slow.sample_time - 0.5).abs() < 1e-9);
+
+        // Different reset seeds give different sample sequences.
+        let mut c = make_sim();
+        let mut d = HydrogenAtomSim::new();
+        d.reset(8);
+        c.trigger_action("sample_electron").expect("c sample");
+        d.trigger_action("sample_electron").expect("d sample");
+        c.param_set_mut().set(PARAM_APPEAR_RATE, 2.0).expect("fast");
+        d.param_set_mut().set(PARAM_APPEAR_RATE, 2.0).expect("fast");
+        let mut differs = false;
+        for _ in 0..80 {
+            c.step(0.05);
+            d.step(0.05);
+            if c.sample_index != d.sample_index {
+                differs = true;
+            }
+        }
+        assert!(differs, "different seeds should sample different points");
+    }
+
+    #[test]
+    fn dynamic_sampling_handles_orbital_switch_and_non_finite_inputs() {
+        let mut sim = make_sim();
+        sim.trigger_action("sample_electron").expect("sample on");
+        for _ in 0..20 {
+            sim.step(0.05);
+        }
+        sim.trigger_action("orbital_2p").expect("switch to 2p");
+        // Switching orbitals picks a fresh 2p cloud point and restarts the fade.
+        assert_eq!(sim.sample_time, 0.0);
+        let point = sim.sampled_cloud_point().expect("2p point");
+        assert!(sim.clouds[Orbital::TwoP.index()].contains(&point));
+        // Non-finite dt and corrupted sample_time cannot poison the envelope.
+        for bad in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY, 0.0, -1.0] {
+            sim.step(bad);
+        }
+        sim.sample_time = f64::NAN;
+        assert_eq!(sim.sample_phase(), 0.0);
+        assert_eq!(sim.sample_envelope(), 0.0);
+        assert!(sim.sampled_electron_visual().is_none());
+        sim.sample_time = f64::INFINITY;
+        assert_eq!(sim.sample_phase(), 0.0);
+        // A huge finite sample_time wraps cleanly and stays finite.
+        sim.sample_time = 1.0e6;
+        sim.step(0.05);
+        assert!(sim.sample_time.is_finite());
+        assert!((0.0..1.0).contains(&sim.sample_phase()));
+        let _ = sim.output();
+    }
+
+    #[test]
     fn metadata_and_initial_view_match_the_plan() {
         let sim = make_sim();
         let metadata = sim.metadata();
@@ -602,6 +989,11 @@ mod tests {
         assert!(metadata.note.contains("能级"));
         assert!(metadata.note.contains("教学简化"));
         assert!(metadata.note.contains("原子核"));
+        assert!(metadata.summary.contains("动态电子"));
+        assert!(metadata.hint.contains("电子出现快慢"));
+        assert!(metadata.note.contains("动态电子"));
+        assert!(metadata.note.contains("0.8 次/秒"));
+        assert!(metadata.note.contains("测量"));
         assert!(metadata.canvas_hint.contains("旋转视角"));
 
         let view = sim.initial_view().expect("initial view");

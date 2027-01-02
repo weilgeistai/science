@@ -8,7 +8,7 @@
 
 use crate::atomic::HydrogenAtomSim;
 use crate::atomic::cloud::push_cloud;
-use crate::atomic::scene::{COLOR_LABEL, COLOR_PROTON};
+use crate::atomic::scene::{COLOR_LABEL, COLOR_PROTON, push_sampled_electron};
 use sci_core::{InsetScene, Label, Rgba, Scene3D, Sphere, Vec3};
 
 /// Inset title (pinned copy).
@@ -18,8 +18,9 @@ pub(crate) const INSET_CAPTION: &str = "亮点越密 = 电子出现的概率 |ψ
 
 /// Magnification of the cloud inside the inset.
 pub(crate) const INSET_CLOUD_SCALE: f32 = 1.35;
-/// Half edge of the transparent anchor cube; pins the inset framing.
-pub(crate) const INSET_ANCHOR_HALF: f32 = 6.5;
+/// Half edge of the transparent anchor cube; pins the inset framing. Large
+/// enough to contain the scaled cloud plus the dynamic electron glow.
+pub(crate) const INSET_ANCHOR_HALF: f32 = 7.2;
 /// Schematic proton radius inside the inset.
 const INSET_NUCLEUS_RADIUS: f32 = 0.40;
 /// Transparent anchor sphere radius / colour.
@@ -59,6 +60,9 @@ pub(crate) fn build_inset(sim: &HydrogenAtomSim) -> InsetScene {
         sim.cloud_points(),
         INSET_CLOUD_SCALE,
     );
+    if let Some((local, envelope)) = sim.sampled_electron_visual() {
+        push_sampled_electron(&mut scene, Vec3::ZERO, local, envelope, INSET_CLOUD_SCALE);
+    }
     scene.spheres.push(Sphere {
         center: Vec3::ZERO,
         radius: INSET_NUCLEUS_RADIUS,
@@ -245,6 +249,44 @@ mod tests {
             }
             assert_scene_finite(&inset.scene, "inset");
         }
+    }
+
+    #[test]
+    fn inset_shows_dynamic_electron_within_stable_anchors() {
+        let mut sim = sim_of(Orbital::OneS);
+        sim.trigger_action("sample_electron").expect("sampling on");
+        // Advance into the hold window at the default 0.8/s rate.
+        for _ in 0..8 {
+            sim.step(0.05);
+        }
+        let inset = build_inset(&sim);
+        assert_eq!(inset.scene.spheres.len(), CLOUD_POINTS + 1 + 6 + 2);
+        let core = inset
+            .scene
+            .spheres
+            .iter()
+            .find(|s| s.color.r == 255 && s.color.g == 250 && s.color.b == 200)
+            .expect("inset sampled core");
+        let local = sim.sampled_cloud_point().expect("sampled point");
+        let expected = local * INSET_CLOUD_SCALE;
+        assert!((core.center - expected).length() < 1e-4);
+        assert!(
+            core.center.length() + core.radius <= INSET_ANCHOR_HALF + 1e-3,
+            "dynamic electron must stay inside anchor cube: {:?}",
+            core.center
+        );
+        assert_scene_finite(&inset.scene, "inset sampled electron");
+        // Anchors keep the inset framing fixed even as the electron fades/moves.
+        let reference = bounds(&inset.scene);
+        for time in [0.0, 0.1, 0.4, 0.9, 1.2] {
+            sim.sample_time = time;
+            let current = build_inset(&sim);
+            assert_eq!(bounds(&current.scene), reference, "t={time}");
+            assert_scene_finite(&current.scene, "inset sampled fade");
+        }
+        // Sampling off removes the two dynamic-electron spheres again.
+        sim.trigger_action("sample_electron").expect("sampling off");
+        assert_eq!(build_inset(&sim).scene.spheres.len(), CLOUD_POINTS + 1 + 6);
     }
 
     #[test]

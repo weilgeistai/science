@@ -17,9 +17,9 @@ pub(crate) const METADATA: SimMetadata = SimMetadata {
     subject: Subject::Chemistry,
     branch: "溶液 (Solutions)",
     tags: &["分子 (molecules)", "溶解 (dissolving)"],
-    summary: "左边瓶子里油和水摇匀后还会分开；右边瓶子加盐后，盐晶体 (crystal) 落入水中慢慢溶解成离子 (ions)。",
-    hint: "点「加盐」从外面放一小块盐晶体 (salt crystal) 进右边的瓶子，看它落进水里、被水分子 (water molecule) 拆成一个个 Na+ 和 Cl- 离子 (ions)；点「摇一摇」晃一晃两个瓶子：油和水会暂时混在一起，静置后重新分成上下两层，盐也会溶解得更快。想一想：水分子有极性 (polar)、油分子没有极性，这会带来什么？",
-    note: "小知识：水分子是极性的 (polar)（O 端带负电、H 端带正电），能互相吸引；油分子没有极性，水分子不愿和它待在一起，所以油会聚成一团浮在水面上。盐由 Na+（黄色、较小）和 Cl-（绿色、较大）组成（球上的 +、- 表示电荷 (charge)；离子大小按真实离子半径 (ionic radius) 比例）：水分子会用带负电的 O 端朝向 Na+、带正电的 H 端朝向 Cl-，把它们从晶体 (crystal) 上一个个拉进水里并围住 (hydration)。",
+    summary: "左边瓶子里油和水摇匀后还会分开（油分子用球棍模型画成甘油三酯：甘油骨架 + 3 条脂肪酸链）；右边瓶子加盐后，盐晶体 (crystal) 落入水中慢慢溶解成离子 (ions)。",
+    hint: "点「加盐」从外面放一小块盐晶体 (salt crystal) 进右边的瓶子，看它落进水里、被水分子 (water molecule) 拆成一个个 Na+ 和 Cl- 离子 (ions)；点「摇一摇」晃一晃两个瓶子：油和水会暂时混在一起，静置后重新分成上下两层，盐也会溶解得更快。左瓶里的油分子画出了分子结构：灰色 C 球、蓝色 O 球、白色 H 球和琥珀色化学键组成甘油三酯（甘油骨架 + 3 条脂肪酸链）。想一想：水分子有极性 (polar)、油分子没有极性，这会带来什么？",
+    note: "小知识：水分子是极性的 (polar)（O 端带负电、H 端带正电），能互相吸引；油分子没有极性 (nonpolar)，水分子不愿和它待在一起，所以油会聚成一团浮在水面上。食用油的主要成分是甘油三酯 (triglyceride)：一个甘油骨架 (glycerol) 连着 3 条脂肪酸链 (fatty acid chains)；画面里的油分子用球棍模型表示——灰色球是 C（碳）、蓝色球是 O（氧，和水的氧一样是蓝色）、白色小球是 H（氢）、琥珀色细线是化学键，每个分子有 12 个 C、6 个 O、6 个 H（共 24 个原子）。教学简化：真实食用油分子（如油酸甘油酯）一条链就有 18 个碳、整个分子有 50 多个碳和 100 多个氢，这里把每条脂肪酸链缩短为 3 个碳的示意链（每个分子共 24 个原子、23 根键），只画了少量 H，便于看清球棍结构，不是真实分子大小和原子数；分子仍按粗粒模型运动。盐由 Na+（黄色、较小）和 Cl-（绿色、较大）组成（球上的 +、- 表示电荷 (charge)；离子大小按真实离子半径 (ionic radius) 比例）：水分子会用带负电的 O 端朝向 Na+、带正电的 H 端朝向 Cl-，把它们从晶体 (crystal) 上一个个拉进水里并围住 (hydration)。",
     canvas_hint: "Shift/右键拖拽旋转视角 · 滚轮缩放 · 双击复位",
 };
 
@@ -293,7 +293,7 @@ impl Simulation for MixturesSim {
 #[cfg(test)]
 mod tests {
     use super::super::BOTTLE_HEIGHT;
-    use super::super::oil::{N_OIL, N_WATER as N_WATER_OIL};
+    use super::super::oil::{N_OIL, N_WATER as N_WATER_OIL, OIL_ATOM_COUNT};
     use super::super::salt::{IonKind, N_IONS, N_WATER as N_WATER_SALT};
     use super::super::{BASE_Z, CONTAIN_RADIUS, OIL_LIMIT, TOP_Z};
     use super::*;
@@ -372,8 +372,12 @@ mod tests {
         assert_valid(&sim);
 
         let output = sim.output();
-        // 2 bottles × 440 water × 3 atoms + 56 oil × 4 beads; no ions yet.
-        assert_eq!(output.scene.spheres.len(), 2 * N_WATER_OIL * 3 + N_OIL * 4);
+        // 2 bottles × 440 water × 3 atoms + 56 oil × 24 atoms (simplified
+        // triglyceride structure); no ions yet.
+        assert_eq!(
+            output.scene.spheres.len(),
+            2 * N_WATER_OIL * 3 + N_OIL * OIL_ATOM_COUNT
+        );
         assert!(output.scene.labels.is_empty());
         assert!(output.inset.is_none());
         let chart = output.chart.as_ref().expect("progress chart");
@@ -630,6 +634,56 @@ mod tests {
         assert!(
             chloride_bias > 0.5,
             "water H should face Cl-: mean alignment {chloride_bias}"
+        );
+    }
+
+    #[test]
+    fn oil_molecules_are_drawn_as_triglyceride_ball_and_stick_structures() {
+        use super::super::{COLOR_OIL_BOND, COLOR_OIL_C, COLOR_OIL_H, COLOR_OIL_O, OIL_BOND_WIDTH};
+        let sim = make_sim(5);
+        let output = sim.output();
+        // Every oil molecule contributes 12 grey C, 6 blue O, 6 white H and
+        // 23 amber bonds. Water's O/H share the same blue/white colours, so
+        // carbon spheres and amber bonds isolate the oil molecules.
+        let grey_c = output
+            .scene
+            .spheres
+            .iter()
+            .filter(|s| s.color == COLOR_OIL_C)
+            .count();
+        assert_eq!(grey_c, N_OIL * 12, "oil carbon spheres");
+        let amber_bonds = output
+            .scene
+            .lines
+            .iter()
+            .filter(|l| {
+                l.color == COLOR_OIL_BOND && (l.width - OIL_BOND_WIDTH).abs() < 1e-6 && !l.dashed
+            })
+            .count();
+        assert_eq!(amber_bonds, N_OIL * 23, "oil bonds");
+        // Blue O: 2 bottles × 440 water O + 56 × 6 oil O.
+        let blue_o = output
+            .scene
+            .spheres
+            .iter()
+            .filter(|s| s.color == COLOR_OIL_O)
+            .count();
+        assert_eq!(blue_o, 2 * N_WATER_OIL + N_OIL * 6);
+        // White H: 2 × 440 × 2 water H + 56 × 6 oil H.
+        let white_h = output
+            .scene
+            .spheres
+            .iter()
+            .filter(|s| s.color == COLOR_OIL_H)
+            .count();
+        assert_eq!(white_h, 2 * N_WATER_OIL * 2 + N_OIL * 6);
+        assert!(output.scene.spheres.iter().all(|s| s.center.is_finite()));
+        assert!(
+            output
+                .scene
+                .lines
+                .iter()
+                .all(|l| { l.from.is_finite() && l.to.is_finite() && !l.dashed })
         );
     }
 

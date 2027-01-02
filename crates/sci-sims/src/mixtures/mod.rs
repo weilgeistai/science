@@ -56,16 +56,22 @@ pub const COLOR_WATER_O: Rgba = Rgba::rgb(96, 165, 250);
 pub const COLOR_WATER_H: Rgba = Rgba::rgb(241, 245, 249);
 /// O–H bond colour.
 pub const COLOR_WATER_BOND: Rgba = Rgba::rgb(203, 213, 225);
-/// Oil chain colour (amber).
-pub const COLOR_OIL: Rgba = Rgba::rgb(245, 158, 11);
-/// Oil chain bond colour.
+/// Oil molecule carbon colour (grey, same convention as other chemistry scenes).
+pub const COLOR_OIL_C: Rgba = Rgba::rgb(107, 114, 128);
+/// Oil molecule oxygen colour (blue, same convention as water's oxygen).
+pub const COLOR_OIL_O: Rgba = Rgba::rgb(96, 165, 250);
+/// Oil molecule hydrogen colour (white, same convention as water's hydrogen).
+pub const COLOR_OIL_H: Rgba = Rgba::rgb(241, 245, 249);
+/// Oil molecule bond colour (warm amber-brown).
 pub const COLOR_OIL_BOND: Rgba = Rgba::rgb(180, 110, 30);
-/// Oil bead radius.
-pub const OIL_BEAD_RADIUS: f32 = 0.50;
-/// Distance between oil beads along a chain, Å.
-pub const OIL_BEAD_SPACING: f32 = 0.95;
-/// Oil chain bond width, Å.
-pub const OIL_BOND_WIDTH: f32 = 0.22;
+/// Oil carbon atom radius, Å.
+pub const OIL_C_RADIUS: f32 = 0.38;
+/// Oil oxygen atom radius, Å.
+pub const OIL_O_RADIUS: f32 = 0.36;
+/// Oil hydrogen atom radius, Å.
+pub const OIL_H_RADIUS: f32 = 0.24;
+/// Oil molecule bond width, Å.
+pub const OIL_BOND_WIDTH: f32 = 0.13;
 /// Sodium ion colour (bright yellow, like the sodium flame test).
 pub const COLOR_NA: Rgba = Rgba::rgb(253, 224, 71);
 /// Chloride ion colour (green).

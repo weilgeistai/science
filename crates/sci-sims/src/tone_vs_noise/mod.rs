@@ -94,9 +94,9 @@ pub(crate) const METADATA: SimMetadata = SimMetadata {
         "声波 (sound wave)",
         "音高 (pitch)",
     ],
-    summary: "为什么音叉、小提琴、长笛和人声听起来是「乐音」，而白噪声、雷声、粉笔刮黑板和玻璃破碎是「非乐音」？在 8 个例子里切换：主画面用 3D 示波器画出 10 ms 内的波形（x 方向是时间、z 方向是振幅），后方 16 根 3D 柱是 0–4000 Hz 的频谱；下方同时给出一维波形曲线和频谱柱状图；右上角小窗把「有规律的周期波」和「无规律的随机波」上下对照。看波形是否周期重复、频谱是几根分立的谐波柱还是一大片连续铺开，就能一眼分出乐音和非乐音。",
-    hint: "点按钮在 8 个例子里切换：乐音 4 个（音叉、小提琴、长笛、人声），非乐音 4 个（白噪声、雷声、粉笔刮黑板、玻璃破碎）。默认是音叉（440 Hz 纯音）：主画面波形平滑、周期性重复，频谱只有 1 根柱；换到小提琴 / 长笛 / 人声看谐波多少和波形形状的变化；换到非乐音看波形杂乱、不会重复，频谱柱铺满很多频段。主画面波形会缓慢滚动（周期波不断重复自己，噪声始终杂乱），下方示波器与频谱图同步更新，右上角小窗始终上下对比乐音与非乐音。拖动可旋转 3D 视角，看波形和后方 3D 频谱柱的纵深关系。",
-    note: "小知识：声音来自物体的振动。乐音 (musical tone) 的振动有规律、是周期性的 (periodic)：波形每隔一个固定周期就原样重复，所以听起来有确定的音高 (definite pitch)——每秒重复的次数就是频率 (frequency)，例如音叉 440 Hz 表示每秒振动 440 次。乐音的频谱 (spectrum) 是分立的：能量集中在基频 (fundamental frequency) 和它的整数倍谐波 (harmonics，2f、3f、4f…) 上——音叉几乎只有 440 Hz 的基频，听起来最纯净；小提琴 440 Hz 含有丰富的整数倍谐波，波形更尖锐、音色 (timbre) 更饱满；长笛 440 Hz 的高次谐波很弱，波形光滑、接近正弦；人声「啊」的基频约 220 Hz，谐波按共振峰 (formant) 的规律强弱起伏，但仍然是周期性的。非乐音 (noise) 的振动不规则、无周期 (aperiodic，没有固定的周期)：波形杂乱无章、不会重复，所以没有确定的音高 (no definite pitch)，频谱也不是分立的谱线，而是连续散布在很宽的频率范围上 (broadband / continuous spectrum)。白噪声 (white noise) 像沙沙声，能量在各频率上大致均匀；雷声 (thunder) 是低频为主的隆隆声（低通滤波的随机振动）；粉笔刮黑板 (chalk on blackboard) 是高频刺耳的不规则振动（高通滤波的随机振动）；玻璃破碎 (glass breaking) 是几次稀疏、随机出现的冲击衰减脉冲。判断口诀：振动有规律、波形周期性重复 → 乐音；振动无规律、波形杂乱 → 非乐音。教学简化：所有波形和频谱都是程序合成的示意信号，不是真实乐器或真实事件的录音——乐音用基频加整数倍谐波的正弦叠加合成，非乐音用固定随机种子 (fixed-seed pseudo-random) 生成的样本再经低通 / 高通滤波或随机冲击合成（每次打开结果都一样，不是现场录音）；时间轴大幅放慢（示波器窗口固定 10 ms，慢速滚动播放）；频谱只画 0–4000 Hz 的 16 个频段（每段 250 Hz）的相对强度；这是声学教学模型，不是真实的物理发声模型，也不涉及响度、音色心理声学或真实乐器的共鸣结构。",
+    summary: "为什么音叉、小提琴、长笛和人声听起来是「乐音」，而白噪声、雷声、粉笔刮黑板和玻璃破碎是「非乐音」？在 8 个例子里切换：主画面用 3D 示波器画出 10 ms 内的波形（x 方向是时间、z 方向是振幅），后方 16 根 3D 柱是 0–4000 Hz 的频谱；下方同时给出一维波形曲线和频谱柱状图；右上角小窗把「有规律的周期波」和「无规律的随机波」上下对照。画面下方和读数区直接写出「区分三步」：1) 看波形是否周期性重复；2) 看有没有确定音高；3) 看频谱是几根分立的谐波柱还是一大片连续铺开。",
+    hint: "点按钮在 8 个例子里切换：乐音 4 个（音叉、小提琴、长笛、人声），非乐音 4 个（白噪声、雷声、粉笔刮黑板、玻璃破碎）。主画面下方写着区分三步：1) 看波形是否周期重复；2) 看有没有确定音高；3) 看频谱是分立谐波柱还是连续宽带——三条都满足就是乐音，都不满足就是非乐音。默认是音叉（440 Hz 纯音）：主画面波形平滑、周期性重复，频谱只有 1 根柱；换到小提琴 / 长笛 / 人声看谐波多少和波形形状的变化；换到非乐音看波形杂乱、不会重复，频谱柱铺满很多频段。主画面波形会缓慢滚动，下方示波器与频谱图同步更新，右上角小窗始终上下对比乐音与非乐音并提示区分三步。拖动可旋转 3D 视角。",
+    note: "小知识：声音来自物体的振动。乐音 (musical tone) 的振动有规律、是周期性的 (periodic)：波形每隔一个固定周期就原样重复，所以听起来有确定的音高 (definite pitch)——每秒重复的次数就是频率 (frequency)，例如音叉 440 Hz 表示每秒振动 440 次。乐音的频谱 (spectrum) 是分立的：能量集中在基频 (fundamental frequency) 和它的整数倍谐波 (harmonics，2f、3f、4f…) 上——音叉几乎只有 440 Hz 的基频，听起来最纯净；小提琴 440 Hz 含有丰富的整数倍谐波，波形更尖锐、音色 (timbre) 更饱满；长笛 440 Hz 的高次谐波很弱，波形光滑、接近正弦；人声「啊」的基频约 220 Hz，谐波按共振峰 (formant) 的规律强弱起伏，但仍然是周期性的。非乐音 (noise) 的振动不规则、无周期 (aperiodic，没有固定的周期)：波形杂乱无章、不会重复，所以没有确定的音高 (no definite pitch)，频谱也不是分立的谱线，而是连续散布在很宽的频率范围上 (broadband / continuous spectrum)。白噪声 (white noise) 像沙沙声，能量在各频率上大致均匀；雷声 (thunder) 是低频为主的隆隆声（低通滤波的随机振动）；粉笔刮黑板 (chalk on blackboard) 是高频刺耳的不规则振动（高通滤波的随机振动）；玻璃破碎 (glass breaking) 是几次稀疏、随机出现的冲击衰减脉冲。区分方法（三步）：1) 看波形 (waveform)：波形周期性重复（每隔固定时间原样重复）= 乐音；波形杂乱无章、不重复 = 非乐音；2) 听音高 (pitch)：有确定音高（如 440 Hz）= 乐音；没有确定音高 = 非乐音；3) 看频谱 (spectrum)：能量集中在基频和整数倍谐波上、是分立的谱线/谱柱 = 乐音；能量连续散布在很宽的频率范围上（宽带）= 非乐音。三条都指向同一结论：振动有规律 → 乐音；振动无规律 → 非乐音。教学简化：所有波形和频谱都是程序合成的示意信号，不是真实乐器或真实事件的录音——乐音用基频加整数倍谐波的正弦叠加合成，非乐音用固定随机种子 (fixed-seed pseudo-random) 生成的样本再经低通 / 高通滤波或随机冲击合成（每次打开结果都一样，不是现场录音）；时间轴大幅放慢（示波器窗口固定 10 ms，慢速滚动播放）；频谱只画 0–4000 Hz 的 16 个频段（每段 250 Hz）的相对强度；这是声学教学模型，不是真实的物理发声模型，也不涉及响度、音色心理声学或真实乐器的共鸣结构。",
     canvas_hint: "Shift/右键拖拽旋转视角 · 滚轮缩放 · 双击复位",
 };
 
@@ -139,6 +139,15 @@ impl Kind {
         match self {
             Kind::Tone => "有规则、周期性重复",
             Kind::Noise => "不规则、杂乱无章",
+        }
+    }
+
+    /// Readout value for the "判断依据 (rule)" row: the three criteria applied
+    /// to the selected kind.
+    pub(crate) const fn rule(self) -> &'static str {
+        match self {
+            Kind::Tone => "波形周期重复 + 有确定音高 + 频谱是分立谐波 → 乐音",
+            Kind::Noise => "波形杂乱不重复 + 无确定音高 + 频谱是连续宽带 → 非乐音",
         }
     }
 
@@ -369,7 +378,9 @@ const ACTIONS: [ActionSpec; Example::COUNT] = [
     },
 ];
 
-const RULE_READOUT: &str = "振动有规律 → 乐音；振动无规律 → 非乐音";
+/// Pinned three-step method shown in the readouts and hinted in scene/inset.
+pub(crate) const HOW_TO_TELL: &str =
+    "1) 看波形是否周期性重复 2) 看有没有确定音高 3) 看频谱：分立谐波柱还是连续宽带";
 
 /// The tone-vs-noise acoustics simulation.
 pub struct ToneVsNoiseSim {
@@ -523,7 +534,11 @@ impl Simulation for ToneVsNoiseSim {
             },
             Readout {
                 label: "判断依据 (rule)".to_owned(),
-                value: RULE_READOUT.to_owned(),
+                value: kind.rule().to_owned(),
+            },
+            Readout {
+                label: "区分三步 (how to tell)".to_owned(),
+                value: HOW_TO_TELL.to_owned(),
             },
         ];
         let mut scene = Scene3D::default();
@@ -573,7 +588,9 @@ mod tests {
     use super::*;
     use sci_core::Simulation;
 
-    const RULE: &str = "振动有规律 → 乐音；振动无规律 → 非乐音";
+    const RULE_TONE: &str = "波形周期重复 + 有确定音高 + 频谱是分立谐波 → 乐音";
+    const RULE_NOISE: &str = "波形杂乱不重复 + 无确定音高 + 频谱是连续宽带 → 非乐音";
+    const HOW_TO_LABEL: &str = "区分三步 (how to tell)";
     const EXAMPLE_LABEL: &str = "当前例子 (example)";
     const KIND_LABEL: &str = "类别 (kind)";
     const PITCH_LABEL: &str = "音高 (pitch)";
@@ -769,10 +786,10 @@ mod tests {
     }
 
     #[test]
-    fn default_output_has_pinned_five_readouts_and_structures() {
+    fn default_output_has_pinned_readouts_and_structures() {
         let sim = make_sim("tuning_fork");
         let output = sim.output();
-        assert_eq!(output.readouts.len(), 5);
+        assert_eq!(output.readouts.len(), 6);
         let pairs: Vec<(&str, &str)> = output
             .readouts
             .iter()
@@ -785,7 +802,8 @@ mod tests {
                 (KIND_LABEL, "乐音 (musical tone)"),
                 (PITCH_LABEL, "440 Hz（有确定音高）"),
                 (WAVEFORM_LABEL, "有规则、周期性重复"),
-                (RULE_LABEL, RULE),
+                (RULE_LABEL, RULE_TONE),
+                (HOW_TO_LABEL, HOW_TO_TELL),
             ]
         );
 
@@ -893,7 +911,15 @@ mod tests {
             assert_eq!(readout(&output, KIND_LABEL), kind.label());
             assert_eq!(readout(&output, PITCH_LABEL), pitch);
             assert_eq!(readout(&output, WAVEFORM_LABEL), kind.waveform());
-            assert_eq!(readout(&output, RULE_LABEL), RULE);
+            assert_eq!(
+                readout(&output, RULE_LABEL),
+                if kind == Kind::Tone {
+                    RULE_TONE
+                } else {
+                    RULE_NOISE
+                }
+            );
+            assert_eq!(readout(&output, HOW_TO_LABEL), HOW_TO_TELL);
 
             let chart = output.chart.clone().expect("chart");
             assert_eq!(chart.series.len(), 1);

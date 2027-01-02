@@ -163,7 +163,19 @@ fn push_bars(sim: &ToneVsNoiseSim, scene: &mut Scene3D) {
     }
 }
 
-/// Static labels: example name, classification, rule, axis hints and ticks.
+/// Guide title shown below the waveform/spectrum.
+pub(crate) const GUIDE_TITLE: &str = "怎样区分乐音和非乐音？(how to tell)";
+/// Three-step guide lines (pinned copy, also mirrored in the readout).
+pub(crate) const GUIDE_LINES: [&str; 3] = [
+    "1) 波形：周期性重复 = 乐音；杂乱不重复 = 非乐音",
+    "2) 音高：有确定音高 = 乐音；没有确定音高 = 非乐音",
+    "3) 频谱：分立谐波柱 = 乐音；连续宽带 = 非乐音",
+];
+/// z positions of the guide title and its three lines.
+pub(crate) const GUIDE_ZS: [f32; 4] = [-4.9, -5.8, -6.6, -7.4];
+
+/// Static labels: example name, classification, rule, axis hints, ticks and
+/// the always-visible three-step how-to-tell guide below the waveform.
 fn push_labels(sim: &ToneVsNoiseSim, scene: &mut Scene3D) {
     let info = sim.example().info();
     let kind = info.kind;
@@ -221,6 +233,16 @@ fn push_labels(sim: &ToneVsNoiseSim, scene: &mut Scene3D) {
         COLOR_SUBLABEL,
         AXIS_LABEL_SIZE,
     );
+    // Three-step guide below the waveform and spectrum.
+    push(
+        Vec3::new(0.0, 0.0, GUIDE_ZS[0]),
+        GUIDE_TITLE,
+        COLOR_LABEL,
+        10.0,
+    );
+    for (line, z) in GUIDE_LINES.into_iter().zip(GUIDE_ZS[1..].iter()) {
+        push(Vec3::new(0.0, 0.0, *z), line, COLOR_SUBLABEL, 8.4);
+    }
 }
 
 /// Fills the main 3D scene (pure read of `sim`, never mutates it).
@@ -430,7 +452,11 @@ mod tests {
             assert!(texts.contains(&"频谱：0 → 4000 Hz (spectrum)"));
             assert!(texts.contains(&"0 ms"));
             assert!(texts.contains(&"10 ms"));
-            assert_eq!(texts.len(), 8);
+            assert!(texts.contains(&GUIDE_TITLE));
+            for line in GUIDE_LINES {
+                assert!(texts.contains(&line), "missing guide line {line}");
+            }
+            assert_eq!(texts.len(), 12);
             let kind_label = scene
                 .labels
                 .iter()

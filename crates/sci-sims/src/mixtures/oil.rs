@@ -3,15 +3,143 @@
 use sci_core::{Line, Scene3D, SimRng, Sphere, Vec3};
 
 use super::{
-    BASE_Z, COLOR_OIL, COLOR_OIL_BOND, CONTAIN_RADIUS, GRAVITY, MAX_PAIR_ACCEL, OIL_BEAD_RADIUS,
-    OIL_BEAD_SPACING, OIL_BOND_WIDTH, OIL_LIMIT, SHAKE_THERMAL_SPEED, SUBSTEPS, THERMAL_SPEED,
-    WaterMolecule, confine_cylinder, langevin_step, random_disk_point, rotate_about_axis,
+    BASE_Z, COLOR_OIL_BOND, COLOR_OIL_C, COLOR_OIL_H, COLOR_OIL_O, CONTAIN_RADIUS, GRAVITY,
+    MAX_PAIR_ACCEL, OIL_BOND_WIDTH, OIL_C_RADIUS, OIL_H_RADIUS, OIL_LIMIT, OIL_O_RADIUS,
+    SHAKE_THERMAL_SPEED, SUBSTEPS, THERMAL_SPEED, WaterMolecule, confine_cylinder, langevin_step,
+    random_disk_point, rotate_about_axis,
 };
 
 /// Number of water molecules in the oil/water bottle.
 pub const N_WATER: usize = 440;
 /// Number of oil molecules in the oil/water bottle.
 pub const N_OIL: usize = 56;
+
+// ---- Simplified triglyceride molecular structure ----------------------------
+//
+// Edible oil is a mixture of triglycerides (甘油三酯): a glycerol backbone
+// (3 carbons) esterified with three fatty-acid chains. Drawing full C57H104O6
+// molecules for all 56 oil molecules would be thousands of atoms, so each oil
+// molecule is a simplified triglyceride: 3 backbone C, 6 ester O (two per
+// chain), 3 short 3-carbon chains and 6 H (3 terminal H + 3 glycerol H),
+// 24 atoms and 23 bonds in total. The template is in molecule-local
+// coordinates: x = tail direction, y = across the backbone, z = out of plane.
+// C is grey, O is blue (same blue as water's O), H is white; the tails are
+// shortened compared with real C18 fatty acids (teaching simplification).
+
+/// Atoms in one simplified oil molecule.
+pub(crate) const OIL_ATOM_COUNT: usize = 24;
+/// Bonds in one simplified oil molecule.
+pub(crate) const OIL_BOND_COUNT: usize = 23;
+/// Local template scale applied when placing the molecule in the bottle.
+const OIL_TEMPLATE_SCALE: f32 = 0.9;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum OilAtomKind {
+    Carbon,
+    Oxygen,
+    Hydrogen,
+}
+
+impl OilAtomKind {
+    const fn radius(self) -> f32 {
+        match self {
+            OilAtomKind::Carbon => OIL_C_RADIUS,
+            OilAtomKind::Oxygen => OIL_O_RADIUS,
+            OilAtomKind::Hydrogen => OIL_H_RADIUS,
+        }
+    }
+
+    const fn color(self) -> sci_core::Rgba {
+        match self {
+            OilAtomKind::Carbon => COLOR_OIL_C,
+            OilAtomKind::Oxygen => COLOR_OIL_O,
+            OilAtomKind::Hydrogen => COLOR_OIL_H,
+        }
+    }
+}
+
+/// One atom of the local oil-molecule template.
+#[derive(Debug, Clone, Copy)]
+struct OilAtom {
+    lx: f32,
+    ly: f32,
+    lz: f32,
+    kind: OilAtomKind,
+}
+
+const fn oil_atom(lx: f32, ly: f32, lz: f32, kind: OilAtomKind) -> OilAtom {
+    OilAtom { lx, ly, lz, kind }
+}
+
+/// Three chain slots: y offset across the backbone and z zig-zag offset.
+const OIL_CHAIN_Y: [f32; 3] = [-1.35, 0.0, 1.35];
+const OIL_CHAIN_Z: [f32; 3] = [0.15, -0.15, 0.15];
+
+/// Atom template: indices 0..2 glycerol C, 3..5 ester O, 6..8 carbonyl O,
+/// 9..11 chain C1, 12..14 chain C2, 15..17 chain C3, 18..20 terminal H,
+/// 21..23 glycerol H.
+const OIL_ATOMS: [OilAtom; OIL_ATOM_COUNT] = {
+    let c = OilAtomKind::Carbon;
+    let o = OilAtomKind::Oxygen;
+    let h = OilAtomKind::Hydrogen;
+    let mut atoms = [oil_atom(0.0, 0.0, 0.0, c); OIL_ATOM_COUNT];
+    let mut k = 0;
+    while k < 3 {
+        let y = OIL_CHAIN_Y[k];
+        let z = OIL_CHAIN_Z[k];
+        // Glycerol carbon.
+        atoms[k] = oil_atom(-1.8, y, z, c);
+        // Ester O linking glycerol C to the fatty-acid chain.
+        atoms[3 + k] = oil_atom(-1.0, y, z, o);
+        // Carbonyl O pointing out of the backbone plane.
+        let carbonyl_z = if k == 1 { -0.85 } else { 0.85 };
+        atoms[6 + k] = oil_atom(-1.45, y, z + carbonyl_z, o);
+        // Three-carbon zig-zag fatty-acid tail.
+        atoms[9 + k] = oil_atom(-0.15, y, z, c);
+        atoms[12 + k] = oil_atom(0.65, y + 0.24, z + 0.32, c);
+        atoms[15 + k] = oil_atom(1.35, y - 0.24, z - 0.28, c);
+        // Terminal H on the tail.
+        atoms[18 + k] = oil_atom(1.9, y + 0.05, z + 0.3, h);
+        k += 1;
+    }
+    // Three H on the glycerol backbone (outer carbons + central carbon).
+    atoms[21] = oil_atom(-2.1, -1.75, 0.75, h);
+    atoms[22] = oil_atom(-2.3, 0.0, -0.75, h);
+    atoms[23] = oil_atom(-2.1, 1.75, 0.75, h);
+    atoms
+};
+
+/// Bonds as `(atom_a, atom_b)` indices into [`OIL_ATOMS`].
+const OIL_BONDS: [(usize, usize); OIL_BOND_COUNT] = [
+    // Glycerol C–C–C backbone.
+    (0, 1),
+    (1, 2),
+    // Chain 0 (y = -1.35).
+    (0, 3),
+    (3, 9),
+    (0, 6),
+    (9, 12),
+    (12, 15),
+    (15, 18),
+    // Chain 1 (y = 0).
+    (1, 4),
+    (4, 10),
+    (1, 7),
+    (10, 13),
+    (13, 16),
+    (16, 19),
+    // Chain 2 (y = +1.35).
+    (2, 5),
+    (5, 11),
+    (2, 8),
+    (11, 14),
+    (14, 17),
+    (17, 20),
+    // Glycerol C–H bonds.
+    (0, 21),
+    (1, 22),
+    (2, 23),
+];
 
 const WATER_INIT_TOP: f32 = BASE_Z + 30.5;
 const OIL_INIT_BOTTOM: f32 = BASE_Z + 32.5;
@@ -405,26 +533,127 @@ impl OilBottle {
             water.emit(scene, offset);
         }
         for oil in &self.oils {
-            let mut previous: Option<Vec3> = None;
-            for step in 0..4 {
-                let along = (step as f32 - 1.5) * OIL_BEAD_SPACING;
-                let center = offset + oil.pos + oil.dir * along;
+            let base = offset + oil.pos;
+            let dir = oil.dir.normalized_or(Vec3::new(1.0, 0.0, 0.0));
+            let spin = oil.spin_axis.normalized_or(Vec3::new(0.0, 0.0, 1.0));
+            let side = spin.cross(dir).normalized_or(Vec3::new(0.0, 1.0, 0.0));
+            let normal = dir.cross(side).normalized_or(Vec3::new(0.0, 0.0, 1.0));
+            let place = |atom: OilAtom| -> Vec3 {
+                base + (dir * atom.lx + side * atom.ly + normal * atom.lz) * OIL_TEMPLATE_SCALE
+            };
+            let mut centers = [Vec3::ZERO; OIL_ATOM_COUNT];
+            for (index, atom) in OIL_ATOMS.iter().enumerate() {
+                let center = place(*atom);
+                centers[index] = center;
                 scene.spheres.push(Sphere {
                     center,
-                    radius: OIL_BEAD_RADIUS,
-                    color: COLOR_OIL,
+                    radius: atom.kind.radius(),
+                    color: atom.kind.color(),
                 });
-                if let Some(prev) = previous {
-                    scene.lines.push(Line {
-                        from: prev,
-                        to: center,
-                        color: COLOR_OIL_BOND,
-                        width: OIL_BOND_WIDTH,
-                        dashed: false,
-                    });
-                }
-                previous = Some(center);
+            }
+            for &(a, b) in &OIL_BONDS {
+                scene.lines.push(Line {
+                    from: centers[a],
+                    to: centers[b],
+                    color: COLOR_OIL_BOND,
+                    width: OIL_BOND_WIDTH,
+                    dashed: false,
+                });
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use sci_core::Scene3D;
+
+    #[test]
+    fn one_oil_molecule_is_a_24_atom_triglyceride_ball_and_stick() {
+        let mut rng = SimRng::from_seed(17);
+        let molecule = OilMolecule::new(Vec3::new(1.0, -2.0, 3.0), &mut rng);
+        let bottle = OilBottle {
+            waters: Vec::new(),
+            oils: vec![molecule],
+        };
+        let mut scene = Scene3D::default();
+        bottle.emit(&mut scene, 5.0);
+        assert_eq!(scene.spheres.len(), OIL_ATOM_COUNT);
+        assert_eq!(scene.lines.len(), OIL_BOND_COUNT);
+        let count = |color: sci_core::Rgba| -> usize {
+            scene.spheres.iter().filter(|s| s.color == color).count()
+        };
+        assert_eq!(count(COLOR_OIL_C), 12, "12 carbon atoms");
+        assert_eq!(count(COLOR_OIL_O), 6, "6 oxygen atoms (blue)");
+        assert_eq!(count(COLOR_OIL_H), 6, "6 hydrogen atoms (white)");
+        assert_eq!(
+            COLOR_OIL_O,
+            super::super::COLOR_WATER_O,
+            "oxygen stays blue"
+        );
+        assert_eq!(COLOR_OIL_H, super::super::COLOR_WATER_H);
+        for sphere in &scene.spheres {
+            assert!(sphere.center.is_finite());
+            // Compact enough to sit inside the bottle around the molecule centre.
+            assert!((sphere.center - Vec3::new(6.0, -2.0, 3.0)).length() < 5.0);
+            if sphere.color == COLOR_OIL_C {
+                assert!((sphere.radius - OIL_C_RADIUS).abs() < 1e-6);
+            } else if sphere.color == COLOR_OIL_O {
+                assert!((sphere.radius - OIL_O_RADIUS).abs() < 1e-6);
+            } else {
+                assert!((sphere.radius - OIL_H_RADIUS).abs() < 1e-6);
+            }
+        }
+        // Every bond joins two atom centres and is drawn as an amber stick.
+        for line in &scene.lines {
+            assert_eq!(line.color, COLOR_OIL_BOND);
+            assert!((line.width - OIL_BOND_WIDTH).abs() < 1e-6);
+            assert!(!line.dashed);
+            assert!(line.from.is_finite() && line.to.is_finite());
+            assert!(
+                scene
+                    .spheres
+                    .iter()
+                    .any(|s| (s.center - line.from).length() < 1e-5),
+                "bond start should be an atom centre"
+            );
+            assert!(
+                scene
+                    .spheres
+                    .iter()
+                    .any(|s| (s.center - line.to).length() < 1e-5),
+                "bond end should be an atom centre"
+            );
+        }
+        // Genuine 3D structure: atoms span all three axes.
+        for axis in 0..3 {
+            let values: Vec<f32> = scene
+                .spheres
+                .iter()
+                .map(|s| match axis {
+                    0 => s.center.x,
+                    1 => s.center.y,
+                    _ => s.center.z,
+                })
+                .collect();
+            let lo = values.iter().fold(f32::INFINITY, |a, b| a.min(*b));
+            let hi = values.iter().fold(f32::NEG_INFINITY, |a, b| a.max(*b));
+            assert!(
+                hi - lo > 1.0,
+                "oil molecule should span axis {axis}: {lo}..{hi}"
+            );
+        }
+
+        // Rotating the molecule changes the emitted atom positions.
+        let mut rotated = OilMolecule::new(Vec3::new(1.0, -2.0, 3.0), &mut SimRng::from_seed(17));
+        rotated.dir = Vec3::new(0.0, 1.0, 0.0);
+        let bottle2 = OilBottle {
+            waters: Vec::new(),
+            oils: vec![rotated],
+        };
+        let mut scene2 = Scene3D::default();
+        bottle2.emit(&mut scene2, 5.0);
+        assert_ne!(scene.spheres, scene2.spheres);
     }
 }

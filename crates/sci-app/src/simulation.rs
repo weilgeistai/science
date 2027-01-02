@@ -2300,6 +2300,53 @@ mod tests {
         });
         frame_output.textures_delta.clear();
         assert!(readout(&session, "卢瑟福模型").contains("确定的圆形轨道"));
+
+        // Dynamic electron sampling: button + speed slider + sampled glow.
+        let specs = session.runner.sim().param_set().specs().to_vec();
+        assert_eq!(specs.len(), 1);
+        assert_eq!(specs[0].id, "appear_rate");
+        session
+            .runner
+            .sim_mut()
+            .trigger_action("sample_electron")
+            .expect("dynamic electron action");
+        assert_eq!(
+            session.runner.sim().active_actions(),
+            vec!["orbital_2p", "sample_electron"]
+        );
+        for _ in 0..8 {
+            let mut frame_output = ctx.run_ui(egui::RawInput::default(), |ui| {
+                let back = show(ui, &mut session, 1.0 / 60.0);
+                assert!(!back);
+            });
+            frame_output.textures_delta.clear();
+        }
+        let sampling = readout(&session, "动态采样");
+        assert!(sampling.contains("开启"), "sampling readout: {sampling}");
+        assert!(sampling.contains("0.8 次/秒"));
+        assert!(
+            session
+                .runner
+                .sim()
+                .output()
+                .scene
+                .spheres
+                .iter()
+                .any(|s| s.color.r == 255 && s.color.g == 250 && s.color.b == 200),
+            "sampled electron glow should be visible"
+        );
+        session
+            .runner
+            .sim_mut()
+            .param_set_mut()
+            .set("appear_rate", 2.0)
+            .expect("faster appearance");
+        let mut frame_output = ctx.run_ui(egui::RawInput::default(), |ui| {
+            let back = show(ui, &mut session, 1.0 / 60.0);
+            assert!(!back);
+        });
+        frame_output.textures_delta.clear();
+        assert!(readout(&session, "动态采样").contains("2.0 次/秒"));
     }
 
     #[test]
@@ -2343,7 +2390,20 @@ mod tests {
         assert!(readout(&session, "当前例子").contains("音叉"));
         assert!(readout(&session, "类别").contains("乐音"));
         assert!(readout(&session, "波形特征").contains("周期性"));
+        assert!(
+            readout(&session, "区分三步").contains("看波形是否周期性重复"),
+            "how-to readout: {}",
+            readout(&session, "区分三步")
+        );
+        assert!(readout(&session, "判断依据").contains("频谱是分立谐波"));
         let output = session.runner.sim().output();
+        assert!(
+            output
+                .scene
+                .labels
+                .iter()
+                .any(|l| l.text == "怎样区分乐音和非乐音？(how to tell)")
+        );
         assert!(output.chart.is_some());
         assert!(output.histogram.is_some());
         assert!(output.inset.is_some());
@@ -2525,6 +2585,63 @@ mod tests {
         });
         frame_output.textures_delta.clear();
         assert_ne!(readout(&session, "曲轴转角"), before);
+
+        // Ignition slow-motion demo: button, stage readout, spark stage preview.
+        session
+            .runner
+            .sim_mut()
+            .trigger_action("ignite")
+            .expect("ignition demo action");
+        let mut frame_output = ctx.run_ui(egui::RawInput::default(), |ui| {
+            let back = show(ui, &mut session, 1.0 / 60.0);
+            assert!(!back);
+        });
+        frame_output.textures_delta.clear();
+        assert_eq!(session.runner.sim().active_actions(), vec!["ignite"]);
+        let ignition = readout(&session, "点火过程");
+        assert!(
+            ignition.contains("压缩末期"),
+            "ignition readout: {ignition}"
+        );
+        assert!(
+            session
+                .runner
+                .sim()
+                .output()
+                .scene
+                .labels
+                .iter()
+                .any(|l| l.text == "点火过程模拟 (ignition)")
+        );
+        // Jump to the spark stage (t = 2.35 s) and render.
+        for _ in 0..47 {
+            session.runner.sim_mut().step(0.05);
+        }
+        let mut frame_output = ctx.run_ui(egui::RawInput::default(), |ui| {
+            let back = show(ui, &mut session, 1.0 / 60.0);
+            assert!(!back);
+        });
+        frame_output.textures_delta.clear();
+        assert!(
+            readout(&session, "点火过程").contains("火花塞跳火"),
+            "ignition readout: {}",
+            readout(&session, "点火过程")
+        );
+        let output = session.runner.sim().output();
+        assert!(output.inset.is_some());
+        // Exiting the demo returns to the normal four-stroke cycle.
+        session
+            .runner
+            .sim_mut()
+            .trigger_action("intake")
+            .expect("back to intake");
+        let mut frame_output = ctx.run_ui(egui::RawInput::default(), |ui| {
+            let back = show(ui, &mut session, 1.0 / 60.0);
+            assert!(!back);
+        });
+        frame_output.textures_delta.clear();
+        assert_eq!(readout(&session, "当前冲程"), "吸气冲程 (intake)");
+        assert_eq!(session.runner.sim().active_actions(), vec!["intake"]);
     }
 
     #[test]
@@ -2724,6 +2841,13 @@ mod tests {
         assert!(frame_output.shapes.is_empty() || true);
         let output = session.runner.sim().output();
         assert!(output.inset.is_some());
+        assert!(
+            output
+                .scene
+                .labels
+                .iter()
+                .any(|l| l.text == "图例：彩色小球 = 什么杂质 (legend)")
+        );
         assert_eq!(session.runner.sim().active_actions().len(), 0);
 
         // Selecting a layer highlights it and switches the inset to a close-up.

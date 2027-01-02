@@ -8,8 +8,9 @@
 use crate::combustion_engine::scene::{
     COLOR_EXHAUST, COLOR_HIGHLIGHT, COLOR_INTAKE, COLOR_LABEL, COLOR_SPARK, VALVE_LIFT_MAX,
     combustion_strength, exhaust_valve_lift, hot_color, intake_valve_lift, is_sparking, mix_color,
+    push_flame_kernel_inset,
 };
-use crate::combustion_engine::{CombustionEngineSim, Stroke};
+use crate::combustion_engine::{CombustionEngineSim, IGNITION_DEMO_SECS, IgnitionStage, Stroke};
 use sci_core::{InsetScene, Label, Line, Polygon, Rgba, Scene3D, Sphere, Vec3};
 
 /// Inset title (pinned copy).
@@ -291,6 +292,52 @@ fn push_spark(scene: &mut Scene3D) {
     }
 }
 
+/// Demo spark: the standard spark plus jagged arcs across the electrode gap.
+fn push_demo_spark(scene: &mut Scene3D, progress: f32, time: f64) {
+    push_spark(scene);
+    let pulse = 0.75 + 0.25 * (time * 18.0).sin() as f32;
+    let grow = (0.55 + 0.45 * progress.clamp(0.0, 1.0)) * pulse;
+    let ground = INSET_SPARK_TIP + Vec3::new(0.82, 0.0, -0.46);
+    for (offset, width) in [(0.0_f32, 0.13_f32), (0.16, 0.08)] {
+        let points = [
+            INSET_SPARK_TIP,
+            INSET_SPARK_TIP + Vec3::new(0.22, 0.06, -0.14 + offset * 0.4),
+            INSET_SPARK_TIP + Vec3::new(0.48, -0.06, -0.24 - offset * 0.3),
+            ground + Vec3::new(0.0, 0.0, offset),
+        ];
+        for pair in points.windows(2) {
+            push_line(scene, pair[0], pair[1], COLOR_SPARK, width * grow);
+        }
+    }
+    push_sphere(
+        scene,
+        INSET_SPARK_TIP + Vec3::new(0.38, 0.0, -0.20),
+        0.12 * grow,
+        COLOR_SPARK_CORE,
+    );
+}
+
+/// Demo flame front: the inset flame layout spreads out from the spark tip.
+fn push_flame_front_inset(scene: &mut Scene3D, progress: f32) {
+    let p = progress.clamp(0.0, 1.0);
+    let front = 0.25 + 0.75 * p;
+    let grow = 0.4 + 0.6 * p;
+    let alpha = (170.0 * (0.45 + 0.55 * p)).round().clamp(0.0, 255.0) as u8;
+    for &(x, y, z, base_radius) in &FLAME_INSET {
+        let full = Vec3::new(x, y, z);
+        let center = INSET_SPARK_TIP + (full - INSET_SPARK_TIP) * front;
+        let vertical = ((z + 2.6) / 1.8).clamp(0.0, 1.0);
+        let heat = ((0.55 + 0.45 * p) * (0.5 + 0.5 * vertical)).clamp(0.0, 1.0);
+        let color = hot_color(heat);
+        push_sphere(
+            scene,
+            center,
+            base_radius * grow,
+            Rgba::with_alpha(color.r, color.g, color.b, alpha),
+        );
+    }
+}
+
 fn push_flame(scene: &mut Scene3D, strength: f32) {
     let strength = if strength.is_finite() {
         strength.clamp(0.0, 1.0)
@@ -315,8 +362,9 @@ fn push_flame(scene: &mut Scene3D, strength: f32) {
 
 /// Builds the inset scene for the current crank angle (pure function of it).
 pub(crate) fn build_inset(sim: &CombustionEngineSim) -> InsetScene {
-    let angle = sim.safe_angle();
+    let angle = sim.effective_angle();
     let stroke = Stroke::from_angle(angle);
+    let demo = sim.ignition_stage();
     let strength = combustion_strength(angle);
     let mut scene = Scene3D::default();
     push_anchors(&mut scene, INSET_ANCHOR_HALF);
@@ -334,11 +382,26 @@ pub(crate) fn build_inset(sim: &CombustionEngineSim) -> InsetScene {
         COLOR_EXHAUST,
     );
     push_spark_plug(&mut scene);
-    if is_sparking(angle) {
-        push_spark(&mut scene);
-    }
-    if strength > 0.0 {
-        push_flame(&mut scene, strength);
+    if let Some((stage, progress)) = demo {
+        match stage {
+            IgnitionStage::CompressionEnd => {}
+            IgnitionStage::Spark => push_demo_spark(&mut scene, progress, sim.time),
+            IgnitionStage::Kernel => {
+                push_flame_kernel_inset(&mut scene, INSET_SPARK_TIP, progress, 1.0);
+            }
+            IgnitionStage::Propagation => push_flame_front_inset(&mut scene, progress),
+            IgnitionStage::Expansion => {
+                let s = (0.95 - 0.45 * progress).clamp(0.1, 1.0);
+                push_flame(&mut scene, s);
+            }
+        }
+    } else {
+        if is_sparking(angle) {
+            push_spark(&mut scene);
+        }
+        if strength > 0.0 {
+            push_flame(&mut scene, strength);
+        }
     }
     push_label(
         &mut scene,
@@ -361,7 +424,15 @@ pub(crate) fn build_inset(sim: &CombustionEngineSim) -> InsetScene {
         COLOR_LABEL,
         LABEL_SIZE,
     );
-    if strength > 0.0 {
+    if let Some((stage, _)) = demo {
+        push_label(
+            &mut scene,
+            Vec3::new(0.0, 0.0, -3.55),
+            stage.name_full(),
+            COLOR_HIGHLIGHT,
+            LABEL_SIZE,
+        );
+    } else if strength > 0.0 {
         push_label(
             &mut scene,
             Vec3::new(0.0, 0.0, -3.55),
@@ -370,9 +441,19 @@ pub(crate) fn build_inset(sim: &CombustionEngineSim) -> InsetScene {
             LABEL_SIZE,
         );
     }
+    let caption = if let Some((stage, _)) = demo {
+        format!(
+            "点火过程模拟：{}（{:.1} s / {:.1} s）",
+            stage.name_full(),
+            sim.ignition_time,
+            IGNITION_DEMO_SECS
+        )
+    } else {
+        format!("{}：{}", stroke.name_full(), stroke.inset_state())
+    };
     InsetScene {
         title: INSET_TITLE.to_owned(),
-        caption: format!("{}：{}", stroke.name_full(), stroke.inset_state()),
+        caption,
         scene,
     }
 }
@@ -654,6 +735,121 @@ mod tests {
         assert_eq!(build_inset(&sim), reference);
         sim.time = f64::INFINITY;
         assert_eq!(build_inset(&sim), reference);
+    }
+
+    fn sim_demo_at(time: f64) -> CombustionEngineSim {
+        let mut sim = CombustionEngineSim::new();
+        sim.reset(22);
+        sim.trigger_action("ignite").expect("start ignition demo");
+        let mut left = time;
+        while left > 1e-9 {
+            let dt = left.min(crate::combustion_engine::MAX_DT);
+            sim.step(dt);
+            left -= dt;
+        }
+        sim
+    }
+
+    #[test]
+    fn inset_follows_every_ignition_demo_stage() {
+        let spark_lines = |scene: &Scene3D| -> usize {
+            scene
+                .lines
+                .iter()
+                .filter(|l| l.color == COLOR_SPARK)
+                .count()
+        };
+        // Compression end: no spark and no flame, stage label lit.
+        let pre = build_inset(&sim_demo_at(0.75));
+        assert_eq!(spark_lines(&pre.scene), 0);
+        assert!(flame_spheres(&pre.scene).is_empty());
+        assert!(pre.caption.starts_with("点火过程模拟：压缩末期"));
+        assert!(pre.caption.contains("0.8 s / 9.0 s"));
+        assert!(
+            pre.scene
+                .labels
+                .iter()
+                .any(|l| l.text == "压缩末期 (compression end)" && l.color == COLOR_HIGHLIGHT)
+        );
+        assert_eq!(pre.scene.labels.len(), 4);
+
+        // Spark: rays + demo arcs + core; caption names the spark stage.
+        let spark = build_inset(&sim_demo_at(2.35));
+        assert!(spark_lines(&spark.scene) > SPARK_RAY_DIRS.len());
+        assert!(
+            spark
+                .scene
+                .spheres
+                .iter()
+                .any(|s| s.center == INSET_SPARK_TIP && s.color == COLOR_SPARK_CORE)
+        );
+        assert!(flame_spheres(&spark.scene).is_empty());
+        assert!(spark.caption.starts_with("点火过程模拟：火花塞跳火"));
+        assert!(
+            spark
+                .scene
+                .labels
+                .iter()
+                .any(|l| l.text == "火花塞跳火 (spark)")
+        );
+
+        // Kernel: four spheres near the tip that grow; no spark lines.
+        let early_kernel = build_inset(&sim_demo_at(3.35));
+        let late_kernel = build_inset(&sim_demo_at(4.65));
+        assert_eq!(flame_spheres(&early_kernel.scene).len(), 4);
+        assert_eq!(flame_spheres(&late_kernel.scene).len(), 4);
+        assert_eq!(spark_lines(&late_kernel.scene), 0);
+        for s in flame_spheres(&late_kernel.scene) {
+            assert!((s.center - INSET_SPARK_TIP).length() < 2.0);
+        }
+        let max_radius = |inset: &InsetScene| -> f32 {
+            flame_spheres(&inset.scene)
+                .iter()
+                .map(|s| s.radius)
+                .fold(0.0_f32, f32::max)
+        };
+        assert!(max_radius(&late_kernel) > max_radius(&early_kernel));
+        assert!(late_kernel.caption.starts_with("点火过程模拟：火焰核形成"));
+
+        // Propagation: full inset flame layout spreads outward from the tip.
+        let early_front = build_inset(&sim_demo_at(4.95));
+        let late_front = build_inset(&sim_demo_at(6.45));
+        assert_eq!(flame_spheres(&early_front.scene).len(), FLAME_INSET.len());
+        assert_eq!(flame_spheres(&late_front.scene).len(), FLAME_INSET.len());
+        let mean_dist = |inset: &InsetScene| -> f32 {
+            let list = flame_spheres(&inset.scene);
+            list.iter()
+                .map(|s| (s.center - INSET_SPARK_TIP).length())
+                .sum::<f32>()
+                / list.len() as f32
+        };
+        assert!(mean_dist(&late_front) > mean_dist(&early_front));
+        assert!(late_front.caption.starts_with("点火过程模拟：火焰传播"));
+
+        // Expansion: flame fades while the stage label stays lit.
+        let late_expand = build_inset(&sim_demo_at(8.9));
+        assert_eq!(flame_spheres(&late_expand.scene).len(), FLAME_INSET.len());
+        assert!(
+            late_expand
+                .caption
+                .starts_with("点火过程模拟：燃气膨胀做功")
+        );
+        assert!(
+            late_expand
+                .scene
+                .labels
+                .iter()
+                .any(|l| l.text == "燃气膨胀做功 (expansion)" && l.color == COLOR_HIGHLIGHT)
+        );
+
+        // Framing stays pinned by anchors across demo stages; all finite.
+        let reference = bounds(&build_inset(&sim_demo_at(0.0)).scene);
+        for time in [0.0, 0.75, 2.35, 4.0, 5.7, 7.8, 9.0] {
+            let inset = build_inset(&sim_demo_at(time));
+            assert_eq!(bounds(&inset.scene), reference, "demo t={time}");
+            assert_scene_finite(&inset.scene, &format!("demo inset t={time}"));
+            assert_eq!(anchor_centers(&inset.scene).len(), 6);
+        }
     }
 
     #[test]

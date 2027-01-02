@@ -31,6 +31,14 @@ pub(crate) const COLOR_ELECTRON: Rgba = Rgba::rgb(56, 189, 248);
 pub(crate) const COLOR_ORBIT: Rgba = Rgba::with_alpha(125, 211, 252, 160);
 /// 标签文字（浅色）。
 pub(crate) const COLOR_LABEL: Rgba = Rgba::rgb(241, 245, 249);
+/// 动态采样电子的亮核（近白色暖光）。
+pub(crate) const COLOR_SAMPLED_CORE: Rgba = Rgba::rgb(255, 250, 200);
+/// 动态采样电子的光晕（亮黄色）。
+pub(crate) const COLOR_SAMPLED_GLOW: Rgba = Rgba::rgb(253, 224, 71);
+/// 动态采样电子亮核半径（主场景尺度）。
+pub(crate) const SAMPLED_CORE_RADIUS: f32 = 0.24;
+/// 动态采样电子光晕半径（主场景尺度）。
+pub(crate) const SAMPLED_GLOW_RADIUS: f32 = 0.55;
 
 // ---- 钉死尺寸 ----
 /// 卢瑟福原子核半径。
@@ -82,6 +90,57 @@ fn push_sphere(scene: &mut Scene3D, center: Vec3, radius: f32, color: Rgba) {
         radius,
         color,
     });
+}
+
+/// Draws the dynamic (probabilistically sampled) electron as a soft glow plus a
+/// bright core. `envelope` (0..=1) smoothly scales alpha and size so the
+/// electron fades in and out without harsh flicker. Shared with the inset.
+pub(crate) fn push_sampled_electron(
+    scene: &mut Scene3D,
+    center: Vec3,
+    local: Vec3,
+    envelope: f32,
+    scale: f32,
+) {
+    let envelope = if envelope.is_finite() {
+        envelope.clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
+    let scale = if scale.is_finite() && scale > 0.0 {
+        scale
+    } else {
+        1.0
+    };
+    if envelope <= 0.005 || !local.is_finite() || !center.is_finite() {
+        return;
+    }
+    let position = center + local * scale;
+    let grow = 0.75 + 0.25 * envelope;
+    let glow_alpha = (110.0 * envelope).round().clamp(0.0, 255.0) as u8;
+    let core_alpha = (255.0 * envelope).round().clamp(0.0, 255.0) as u8;
+    push_sphere(
+        scene,
+        position,
+        SAMPLED_GLOW_RADIUS * scale * grow,
+        Rgba::with_alpha(
+            COLOR_SAMPLED_GLOW.r,
+            COLOR_SAMPLED_GLOW.g,
+            COLOR_SAMPLED_GLOW.b,
+            glow_alpha,
+        ),
+    );
+    push_sphere(
+        scene,
+        position,
+        SAMPLED_CORE_RADIUS * scale * grow,
+        Rgba::with_alpha(
+            COLOR_SAMPLED_CORE.r,
+            COLOR_SAMPLED_CORE.g,
+            COLOR_SAMPLED_CORE.b,
+            core_alpha,
+        ),
+    );
 }
 
 fn push_label(scene: &mut Scene3D, at: Vec3, text: &'static str, color: Rgba, size: f32) {
@@ -195,6 +254,9 @@ fn push_rutherford(sim: &HydrogenAtomSim, scene: &mut Scene3D, time: f64) {
 fn push_quantum(sim: &HydrogenAtomSim, scene: &mut Scene3D) {
     push_sphere(scene, QUANTUM_CENTER, NUCLEUS_RADIUS_QUANTUM, COLOR_PROTON);
     push_cloud(scene, QUANTUM_CENTER, sim.cloud_points(), 1.0);
+    if let Some((local, envelope)) = sim.sampled_electron_visual() {
+        push_sampled_electron(scene, QUANTUM_CENTER, local, envelope, 1.0);
+    }
 }
 
 fn push_labels(sim: &HydrogenAtomSim, scene: &mut Scene3D) {
@@ -631,6 +693,77 @@ mod tests {
             );
             assert!(label.size.is_finite() && label.size > 0.0);
         }
+    }
+
+    #[test]
+    fn dynamic_sampled_electron_appears_fades_and_sits_on_the_cloud() {
+        let mut sim = sim_of(Orbital::OneS);
+        sim.trigger_action("sample_electron").expect("sampling on");
+        // Advance into the hold window (default period 1.25 s).
+        move_sim(&mut sim, 0.4);
+        let scene = scene_of(&sim);
+        let sampled: Vec<&Sphere> = scene
+            .spheres
+            .iter()
+            .filter(|s| {
+                (s.color.r == 255 && s.color.g == 250 && s.color.b == 200)
+                    || (s.color.r == 253 && s.color.g == 224 && s.color.b == 71 && s.color.a < 255)
+            })
+            .collect();
+        assert_eq!(sampled.len(), 2, "core + glow when fully visible");
+        let local = sim.sampled_cloud_point().expect("sampled point");
+        let expected = QUANTUM_CENTER + local;
+        for sphere in &sampled {
+            assert!(
+                (sphere.center - expected).length() < 1e-4,
+                "sampled electron should sit on a |ψ|² cloud point"
+            );
+        }
+        let core = scene
+            .spheres
+            .iter()
+            .find(|s| s.color.r == 255 && s.color.g == 250 && s.color.b == 200)
+            .expect("core");
+        assert_eq!(core.color.a, 255);
+        assert!((core.radius - SAMPLED_CORE_RADIUS).abs() < 1e-4);
+        assert_eq!(cloud_spheres(&scene).len(), CLOUD_POINTS);
+
+        // Early fade-in is translucent and smaller; near the period end it fades out.
+        sim.sample_time = 0.08;
+        let early = scene_of(&sim);
+        let early_core = early
+            .spheres
+            .iter()
+            .find(|s| s.color.r == 255 && s.color.g == 250 && s.color.b == 200)
+            .expect("early core");
+        assert!(early_core.color.a > 0 && early_core.color.a < 255);
+        assert!(early_core.radius < SAMPLED_CORE_RADIUS);
+        sim.sample_time = 1.24;
+        let gone = scene_of(&sim);
+        assert!(
+            !gone
+                .spheres
+                .iter()
+                .any(|s| s.color.r == 255 && s.color.g == 250 && s.color.b == 200)
+        );
+
+        // Moving into the next period picks a new random cloud point.
+        sim.sample_time = 1.20;
+        move_sim(&mut sim, 0.4);
+        assert_ne!(sim.sample_index, 0);
+        assert!(
+            sim.cloud_points()
+                .contains(&sim.sampled_cloud_point().expect("point"))
+        );
+
+        // Sampling off removes the dynamic electron entirely.
+        sim.trigger_action("sample_electron").expect("sampling off");
+        let off = scene_of(&sim);
+        assert!(
+            !off.spheres
+                .iter()
+                .any(|s| s.color.r == 255 && s.color.g == 250 && s.color.b == 200)
+        );
     }
 
     #[test]
