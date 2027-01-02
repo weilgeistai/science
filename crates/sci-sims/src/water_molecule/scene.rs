@@ -1,8 +1,8 @@
 //! Main 3D scene of the water molecule simulation.
 //!
 //! A single H₂O molecule sits in the centre: orange oxygen nucleus at the
-//! origin, two slate hydrogen nuclei at the 104.5° V angle, two O–H bond
-//! sticks and a bond-angle arc. Three translucent bubbles (classic water
+//! origin, two slate hydrogen nuclei at the 104.5° V angle and a bond-angle
+//! arc (no O–H bond sticks: the electron clouds already show the bonds). Three translucent bubbles (classic water
 //! molecule proportions: one big blue bubble around O and two smaller white
 //! bubbles around the H atoms) wrap the atoms like the water phase-change
 //! simulation's big-ball-plus-two-small-balls model. Ten colored dynamic
@@ -24,8 +24,6 @@ pub(crate) const COLOR_O_NUCLEUS: Rgba = Rgba::rgb(249, 115, 22);
 pub(crate) const COLOR_O_GLOW: Rgba = Rgba::with_alpha(249, 115, 22, 60);
 /// 氢原子核（灰蓝）。
 pub(crate) const COLOR_H_NUCLEUS: Rgba = Rgba::rgb(100, 116, 139);
-/// O–H 键线。
-pub(crate) const COLOR_BOND: Rgba = Rgba::with_alpha(148, 163, 184, 210);
 /// 键角圆弧。
 pub(crate) const COLOR_ARC: Rgba = Rgba::with_alpha(226, 232, 240, 190);
 /// 标签文字。
@@ -42,8 +40,6 @@ pub(crate) const O_RADIUS: f32 = 0.45 / 3.0;
 const O_GLOW_RADIUS: f32 = 0.64 / 3.0;
 /// 氢核半径（在 0.28 的基础上再缩小为 1/3）。
 pub(crate) const H_RADIUS: f32 = 0.28 / 3.0;
-/// O–H 键线宽。
-const BOND_WIDTH: f32 = 0.16;
 /// 键角圆弧半径。
 const ARC_RADIUS: f32 = 1.2;
 /// 键角圆弧分段数。
@@ -176,33 +172,6 @@ pub(crate) fn push_electron(
     );
 }
 
-/// O–H bond sticks between the oxygen and the current hydrogen positions,
-/// fading in as the formation story progresses (`mix` = 0..1).
-fn push_bonds(scene: &mut Scene3D, mix: f32) {
-    if !mix.is_finite() || mix <= 0.02 {
-        return;
-    }
-    let width = if mix >= 0.999 {
-        BOND_WIDTH
-    } else {
-        BOND_WIDTH * mix
-    };
-    let color = if mix >= 0.999 {
-        COLOR_BOND
-    } else {
-        Rgba::with_alpha(148, 163, 184, (210.0 * mix).round().clamp(0.0, 255.0) as u8)
-    };
-    for h in h_positions_at(mix) {
-        scene.lines.push(Line {
-            from: Vec3::ZERO,
-            to: h,
-            color,
-            width,
-            dashed: false,
-        });
-    }
-}
-
 fn push_angle_arc(scene: &mut Scene3D) {
     let half = (HOH_ANGLE_DEG * 0.5).to_radians();
     let mut previous: Option<Vec3> = None;
@@ -231,7 +200,6 @@ fn push_static_molecule(scene: &mut Scene3D, mix: f32) {
     for h in h_positions_at(mix) {
         push_sphere(scene, h, H_RADIUS, COLOR_H_NUCLEUS);
     }
-    push_bonds(scene, mix);
     push_angle_arc(scene);
 }
 
@@ -411,24 +379,12 @@ mod tests {
         .to_degrees();
         assert!((angle - HOH_ANGLE_DEG).abs() < 1e-3);
 
-        // Exactly two O–H bond lines from the origin.
-        let bonds: Vec<&Line> = scene
-            .lines
-            .iter()
-            .filter(|l| l.color == COLOR_BOND)
-            .collect();
-        assert_eq!(bonds.len(), 2);
-        for line in &bonds {
-            assert!((line.width - BOND_WIDTH).abs() < 1e-6);
-            assert!(!line.dashed);
-            assert!(line.from == Vec3::ZERO || line.to == Vec3::ZERO);
-            let other = if line.from == Vec3::ZERO {
-                line.to
-            } else {
-                line.from
-            };
-            assert!(hs.iter().any(|h| (*h - other).length() < 1e-4));
-        }
+        // No O–H bond sticks (electron clouds already show the bonds):
+        // the only lines are the bond-angle arc segments.
+        assert!(
+            scene.lines.iter().all(|l| l.color == COLOR_ARC),
+            "only the bond-angle arc should be drawn as lines"
+        );
         // Bond-angle arc: ARC_SEGMENTS segments on radius ARC_RADIUS in the xz plane.
         let arc: Vec<&Line> = scene
             .lines
@@ -860,11 +816,8 @@ mod tests {
             assert!((h.length() - 6.0).abs() < 1e-4);
         }
         assert!(
-            start_scene
-                .lines
-                .iter()
-                .all(|l| l.color != COLOR_BOND && l.color != Rgba::with_alpha(148, 163, 184, 105)),
-            "no O–H bond sticks before the atoms approach"
+            start_scene.lines.iter().all(|l| l.color == COLOR_ARC),
+            "only the bond-angle arc lines are drawn"
         );
         assert_scene_finite(&start_scene, "formation start");
 
@@ -880,7 +833,7 @@ mod tests {
             );
         }
 
-        // Halfway: hydrogens are halfway in, bonds fade in at half width.
+        // Halfway: hydrogens are halfway in; no bond sticks appear.
         sim.formation_time = FORMATION_SECS * 0.5;
         let mid_scene = scene_of(&sim);
         let mid_h = h_positions_at(0.5);
@@ -894,22 +847,13 @@ mod tests {
             let d = h.length();
             assert!(d > BOND_LENGTH && d < 6.0);
         }
-        let mid_bonds: Vec<&Line> = mid_scene
-            .lines
-            .iter()
-            .filter(|l| l.color.r == 148 && l.color.g == 163 && l.color.b == 184)
-            .collect();
-        assert_eq!(mid_bonds.len(), 2, "bonds fade in while approaching");
-        for line in &mid_bonds {
-            assert!((line.width - BOND_WIDTH * 0.5).abs() < 1e-4);
-            assert!(
-                (line.to.length() - mid_h[0].length()).abs() < 1e-4
-                    || (line.to.length() - mid_h[1].length()).abs() < 1e-4
-            );
-        }
+        assert!(
+            mid_scene.lines.iter().all(|l| l.color == COLOR_ARC),
+            "no O–H bond sticks halfway either"
+        );
         assert_scene_finite(&mid_scene, "formation mid");
 
-        // Completed: exact final molecule geometry and pinned bond sticks.
+        // Completed: exact final molecule geometry, still no bond sticks.
         sim.formation_time = FORMATION_SECS;
         let end_scene = scene_of(&sim);
         for h in h_positions() {
@@ -920,15 +864,10 @@ mod tests {
                     .any(|s| (s.center - h).length() < 1e-4 && s.color == COLOR_H_NUCLEUS)
             );
         }
-        let end_bonds: Vec<&Line> = end_scene
-            .lines
-            .iter()
-            .filter(|l| l.color == COLOR_BOND)
-            .collect();
-        assert_eq!(end_bonds.len(), 2);
-        for line in &end_bonds {
-            assert!((line.width - BOND_WIDTH).abs() < 1e-6);
-        }
+        assert!(
+            end_scene.lines.iter().all(|l| l.color == COLOR_ARC),
+            "no O–H bond sticks in the completed molecule"
+        );
         assert_scene_finite(&end_scene, "formation end");
 
         // Restart replays the formation story from progress 0.

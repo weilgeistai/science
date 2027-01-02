@@ -3562,16 +3562,16 @@ mod tests {
         });
         frame_output.textures_delta.clear();
         assert!(readout(&session, "结合过程").contains("结合完成"));
-        let final_bonds = session
+        let bond_sticks = session
             .runner
             .sim()
             .output()
             .scene
             .lines
             .iter()
-            .filter(|l| l.color == sci_core::Rgba::with_alpha(148, 163, 184, 210))
+            .filter(|l| l.color != sci_core::Rgba::with_alpha(226, 232, 240, 190))
             .count();
-        assert_eq!(final_bonds, 2, "bond sticks appear after formation");
+        assert_eq!(bond_sticks, 0, "no O–H bond sticks are drawn");
         session
             .runner
             .sim_mut()
